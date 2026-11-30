@@ -18,7 +18,7 @@ const covering = (slot,window) => timed(slot)&&window&&
  minutes(slot.start)<=minutes(window.start)&&minutes(slot.end)>=minutes(window.end);
 const offTypes = new Set(['off','monthly_sunday']);
 function assuredMontage(people,rules){
- const other=rules.filter(rule=>rule.skill!=='montagem');
+ const other=rules.filter(rule=>rule.skill&&rule.skill!=='montagem');
  if(!other.length)return people.filter(person=>certified(person,'montagem')).length;
  const points=[...new Set(other.flatMap(rule=>[minutes(rule.start),minutes(rule.end)]).filter(value=>value!==null))].sort((a,b)=>a-b);
  let lowest=people.filter(person=>certified(person,'montagem')).length;
@@ -162,7 +162,7 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   for(const [absent,cover] of [[manager[0],deputy[0]],[deputy[0],manager[0]]]){
    if(!offTypes.has(typeOf(absent))||recurring.some(item=>item.forUid===absent.uid))continue;
    recurring.push({uid:cover.uid,forUid:absent.uid,paid:policy.managementPaid??null,
-    available:typeOf(cover)==='work'&&covering(available(cover,day),(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.coverageWindow)||(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.window)),name:name(cover),sector:'frente',shift:profile(absent).shift});
+    available:typeOf(cover)==='work'&&covering(available(cover,day),(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.coverageWindow)||(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.window)),responsibilityAssigned:typeOf(cover)==='work',name:name(cover),sector:'frente',shift:profile(absent).shift});
   }
  }
  const availableRecurring = recurring.filter(item=>item.available).sort((a,b)=>Number(a.paid===true)-Number(b.paid===true));
@@ -208,6 +208,7 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   }
   if(provenProduction&&row.sector==='cozinha')row.reasons.push('Há produção comprovada no dia; confirme se a equipe de cozinha consegue atender a demanda.');
   if(provenReceiving&&row.sector==='frente')row.reasons.push('Há recebimentos pendentes comprovados no dia; garanta presença de gestão para conferência.');
+  if(row.sector==='frente'&&recurring.some(item=>item.shift===row.shift&&item.responsibilityAssigned&&!item.applied))row.reasons.push('Gestor substituto responsável pelo dia; confirme a jornada e a cobertura dos horários ainda não comprovados.');
   if(row.roleGap)row.reasons.unshift(row.roleIntervalGap?(row.sector==='cozinha'?'Falta um cozinheiro presente em todos os intervalos necessários deste turno.':'Falta gestão presente em todos os intervalos necessários deste turno.'):(row.sector==='cozinha'?'Falta um cozinheiro com horário confirmado neste turno.':'Falta um gerente ou subgerente com horário confirmado neste turno.'));
   if(row.headcountGap)row.reasons.unshift('Há '+row.count+' de '+row.minimum+' pessoas com horário confirmado.');
   const rowRecurring=recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);
