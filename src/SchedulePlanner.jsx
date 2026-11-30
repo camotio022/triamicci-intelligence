@@ -8,6 +8,7 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
 
@@ -96,7 +97,9 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
    await refresh(true);
   }catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
- const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
+ const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
+ const critical=essentialCoverageIssues({period,entries:boardEntries,people});
+ const revise=async p=>{if(!p.roster)return;if(hasUnsaved&&!await askConfirmation('Descartar alterações do rascunho atual?'))return;reset(p.period);setTitle(p.title);setRoster(p.roster);setRosterDirty(true);setTitleDirty(true);setScheduleView('active');};
  const archivedPlans=plans.filter(p=>p.archivedAt);
  const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
  const historical=plans.filter(p=>!p.archivedAt&&(p.status==='withdrawn'||p.status==='superseded'||!p.roster&&p.status==='published'||p.roster&&p.period<currentMonth));
@@ -116,8 +119,9 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
-  {chosen?.status==='approved'&&<button disabled={busy} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
-  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
+  {chosen?.status==='approved'&&<button disabled={busy||critical.length>0} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
+  {['in_review','approved'].includes(chosen?.status)&&<button disabled={busy} type="button" onClick={()=>transition('returnDraft')}>Devolver ao rascunho</button>}
+  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  return <section className="ti-roster-planner">
@@ -128,6 +132,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
+ {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} pendência(s) essencial(is) para publicação</strong><span>O rascunho pode ser salvo. Resolva a ausência de cozinheiro por turno ou de gestão responsável antes de publicar.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details></aside>}
  {chosen&&<section className="ti-planning-card ti-roster-record">
   <label>Título da escala<input maxLength={100} minLength={3} value={title} disabled={!canPlan||busy} onChange={e=>{setTitle(e.target.value);setTitleDirty(true);}}/></label>
   {workflow}
