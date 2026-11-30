@@ -2,7 +2,7 @@ import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
 import {MANAGEMENT_ROLES,isManagement} from '../permissions/v31-policy.js';
 import {sendQuotaError} from '../quota-error.js';
-import {coverageTimeline} from '../schedules/coverage-timeline.js';
+import {essentialCoverageIssues} from '../schedules/essential-coverage.js';
 import {unitDay,publicationWindow} from '../schedules/temporal-policy.js';
 import {signalUnitChange} from '../live-signal.js';
 import {getDb,getAuth,authenticate,membership,checkRequest,send} from '../_lib.js';
@@ -15,7 +15,7 @@ const clean=d=>({id:d.id,...d.data(),createdAt:iso(d.data().createdAt),updatedAt
 const outsidePlanner=({roster,...schedule})=>schedule;
 function planningIssues(plan,members,enforceCoverage){
  if(plan.roster) return validateFiveTwoRoster({period:plan.period,roster:plan.roster,members,complete:true});
- return validateRosterSchedule({entries:plan.entries||[],members,period:plan.period,complete:true,enforceCoverage});
+ return validateRosterSchedule({entries:plan.entries||[],members,period:plan.period,complete:true,enforceCoverage:false});
 }
 
 function leavesForPeriod(unit,period){
@@ -186,6 +186,7 @@ export default async function handler(req,res){
    const {id,reason}=req.body||{};
    if(!isManagement(m.role))return send(res,403,'Apenas a gestão retira a publicação.');
    if(!idOk(id)||typeof reason!=='string'||reason.trim().length<8||reason.length>400)return send(res,400,'Informe o motivo da retirada (mínimo de 8 caracteres).');
+   const withdrawalNoticeId='schedule_withdrawn_'+id+'_'+Date.now();
    await db.runTransaction(async tx=>{
     const ref=schedules.doc(id);
     const [member,plan]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
@@ -195,11 +196,13 @@ export default async function handler(req,res){
     const lockRef=unit.collection('schedulePublicationState').doc(period),lock=await tx.get(lockRef);
     const openAlerts=await tx.get(unit.collection('coverageAlerts').where('planId','==',id));
     if(lock.data()?.activeId===id)tx.set(lockRef,{activeId:null,updatedAt:now},{merge:true});
+    queuePush(tx,db,m.unitId,withdrawalNoticeId,{audience:'unit',title:'Escala retirada do Mural',message:plan.data().title+' · '+period,page:'mural'});
     tx.update(ref,{status:'withdrawn',withdrawnAt:now,withdrawnBy:actor.uid,withdrawalReason:reason.trim(),updatedAt:now});
     for(const alert of openAlerts.docs.filter(item=>item.data().status==='open'))tx.update(alert.ref,{status:'resolved',updatedAt:now});
     signalUnitChange(tx,db,m.unitId,['schedules','coverage','notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.withdrawn',actorUid:actor.uid,unitId:m.unitId,scheduleId:id,at:now,note:reason.trim()});
    });
+   await tryDrainPush(m.unitId,withdrawalNoticeId);
    return send(res,200,'Escala retirada do Mural. Histórico preservado.');
   }
   if(action==='scheduleArchive'||action==='scheduleRestore'){
@@ -228,6 +231,20 @@ export default async function handler(req,res){
    if(!found)return send(res,404,'Escala não encontrada.');
    if(!changed)return send(res,409,'A escala já está nesse estado.');
    return send(res,200,action==='scheduleArchive'?'Escala movida para a lixeira.':'Escala restaurada.');
+  }
+  if(action==='returnDraft'){
+   const id=req.body?.id;if(!idOk(id)||!isManagement(m.role))return send(res,403,'Apenas a gestão devolve a escala.');
+   await db.runTransaction(async tx=>{
+    const ref=schedules.doc(id);
+    const [actorDoc,plan]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
+    if(!actorDoc.exists||actorDoc.data().status!=='active'||actorDoc.data().unitId!==m.unitId||!isManagement(actorDoc.data().role))throw Error('FORBIDDEN');
+    if(!plan.exists||plan.data().archivedAt||!['in_review','approved'].includes(plan.data().status))throw Error('CONFLICT');
+    const now=new Date();
+    tx.update(ref,{status:'draft',revision:(plan.data().revision||0)+1,updatedAt:now,updatedBy:actor.uid});
+    signalUnitChange(tx,db,m.unitId,['schedules','coverage']);
+    tx.create(db.collection('auditLogs').doc(),{event:'schedule.returned_to_draft',unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now});
+   });
+   return send(res,200,'Escala devolvida ao rascunho.');
   }
   if(action==='saveDraft'){
    const {period,entries,title,id,expectedRevision,roster}=req.body||{};
@@ -291,9 +308,8 @@ export default async function handler(req,res){
    if(issues.length)return send(res,409,'A escala contém conflitos de cobertura ou folgas.',{issues});
    const coveragePolicy=await unit.collection('configuration').doc('coverageRequirements').get();
    const requirements=coveragePolicy.data()?.requirements||[];
-   if(action==='publish'&&!requirements.length)return send(res,409,'Configure mínimos por setor, horário e competência em Coberturas antes de publicar.');
-   const coverageIssues=[...new Set((snap.data().entries||[]).map(e=>e.date))].flatMap(date=>coverageTimeline({date,entries:snap.data().entries||[],people:masterActive?registryList:members,requirements})).filter(r=>r.deficit>0);
-   if(coverageIssues.length)return send(res,409,'Há intervalos sem cobertura mínima.',{issues:coverageIssues.slice(0,20).map(r=>r.date+' · '+r.sector+' · '+r.start+'–'+r.end+' · déficit '+r.deficit+(r.skill?' em '+r.skill:''))});
+   const critical=essentialCoverageIssues({period:snap.data().period,entries:snap.data().entries||[],people:masterActive?registryList:members});
+   if(action==='publish'&&critical.length)return send(res,409,'Faltam profissionais indispensáveis.',{issues:critical.slice(0,20)});
    const states={submit:'in_review',approve:'approved',publish:'published'},now=new Date();
    const publicationNoticeId='schedule_'+id+'_'+now.getTime();
    const lockRef=unit.collection('schedulePublicationState').doc(snap.data().period);
@@ -309,9 +325,9 @@ export default async function handler(req,res){
     const livePeople=masterActive?await tx.get(unit.collection('staffRegistry').limit(201)):await tx.get(unit.collection('staffProfiles').limit(201));
     if(livePeople.size>200)throw Error('CONFLICT');
     const latestRegistryConfig=await tx.get(config.ref);if((latestRegistryConfig.data()?.active===true)!==masterActive)throw Error('CONFLICT');
-    const currentPeople=masterActive?livePeople.docs.map(d=>({uid:d.id,...d.data(),professional:{sector:d.data().sector,availability:d.data().availability||[],certifications:d.data().certifications||[]}})):members.map(p=>({...p,professional:livePeople.docs.find(d=>d.id===p.uid)?.data()?.profile||null}));
+    const currentPeople=masterActive?livePeople.docs.map(d=>({uid:d.id,...d.data(),professional:{sector:d.data().sector,shift:d.data().shift,jobTitle:d.data().jobTitle,availability:d.data().availability||[],certifications:d.data().certifications||[]}})):members.map(p=>({...p,professional:livePeople.docs.find(d=>d.id===p.uid)?.data()?.profile||null}));
     if(planningIssues(current.data()||{},currentPeople.filter(p=>p.status==='active'),!masterActive).length)throw Error('CONFLICT');
-    if([...new Set((current.data()?.entries||[]).map(e=>e.date))].some(date=>coverageTimeline({date,entries:current.data()?.entries||[],people:currentPeople,requirements}).some(r=>r.deficit>0)))throw Error('CONFLICT');
+    if(action==='publish'&&essentialCoverageIssues({period:current.data().period,entries:current.data().entries||[],people:currentPeople}).length)throw Error('CONFLICT');
     if(!member.exists||member.data().status!=='active'||member.data().unitId!==m.unitId||!MANAGEMENT_ROLES.includes(member.data().role))throw Error('FORBIDDEN');
     if(['approve','publish'].includes(action)&&!isManagement(member.data().role))throw Error('FORBIDDEN');
     const expected={submit:'draft',approve:'in_review',publish:'approved'}[action];
