@@ -30,6 +30,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [titleDirty,setTitleDirty]=useState(false);
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
+ const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
  const [approvedLeaves,setApprovedLeaves]=useState([]);
  const [registryState,setRegistryState]=useState({activated:false,registeredCount:0});
  const [loaded,setLoaded]=useState(false);
@@ -96,9 +97,14 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   }catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
  const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
- const archivedPlans=plans.filter(p=>p.roster&&p.archivedAt);
+ const archivedPlans=plans.filter(p=>p.archivedAt);
  const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
  const historical=plans.filter(p=>!p.archivedAt&&(p.status==='withdrawn'||p.status==='superseded'||!p.roster&&p.status==='published'||p.roster&&p.period<currentMonth));
+ const withdraw=async()=>{
+  if(busy||!withdrawTarget||withdrawReason.trim().length<8)return;
+  setBusy(true);try{const result=await call('withdrawPublication',{id:withdrawTarget.id,reason:withdrawReason.trim()});notify(result.message,'success');if(selected===withdrawTarget.id)reset();setWithdrawTarget(null);setWithdrawReason('');await refresh(true)}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
+ };
+ const requestWithdrawal=p=>{setWithdrawTarget(p);setWithdrawReason('');};
  const changeArchive=async(p,action)=>{
   if(busy)return;
   if(action==='scheduleArchive'&&!await askConfirmation('Mover esta escala para a lixeira? O histórico será preservado e a escala poderá ser restaurada.'))return;
@@ -111,7 +117,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
   {chosen?.status==='approved'&&<button disabled={busy} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
-  {chosen?.status==='published'&&<p role="status">Esta versão está publicada.</p>}
+  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  return <section className="ti-roster-planner">
@@ -132,13 +138,14 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  <div className="ti-notification-tabs" role="group" aria-label="Lista de escalas"><button type="button" className={scheduleView==='active'?'selected':''} aria-pressed={scheduleView==='active'} onClick={()=>setScheduleView('active')}>Ativas ({activePlans.length})</button><button type="button" className={scheduleView==='trash'?'selected':''} aria-pressed={scheduleView==='trash'} onClick={()=>setScheduleView('trash')}>Lixeira ({archivedPlans.length})</button></div>
  {loading?<p>Carregando...</p>:(scheduleView==='active'?activePlans:archivedPlans).length?(scheduleView==='active'?activePlans:archivedPlans).map(x=><div key={x.id} className="ti-schedule-list-item">
   <button type="button" className={'ti-planning-row'+(selected===x.id?' selected':'')} onClick={()=>open(x)}><strong>{x.title}</strong><span>{x.period} · {labels[x.status]||x.status} · v{x.revision}</span></button>
-  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy||x.status==='published'} className="ti-schedule-recycle-action" title={x.status==='published'?'Escala oficial protegida':'Mover para a lixeira'} onClick={()=>changeArchive(x,'scheduleArchive')}>Excluir</button>}
+  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>x.status==='published'?requestWithdrawal(x):changeArchive(x,'scheduleArchive')}>{x.status==='published'?'Retirar do Mural':'Excluir'}</button>}
  </div>):<p>{scheduleView==='trash'?'Nenhuma escala na lixeira.':'Nenhuma escala cadastrada.'}</p>}
  </details>
  {historical.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Histórico de escalas ({historical.length})</summary>
-  {historical.map(item=><p key={item.id}><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p>)}
+  {historical.map(item=><div key={item.id} className="ti-schedule-list-item"><p><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p><button type="button" disabled={busy} onClick={()=>item.status==='published'?requestWithdrawal(item):changeArchive(item,'scheduleArchive')}>{item.status==='published'?'Retirar do Mural':'Mover para a lixeira'}</button></div>)}
  </details>}
  </div>{error&&loaded&&<p role="alert" className="team-error">{error}</p>}
+  {withdrawTarget&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>Retirar do Mural</h2><p>{withdrawTarget.title} · {withdrawTarget.period}. A equipe deixará de ver esta escala oficial; o histórico será preservado.</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
   {confirmationSheet}
  </section>;
 }
