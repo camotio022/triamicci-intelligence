@@ -186,6 +186,7 @@ export default async function handler(req,res){
    const {id,reason}=req.body||{};
    if(!isManagement(m.role))return send(res,403,'Apenas a gestão retira a publicação.');
    if(!idOk(id)||typeof reason!=='string'||reason.trim().length<8||reason.length>400)return send(res,400,'Informe o motivo da retirada (mínimo de 8 caracteres).');
+   const withdrawalNoticeId='schedule_withdrawn_'+id+'_'+Date.now();
    await db.runTransaction(async tx=>{
     const ref=schedules.doc(id);
     const [member,plan]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
@@ -195,11 +196,13 @@ export default async function handler(req,res){
     const lockRef=unit.collection('schedulePublicationState').doc(period),lock=await tx.get(lockRef);
     const openAlerts=await tx.get(unit.collection('coverageAlerts').where('planId','==',id));
     if(lock.data()?.activeId===id)tx.set(lockRef,{activeId:null,updatedAt:now},{merge:true});
+    queuePush(tx,db,m.unitId,withdrawalNoticeId,{audience:'unit',title:'Escala retirada do Mural',message:plan.data().title+' · '+period,page:'mural'});
     tx.update(ref,{status:'withdrawn',withdrawnAt:now,withdrawnBy:actor.uid,withdrawalReason:reason.trim(),updatedAt:now});
     for(const alert of openAlerts.docs.filter(item=>item.data().status==='open'))tx.update(alert.ref,{status:'resolved',updatedAt:now});
     signalUnitChange(tx,db,m.unitId,['schedules','coverage','notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.withdrawn',actorUid:actor.uid,unitId:m.unitId,scheduleId:id,at:now,note:reason.trim()});
    });
+   await tryDrainPush(m.unitId,withdrawalNoticeId);
    return send(res,200,'Escala retirada do Mural. Histórico preservado.');
   }
   if(action==='scheduleArchive'||action==='scheduleRestore'){
@@ -228,6 +231,20 @@ export default async function handler(req,res){
    if(!found)return send(res,404,'Escala não encontrada.');
    if(!changed)return send(res,409,'A escala já está nesse estado.');
    return send(res,200,action==='scheduleArchive'?'Escala movida para a lixeira.':'Escala restaurada.');
+  }
+  if(action==='returnDraft'){
+   const id=req.body?.id;if(!idOk(id)||!isManagement(m.role))return send(res,403,'Apenas a gestão devolve a escala.');
+   await db.runTransaction(async tx=>{
+    const ref=schedules.doc(id);
+    const [actorDoc,plan]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
+    if(!actorDoc.exists||actorDoc.data().status!=='active'||actorDoc.data().unitId!==m.unitId||!isManagement(actorDoc.data().role))throw Error('FORBIDDEN');
+    if(!plan.exists||plan.data().archivedAt||!['in_review','approved'].includes(plan.data().status))throw Error('CONFLICT');
+    const now=new Date();
+    tx.update(ref,{status:'draft',revision:(plan.data().revision||0)+1,updatedAt:now,updatedBy:actor.uid});
+    signalUnitChange(tx,db,m.unitId,['schedules','coverage']);
+    tx.create(db.collection('auditLogs').doc(),{event:'schedule.returned_to_draft',unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now});
+   });
+   return send(res,200,'Escala devolvida ao rascunho.');
   }
   if(action==='saveDraft'){
    const {period,entries,title,id,expectedRevision,roster}=req.body||{};
