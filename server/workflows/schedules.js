@@ -257,7 +257,7 @@ export default async function handler(req,res){
    if(membersSnap.size>200)return send(res,409,'Equipe acima do limite de planejamento.');
    const staffSnap=await unit.collection('staffRegistry').limit(200).get();
    const activeMembers=(masterActive?staffSnap:membersSnap).docs.filter(d=>d.data().status==='active').map(d=>({
-    uid:d.id,name:d.data().name,accountUid:d.data().accountUid,
+    uid:d.id,name:d.data().name,accountUid:d.data().accountUid,shift:d.data().shift,
    }));
    const active=new Set(activeMembers.map(member=>member.uid));
    if(roster!==undefined){
@@ -273,7 +273,7 @@ export default async function handler(req,res){
     if(old.exists&&(old.data().status!=='draft'||old.data().archivedAt))throw Error('LOCKED');
     if(old.exists&&old.data().revision!==expectedRevision)throw Error('CONFLICT');
     if(old.exists&&(old.data().period!==period||Boolean(old.data().roster)!==Boolean(roster)))throw Error('ROSTER_FORMAT');
-    let operatingExceptions;
+    let operatingExceptions,timeOffExceptions;
     let storedEntries=entries.map(e=>({date:e.date,uid:e.uid,type:e.type}));
     if(roster){
      const requests=await tx.get(leavesForPeriod(unit,period));
@@ -282,12 +282,18 @@ export default async function handler(req,res){
      const plans=await officialNeighbours(tx,unit,period);
      const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
      operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
-     const result=reconcileFiveTwo({period,members:activeMembers,roster,approvedLeaves,plans});
+     timeOffExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.timeOffExceptions);
+     const profiles=!masterActive&&timeOffExceptions.some(rule=>rule.target==='shift')?
+      await tx.get(unit.collection('staffProfiles').limit(201)):null;
+     if(profiles?.size>200)throw Error('HISTORY_LIMIT');
+     const profilesById=new Map(profiles?.docs.map(doc=>[doc.id,doc.data().profile]));
+     const people=activeMembers.map(person=>({...person,professional:profilesById.get(person.uid)}));
+     const result=reconcileFiveTwo({period,members:people,roster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
     }
     revision=(old.data()?.revision||0)+1;
-    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster,operatingExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
+    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster,operatingExceptions,timeOffExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.draft_saved',unitId:m.unitId,actorUid:actor.uid,scheduleId:ref.id,at:now});
    });

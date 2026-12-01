@@ -1,3 +1,4 @@
+import {hasSpecialDayOff} from './operating-days.js';
 import {monthDates, weekKey} from './rules.js';
 
 export function sundayFixedWeekday(person) {
@@ -24,7 +25,7 @@ export function fiveTwoPair(roster, week, uid) {
  return roster.weekly[week]?.[uid] ?? null;
 }
 
-export function fiveTwoEntries({period, members, roster, approvedLeaves = [], dates = monthDates(period)}) {
+export function fiveTwoEntries({period, members, roster, approvedLeaves = [], timeOffExceptions = [], dates = monthDates(period)}) {
  const approved = new Set(approvedLeaves.map(leave => leave.uid + '|' + leave.date));
  return dates.flatMap(date => {
   const week = weekKey(date);
@@ -36,7 +37,7 @@ export function fiveTwoEntries({period, members, roster, approvedLeaves = [], da
    const fixed = roster.sundayFixed?.[member.uid];
    const off = sundayWeek ? Number.isInteger(fixed)&&day===fixed-1 : pair !== null && (day === pair || day === pair + 1);
    const leave = approved.has(member.uid + '|' + date) || approved.has(member.accountUid + '|' + date);
-   const type = leave ? 'leave' : date === roster.sundays[member.uid] ? 'monthly_sunday' : off ? 'off' : 'work';
+   const type = leave ? 'leave' : date === roster.sundays[member.uid] ? 'monthly_sunday' : off || hasSpecialDayOff(member,date,timeOffExceptions) ? 'off' : 'work';
    return {uid: member.uid, date, type};
   });
  });
@@ -79,7 +80,7 @@ export function sharedFiveTwoWeeks(period) {
  });
 }
 
-export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves = [], dates = monthDates(period)}) {
+export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves = [], timeOffExceptions = [], dates = monthDates(period)}) {
  const boundaries = new Map();
  const conflicts = [];
  for(const boundary of sharedFiveTwoWeeks(period)){
@@ -93,7 +94,11 @@ export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves
   const weekRoster = {...roster,weekly,sundays:sundayOwner?.sundays || {},
    sundayFixed:sundayOwner?.sundayFixed || {},sundayPolicy:sundayOwner?.sundayPolicy || 'additional'};
   const officialEntries = new Map((official.entries || []).map(entry => [entry.uid+'|'+entry.date,entry]));
-  const generated = fiveTwoEntries({period,members,roster:weekRoster,dates:weekDates,approvedLeaves});
+  const generated = [true,false].flatMap(inCurrentMonth=>fiveTwoEntries({
+   period,members,roster:weekRoster,approvedLeaves,
+   dates:weekDates.filter(date=>date.startsWith(period)===inCurrentMonth),
+   timeOffExceptions:inCurrentMonth?timeOffExceptions:[...timeOffExceptions,...(official.timeOffExceptions||[])],
+  }));
   for(const entry of generated){
    const key = entry.uid+'|'+entry.date;
    if(entry.date.startsWith(period)){
@@ -109,7 +114,7 @@ export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves
    boundaries.set(key,{...actual,uid:entry.uid});
   }
  }
- const entries = fiveTwoEntries({period,members,roster,approvedLeaves,dates}).map(entry =>
+ const entries = fiveTwoEntries({period,members,roster,approvedLeaves,timeOffExceptions,dates}).map(entry =>
   boundaries.get(entry.uid+'|'+entry.date) || entry);
  return {entries,conflicts};
 }

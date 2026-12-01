@@ -8,7 +8,7 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
-import {policyForSchedule} from '../server/schedules/operating-days.js';
+import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
@@ -56,8 +56,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   if(!validMonth)return {entries:[],conflicts:[]};
   const weeks=fiveTwoWeeks(period);
   const extendedDates=weeks.flatMap(week=>Array.from({length:7},(_,index)=>shiftScheduleDate(week,index)));
-  return reconcileFiveTwo({period,members:people,roster:next,plans,approvedLeaves,dates:extendedDates});
- },[validMonth,period,people,plans,approvedLeaves]);
+  return reconcileFiveTwo({period,members:people,roster:next,plans,approvedLeaves,timeOffExceptions:operatingExceptionsForMonth(period,coveragePolicy.timeOffExceptions),dates:extendedDates});
+ },[validMonth,period,people,plans,approvedLeaves,coveragePolicy.timeOffExceptions]);
  const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
  const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
  const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
