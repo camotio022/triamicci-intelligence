@@ -27,7 +27,10 @@ export function fiveTwoEntries({period, members, roster, approvedLeaves = [], da
   const day = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;
   return members.map(member => {
    const pair = fiveTwoPair(roster, week, member.uid);
-   const off = pair !== null && (day === pair || day === pair + 1);
+   const sunday = roster.sundays[member.uid];
+   const sundayWeek = roster.sundayPolicy === 'replacement' && sunday === shiftScheduleDate(week,6);
+   const fixed = roster.sundayFixed?.[member.uid];
+   const off = sundayWeek ? Number.isInteger(fixed)&&day===fixed-1 : pair !== null && (day === pair || day === pair + 1);
    const leave = approved.has(member.uid + '|' + date) || approved.has(member.accountUid + '|' + date);
    const type = leave ? 'leave' : date === roster.sundays[member.uid] ? 'monthly_sunday' : off ? 'off' : 'work';
    return {uid: member.uid, date, type};
@@ -50,13 +53,16 @@ export function validateFiveTwoRoster({period, roster, members, complete = false
   if(!ids.has(uid) || !sundays.includes(sunday)) return ['O quadro contém um domingo ou colaborador inválido.'];
  }
  if(roster.lockedSundays!==undefined&&(!Array.isArray(roster.lockedSundays)||roster.lockedSundays.length>ids.size||roster.lockedSundays.some(uid=>!ids.has(uid)||!roster.sundays[uid])))return ['Travas de domingo inválidas.'];
+ if(roster.sundayPolicy!==undefined&&!['replacement','additional'].includes(roster.sundayPolicy))return ['Política de domingo inválida.'];
+ if(roster.sundayFixed!==undefined&&(!record(roster.sundayFixed)||Object.entries(roster.sundayFixed).some(([uid,day])=>!ids.has(uid)||!Number.isInteger(day)||day<1||day>6)))return ['Folga fixa da semana do domingo inválida.'];
  if(!complete) return [];
  return members.flatMap(member => {
   const missing = weeks.filter(week => fiveTwoPair(roster, week, member.uid) === null);
   const name = member.name || member.uid;
   return [
    ...missing.map(week => name + ' precisa de dois dias seguidos de folga na semana de ' + week + '.'),
-   ...(!roster.sundays[member.uid] ? [name + ' precisa de um domingo adicional.'] : []),
+   ...(!roster.sundays[member.uid] ? [name + ' precisa de um domingo mensal.'] : []),
+   ...(roster.sundayPolicy==='replacement'&&!Number.isInteger(roster.sundayFixed?.[member.uid])?[name+' precisa de uma folga fixa na semana do domingo.']:[]),
   ];
  }).slice(0, 40);
 }
@@ -65,7 +71,12 @@ export function fiveTwoBoundaryConflict({roster, otherRoster, week, members}) {
  if(!otherRoster) return false;
  return members.some(({uid}) => {
   const otherPair = fiveTwoPair(otherRoster, week, uid);
-  return otherPair !== null && otherPair !== fiveTwoPair(roster, week, uid);
+  if(otherPair !== null && otherPair !== fiveTwoPair(roster, week, uid))return true;
+  const sunday=shiftScheduleDate(week,6);
+  const owner=[roster,otherRoster].find(r=>r.sundays?.[uid]===sunday);
+  if(!owner||owner.sundayPolicy!=='replacement')return false;
+  const other=owner===roster?otherRoster:roster;
+  return other.sundayPolicy!=='replacement'||other.sundayFixed?.[uid]!==owner.sundayFixed?.[uid];
  });
 }
 
@@ -93,7 +104,7 @@ export function carryFiveTwoRoster(period, plans, members) {
   }
   if(Object.keys(pairs).length)weekly[week] = pairs;
  }
- return {weekly,sundays:{}};
+ return {weekly,sundays:{},sundayPolicy:'replacement',sundayFixed:Object.fromEntries(members.flatMap(p=>{const day=p.fixedWeekday;return Number.isInteger(day)&&day>=1&&day<=6?[[p.uid,day]]:[]}))};
 }
 
 export function effectiveFiveTwoPair(roster, period, week, uid, pair, lockedWeeks = []) {
