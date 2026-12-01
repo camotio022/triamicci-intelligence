@@ -1,5 +1,6 @@
 import {projectCoverage} from '../../src/coverage-board-state.js';
 import {evaluateOperationalDay} from './operational.js';
+import {policyForSchedule,shiftsOperatingOn} from '../schedules/operating-days.js';
 import {monthDates} from '../schedules/rules.js';
 import {fiveTwoSundays,validateFiveTwoRoster} from '../schedules/five-two.js';
 
@@ -13,10 +14,12 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
   if(!grouped.has(entry.date))grouped.set(entry.date,[]);
   grouped.get(entry.date).push(entry);
  }
+ const effectivePolicy=policyForSchedule(plan,policy);
  const days=monthDates(plan.period).map(date=>{
   const entries=grouped.get(date);
-  if(!entries?.length)return {date,sunday:sundays.has(date),unplanned:true,attention:false,extra:0,recurringFees:0,recurringPendingFees:0,recurringUnknownFees:0,recurring:[],shifts:[]};
-  const day=evaluateOperationalDay({date,people,requirements,policy,entries});
+  const closed=shiftsOperatingOn(date,effectivePolicy.operatingExceptions).length===0;
+  if(!entries?.length)return {date,sunday:sundays.has(date),closed,unplanned:!closed,attention:false,extra:0,recurringFees:0,recurringPendingFees:0,recurringUnknownFees:0,recurring:[],shifts:[]};
+  const day=evaluateOperationalDay({date,people,requirements,policy:effectivePolicy,entries});
   const shifts=day.shifts.map(row=>{
    const matches=proposals.filter(p=>p.operational&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
    const intervals=day.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
@@ -27,7 +30,7 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
    return {sector:row.sector,shift:row.shift,count:impact.count,minimum:row.minimum,headcountGap:impact.headcountGap,roleGap:impact.roleGap,skillGap:impact.skillGap,
     attention:impact.open,uncertain:row.uncertain,intervalGap,confirmedDeficit:!row.uncertain&&Boolean(impact.headcountGap||impact.roleGap||impact.skillGap||intervalGap),extra:row.window&&!row.uncertain&&!row.missingHours?Math.max(impact.headcountGap,impact.roleGap,impact.skillGap,intervalGap):0};
   });
-  return {date,sunday:sundays.has(date),holiday:day.holiday,attention:shifts.some(row=>row.attention),extra:shifts.reduce((n,row)=>n+row.extra,0),
+  return {date,sunday:sundays.has(date),holiday:day.holiday,closed,attention:shifts.some(row=>row.attention),extra:shifts.reduce((n,row)=>n+row.extra,0),
    recurringFees:day.recurringFees,recurringPendingFees:day.recurringPendingFees,recurringUnknownFees:day.recurringUnknownFees,recurring:day.recurring,shifts};
 
  });

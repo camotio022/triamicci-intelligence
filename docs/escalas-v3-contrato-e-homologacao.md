@@ -32,7 +32,7 @@ Referência: decisões discutidas em 30/11/2026 sobre a escala impressa 5×2 da 
 - [x] Folga da semana do domingo mensal configurável no Cadastro Mestre, visível em Minha Ficha e usada como padrão de novos quadros. Fichas antigas mantêm a folga cadastrada como padrão até a gestão editar o campo.
 - [ ] Evoluir Minha Ficha e Cadastro Mestre para jornadas planejadas e horários operacionais configuráveis.
 - [ ] Criar jornadas planejadas por data e exceções individuais/coletivas com aprovação e auditoria.
-- [ ] Implementar calendário especial de funcionamento e cálculo de cobertura baseado em turnos efetivamente operacionais.
+- [x] Configurar funcionamento especial por intervalo, incluindo viradas de mês e ano. O rascunho salva a configuração aplicada. Validação essencial e Cobertura consideram os turnos abertos da versão da escala.
 - [ ] Integrar cobertura habitual dos cozinheiros e gestores, com validação de horários, descansos, conflitos e taxas.
 - [ ] Atualizar Mural, Presença e Cobertura para consumir a mesma fonte efetiva.
 - [ ] Revisar o quadro e miniaturas em viewport mobile e desktop reais, sem duplicação visual.

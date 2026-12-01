@@ -2,6 +2,7 @@ import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
 import {MANAGEMENT_ROLES,isManagement} from '../permissions/v31-policy.js';
 import {sendQuotaError} from '../quota-error.js';
+import {operatingExceptionsForMonth,policyForSchedule} from '../schedules/operating-days.js';
 import {essentialCoverageIssues} from '../schedules/essential-coverage.js';
 import {unitDay,publicationWindow} from '../schedules/temporal-policy.js';
 import {signalUnitChange} from '../live-signal.js';
@@ -173,7 +174,7 @@ export default async function handler(req,res){
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.absence_recorded',actorUid:actor.uid,unitId:m.unitId,planId,staffId,date,at:now});
     const entries=[...plan.data().entries,...leaves.docs.filter(doc=>doc.data().status==='approved').map(doc=>({uid:doc.data().uid,date,type:'leave'})),{uid,date,type:'leave'}];
     const event=writeCoverageAlerts({tx,db,unit,unitId:m.unitId,planId,dates:[date],entries,people:staff.docs.map(alertStaff),
-     requirements:policy.data()?.requirements||[],policy:policy.data()?.operationalPolicy||{},prior,proposals:proposals.docs.map(doc=>doc.data()),now,reference:id,
+     requirements:policy.data()?.requirements||[],policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),prior,proposals:proposals.docs.map(doc=>doc.data()),now,reference:id,
      affected:['manha','noite'].includes(person.data().shift)?{shift:person.data().shift,sector:person.data().sector==='cozinha'?'cozinha':'frente'}:null});
     signalUnitChange(tx,db,m.unitId,['schedules','coverage','notifications']);
     return event;
@@ -272,18 +273,21 @@ export default async function handler(req,res){
     if(old.exists&&(old.data().status!=='draft'||old.data().archivedAt))throw Error('LOCKED');
     if(old.exists&&old.data().revision!==expectedRevision)throw Error('CONFLICT');
     if(old.exists&&(old.data().period!==period||Boolean(old.data().roster)!==Boolean(roster)))throw Error('ROSTER_FORMAT');
+    let operatingExceptions;
     let storedEntries=entries.map(e=>({date:e.date,uid:e.uid,type:e.type}));
     if(roster){
      const requests=await tx.get(leavesForPeriod(unit,period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
      const plans=await officialNeighbours(tx,unit,period);
+     const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
+     operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
      const result=reconcileFiveTwo({period,members:activeMembers,roster,approvedLeaves,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
     }
     revision=(old.data()?.revision||0)+1;
-    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
+    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster,operatingExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.draft_saved',unitId:m.unitId,actorUid:actor.uid,scheduleId:ref.id,at:now});
    });
@@ -310,7 +314,7 @@ export default async function handler(req,res){
    if(issues.length)return send(res,409,'A escala contém conflitos de cobertura ou folgas.',{issues});
    const coveragePolicy=await unit.collection('configuration').doc('coverageRequirements').get();
    const requirements=coveragePolicy.data()?.requirements||[];
-   const critical=essentialCoverageIssues({period:snap.data().period,entries:snap.data().entries||[],people:masterActive?registryList:members});
+   const critical=essentialCoverageIssues({period:snap.data().period,entries:snap.data().entries||[],people:masterActive?registryList:members,operatingExceptions:snap.data().operatingExceptions});
    if(action==='publish'&&critical.length)return send(res,409,'Faltam profissionais indispensáveis.',{issues:critical.slice(0,20)});
    const states={submit:'in_review',approve:'approved',publish:'published'},now=new Date();
    const publicationNoticeId='schedule_'+id+'_'+now.getTime();
@@ -329,7 +333,7 @@ export default async function handler(req,res){
     const latestRegistryConfig=await tx.get(config.ref);if((latestRegistryConfig.data()?.active===true)!==masterActive)throw Error('CONFLICT');
     const currentPeople=masterActive?livePeople.docs.map(d=>({uid:d.id,...d.data(),professional:{sector:d.data().sector,shift:d.data().shift,jobTitle:d.data().jobTitle,availability:d.data().availability||[],certifications:d.data().certifications||[]}})):members.map(p=>({...p,professional:livePeople.docs.find(d=>d.id===p.uid)?.data()?.profile||null}));
     if(planningIssues(current.data()||{},currentPeople.filter(p=>p.status==='active'),!masterActive).length)throw Error('CONFLICT');
-    if(action==='publish'&&essentialCoverageIssues({period:current.data().period,entries:current.data().entries||[],people:currentPeople}).length)throw Error('CONFLICT');
+    if(action==='publish'&&essentialCoverageIssues({period:current.data().period,entries:current.data().entries||[],people:currentPeople,operatingExceptions:current.data().operatingExceptions}).length)throw Error('CONFLICT');
     if(!member.exists||member.data().status!=='active'||member.data().unitId!==m.unitId||!MANAGEMENT_ROLES.includes(member.data().role))throw Error('FORBIDDEN');
     if(['approve','publish'].includes(action)&&!isManagement(member.data().role))throw Error('FORBIDDEN');
     const expected={submit:'draft',approve:'in_review',publish:'approved'}[action];
@@ -353,7 +357,7 @@ export default async function handler(req,res){
      coverageEvent=writeCoverageAlerts({tx,db,unit,unitId:m.unitId,planId:id,
       dates:[...new Set(current.data().entries.map(entry=>entry.date))].filter(date=>date>=unitDay()),
       entries:current.data().entries,people:masterActive?livePeople.docs.map(alertStaff):currentPeople,
-      requirements,policy:latestPolicy.data()?.operationalPolicy||{},prior:priorAlerts,now,reference:publicationNoticeId});
+      requirements,policy:policyForSchedule(current.data(),latestPolicy.data()?.operationalPolicy),prior:priorAlerts,now,reference:publicationNoticeId});
      for(const alert of previousAlerts?.docs||[])if(alert.data().status==='open')tx.update(alert.ref,{status:'resolved',updatedAt:now});
      if(previous?.exists&&previous.data().status==='published')tx.update(previousRef,{status:'superseded',supersededAt:now,supersededBy:id});
      tx.set(lockRef,{activeId:id,unitId:m.unitId,period:current.data().period,updatedAt:now});
