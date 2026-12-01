@@ -86,28 +86,55 @@ export function sharedFiveTwoWeeks(period) {
  });
 }
 
+export function adjacentFiveTwoPlan(plans,period){
+ const candidates=plans.filter(plan=>plan.period===period&&!plan.archivedAt);
+ const official=candidates.filter(plan=>plan.status==='published').sort((a,b)=>(b.revision||0)-(a.revision||0))[0];
+ if(official)return official;
+ const drafts=candidates.filter(plan=>['draft','in_review','approved'].includes(plan.status)&&plan.roster);
+ return drafts.length===1?drafts[0]:null;
+}
+
+export function inheritBoundaryPairs({period,roster,plans,members}){
+ const weekly={...roster.weekly};
+ const lockedWeeks=[];
+ for(const {week,period:other} of sharedFiveTwoWeeks(period)){
+  const adjacent=adjacentFiveTwoPlan(plans,other);
+  const pairs=adjacent?.roster?.weekly?.[week];
+  if(!pairs||adjacent.status!=='published'&&week.startsWith(period))continue;
+  const inherited=Object.fromEntries(members.filter(({uid})=>pairs[uid]!==undefined).map(({uid})=>[uid,pairs[uid]]));
+  if(!Object.keys(inherited).length)continue;
+  weekly[week]={...weekly[week],...inherited};
+  lockedWeeks.push(week);
+ }
+ return {roster:{...roster,weekly},lockedWeeks};
+}
+
 export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves = [], timeOffExceptions = [], dates = monthDates(period)}) {
  const boundaries = new Map();
  const conflicts = [];
  for(const boundary of sharedFiveTwoWeeks(period)){
-  const official = plans.find(plan => plan.period === boundary.period && plan.status === 'published' && !plan.archivedAt);
-  if(!official)continue;
+  const neighbour = adjacentFiveTwoPlan(plans,boundary.period);
+  if(!neighbour)continue;
+  const published = neighbour.status==='published';
   const {week,dates:weekDates} = boundary;
   const sunday = weekDates.at(-1);
   const ownedSunday = sunday.startsWith(period);
-  const sundayOwner = ownedSunday ? roster : official.roster;
-  const weekly = {...roster.weekly,[week]:{...roster.weekly[week],...official.roster?.weekly?.[week]}};
+  const sundayOwner = ownedSunday ? roster : neighbour.roster;
+  // Before publication the month containing Monday owns the habitual pair.
+  const ownPairs=roster.weekly[week], neighbourPairs=neighbour.roster?.weekly?.[week];
+  const pair=published||!week.startsWith(period)?{...ownPairs,...neighbourPairs}:{...neighbourPairs,...ownPairs};
+  const weekly = {...roster.weekly,[week]:pair};
   const weekRoster = {...roster,weekly,sundays:sundayOwner?.sundays || {},
    sundayFixed:sundayOwner?.sundayFixed || {},sundayPolicy:sundayOwner?.sundayPolicy || 'additional'};
-  const officialEntries = new Map((official.entries || []).map(entry => [entry.uid+'|'+entry.date,entry]));
+  const officialEntries = new Map((published?neighbour.entries||[]:[]).map(entry => [entry.uid+'|'+entry.date,entry]));
   const generated = [true,false].flatMap(inCurrentMonth=>fiveTwoEntries({
    period,members,roster:weekRoster,approvedLeaves,
    dates:weekDates.filter(date=>date.startsWith(period)===inCurrentMonth),
-   timeOffExceptions:inCurrentMonth?timeOffExceptions:[...timeOffExceptions,...(official.timeOffExceptions||[])],
+   timeOffExceptions:inCurrentMonth?timeOffExceptions:[...timeOffExceptions,...(neighbour.timeOffExceptions||[])],
   }));
   for(const entry of generated){
    const key = entry.uid+'|'+entry.date;
-   if(entry.date.startsWith(period)){
+   if(entry.date.startsWith(period)||!published){
     boundaries.set(key,entry);
     continue;
    }

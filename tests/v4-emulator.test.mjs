@@ -15,7 +15,7 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
   await db.doc('memberships/'+data.localId).set({unitId:tenant,role,status:'active'});
   return {uid:data.localId,token:data.idToken};
  };
- const cook=await signup('cook'),manager=await signup('manager'),otherManager=await signup('submanager'),outsider=await signup('cook','foreign-unit');
+ const cook=await signup('cook'),manager=await signup('manager'),otherManager=await signup('submanager'),administrator=await signup('admin'),outsider=await signup('cook','foreign-unit');
  const call=async(handler,person,action,payload={})=>{
   const req={method:'POST',headers:{origin:'https://triamicci-e2e.test','content-type':'application/json',authorization:'Bearer '+person.token},body:{action,...payload}};
   const res={code:200,data:null,setHeader(){},status(code){this.code=code;return this},json(data){this.data=data;return this}};
@@ -173,7 +173,7 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  // Full draft -> independent approval -> publication, separating warnings from essential coverage.
  const {generateMonthlyRoster}=await import('../server/schedules/generator.js');
  const {unitDay}=await import('../server/schedules/temporal-policy.js');
- const period=unitDay().slice(0,7),administrator=await signup('admin');
+ const period=unitDay().slice(0,7);
  await installScheduleTeam(unit);
  const policy=unit.collection('configuration').doc('coverageRequirements');
  const requirements=[{weekday:0,sector:'cozinha',start:'10:00',end:'11:00',minimum:1,skill:''}];await policy.set({requirements});
@@ -190,9 +190,13 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  assert.equal((await unit.collection('schedulePublicationState').doc(period).get()).data().activeId,planned.id);
 
  const {fiveTwoSundays,fiveTwoWeeks}=await import('../server/schedules/five-two.js');
+ const {weekdayOccurrences}=await import('../server/schedules/generator.js');
+ const plannedDate=weekdayOccurrences(period,5)[0];
+ const plannedJourney={uid:'staff-one',date:plannedDate,shift:'manha',
+  start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24',reviewed:true};
  const days=fiveTwoSundays(period),weeks=fiveTwoWeeks(period);
  const fiveTwo={weekly:Object.fromEntries(weeks.map(week=>[week,Object.fromEntries(staff.map(person=>[person.uid,person.fixedWeekday-1]))])),
-  sundays:Object.fromEntries(staff.map(person=>[person.uid,days[person.fixedWeekday===1?0:1]]))};
+  sundays:Object.fromEntries(staff.map(person=>[person.uid,days[person.fixedWeekday===1?0:1]])),journeys:[plannedJourney]};
  const incomplete=await call(schedules,manager,'saveDraft',{period,title:'Quadro 5×2 incompleto',entries:[],roster:{weekly:{},sundays:{}}});
  assert.equal(incomplete.code,200);
  assert.equal((await call(schedules,manager,'submit',{id:incomplete.id})).code,409);
@@ -200,6 +204,9 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  assert.equal(newDraft.code,200,JSON.stringify(newDraft));
  const stored=(await unit.collection('schedules').doc(newDraft.id).get()).data();
  assert.equal(stored.entries.filter(entry=>entry.uid==='staff-one'&&entry.type==='monthly_sunday').length,1);
+ const assigned=stored.entries.find(entry=>entry.uid==='staff-one'&&entry.date===plannedDate);
+ assert.equal(assigned.journey.end,'17:24');
+ assert.equal(assigned.journey.reviewed,undefined);
  const completeWeek=weeks.find(week=>week.startsWith(period));
  const monday=stored.entries.find(entry=>entry.uid==='staff-one'&&entry.date===completeWeek);
  assert.equal(monday.type,'off');
@@ -210,7 +217,7 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  const neighborRef=unit.collection('schedules').doc('five-two-neighbor');
  if(period!=='2026-11'){
   await neighborRef.set({period:'2026-11',status:'published',entries:[{uid:'staff-one',date:'2026-11-30',type:'work'}]});
-  const testRoster={...fiveTwo,sundayPolicy:'replacement',sundayFixed:Object.fromEntries(staff.map(person=>[person.uid,2])),
+  const testRoster={...fiveTwo,journeys:[],sundayPolicy:'replacement',sundayFixed:Object.fromEntries(staff.map(person=>[person.uid,2])),
    weekly:Object.fromEntries(decemberWeeks.map(week=>[week,fiveTwo.weekly[weeks[0]]])),
    sundays:Object.fromEntries(staff.map(person=>[person.uid,person.fixedWeekday===1?'2026-12-06':'2026-12-13']))};
   const draftPayload={period:december,title:'Virada em teste',entries:[]};
@@ -221,5 +228,27 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  }
  assert.equal((await call(schedules,administrator,'publish',{id:newDraft.id})).code,200);
  assert.equal((await unit.collection('schedulePublicationState').doc(period).get()).data().activeId,newDraft.id);
+ const published=await call(schedules,cook,'list');
+ const effective=published.schedules.find(plan=>plan.id===newDraft.id);
+ assert.equal(effective.entries.find(entry=>entry.uid==='staff-one'&&entry.date===plannedDate).journey.end,'17:24');
+
+ const {default:coverageApi}=await import('../api/coverage/manage.js');
+ const operatingExceptions=[{start:'2099-12-31',end:'2100-01-01',shifts:['noite']}];
+ const timeOffExceptions=[{start:'2099-12-31',end:'2100-01-01',target:'shift',value:'manha'}];
+ const settings={holidays:[],strongPeaks:[],peakPeriods:[],recurring:[],countManagement:true,
+  managementPaid:null,frontWeekdayMinimum:null,operatingExceptions,timeOffExceptions};
+ assert.equal((await call(coverageApi,manager,'operationalPolicy',{policy:settings})).code,200);
+ for(const [period,date] of [['2099-12','2099-12-31'],['2100-01','2100-01-01']]){
+  const special=await call(schedules,manager,'saveDraft',{period,title:'Calendário especial de teste',
+   entries:[],roster:{weekly:{},sundays:{}}});
+  assert.equal(special.code,200,JSON.stringify(special));
+  const record=(await unit.collection('schedules').doc(special.id).get()).data();
+  assert.deepEqual(record.operatingExceptions,operatingExceptions);
+  assert.equal(record.entries.find(entry=>entry.uid==='staff-one'&&entry.date===date).type,'off');
+  const assessment=await call(coverageApi,manager,'assessMonth',{planId:special.id});
+  assert.equal(assessment.code,200,JSON.stringify(assessment));
+  assert.deepEqual([...new Set(assessment.month.days.find(day=>day.date===date).shifts.map(row=>row.shift))],['noite']);
+ }
+
 
 });

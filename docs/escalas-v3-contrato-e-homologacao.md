@@ -10,7 +10,7 @@ Referência: decisões discutidas em 30/11/2026 sobre a escala impressa 5×2 da 
 - [x] Regressão em Chromium mobile e desktop e emulador Firebase com unidade e contas isoladas.
 - [ ] Homologação funcional em dispositivos reais com ambiente de testes separado.
 - [x] Virada de mês/ano com vizinho publicado: o rascunho herda o padrão compartilhado quando compatível. O servidor compara os dias oficiais e exige novo salvamento se a publicação vizinha mudou após a revisão.
-- [ ] Homologar as transações de virada com Firebase e conciliar o planejamento simultâneo de dois meses ainda sem publicação.
+- [x] Conciliar vizinhos com um único rascunho por período. A semana usa o par habitual do mês em que começa e o domingo do mês em que termina. Publicação vizinha tem prioridade. Com múltiplas versões provisórias, nenhuma é escolhida automaticamente.
 - [ ] Conferir migração de rascunhos antigos, folga fixa ausente, colaboradores inativos e sincronização dos cálculos de todas as telas.
 
 ## Regras acordadas
