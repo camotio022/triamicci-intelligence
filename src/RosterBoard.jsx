@@ -21,14 +21,16 @@ const nameOrder = new Intl.Collator('pt-BR');
 function WorkingPreview({date, entries, people, holiday=false}){
  const [selectedShift,setSelectedShift]=useState(null);
  const panelId=useId();
- const working=new Set(entries.filter(entry=>entry.type==='work').map(entry=>entry.uid));
+ const working=new Map(entries.filter(entry=>entry.type==='work').map(entry=>[entry.uid,entry]));
  const groups=new Map();
  const weekday=scheduleDays[holiday?0:weekdayOf(date)];
  for(const person of people.filter(item=>working.has(item.uid)).sort((a,b)=>nameOrder.compare(nameOf(a),nameOf(b)))){
   const profile=person.professional||{};
-  const shift=Object.hasOwn(shifts,profile.shift)?profile.shift:'unknown';
+  const journey=working.get(person.uid)?.journey;
+  const shiftKey=journey?.shift||profile.shift;
+  const shift=Object.hasOwn(shifts,shiftKey)?shiftKey:'unknown';
   const sector=sectors[profile.sector]||'Setor a definir';
-  const slot=profile.availability?.find(item=>item.day===weekday);
+  const slot=journey||profile.availability?.find(item=>item.day===weekday);
   const hours=slot?.start&&slot?.end?slot.start+'–'+slot.end:'Horário pendente';
   if(!groups.has(shift))groups.set(shift,{count:0,sectors:new Map()});
   const group=groups.get(shift);

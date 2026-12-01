@@ -355,9 +355,10 @@ export default async function handler(req,res){
       const plans=await officialNeighbours(tx,unit,plan.period);
       const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
       const result=reconcileFiveTwo({...plan,members:currentPeople.filter(p=>p.status==='active'),approvedLeaves,plans});
-      const saved=new Map(plan.entries.map(entry=>[entry.uid+'|'+entry.date,entry.type]));
+      const signature=entry=>[entry.type,...['shift','start','breakStart','breakEnd','end'].map(key=>entry.journey?.[key]||'')].join('|');
+      const saved=new Map(plan.entries.map(entry=>[entry.uid+'|'+entry.date,signature(entry)]));
       if(result.conflicts.length || saved.size!==result.entries.length ||
-       result.entries.some(entry=>saved.get(entry.uid+'|'+entry.date)!==entry.type))throw Error('ROSTER_BOUNDARY');
+       result.entries.some(entry=>saved.get(entry.uid+'|'+entry.date)!==signature(entry)))throw Error('ROSTER_BOUNDARY');
      }
      for(const request of requests.docs.filter(d=>d.data().status==='approved')){const r=request.data();const uid=masterActive?registryList.find(x=>x.accountUid===r.uid||x.uid===r.uid)?.uid:r.uid;if(!uid||!(current.data().entries||[]).some(e=>e.uid===uid&&e.date===r.date&&['off','leave','monthly_sunday'].includes(e.type)))throw Error('APPROVED_LEAVE_CONFLICT');}
      coverageEvent=writeCoverageAlerts({tx,db,unit,unitId:m.unitId,planId:id,

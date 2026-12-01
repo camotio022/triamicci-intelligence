@@ -26,3 +26,15 @@ test('fechamento de turno ou da unidade dispensa apenas cobertura dos turnos fec
  assert.equal(result.some(issue=>issue.startsWith('2026-12-24')&&issue.includes('noite')),false);
  assert.equal(result.some(issue=>issue.startsWith('2026-12-31')),false);
 });
+
+test('um cozinheiro cobre outro turno somente com o turno planejado válido',()=>{
+ const period='2026-12',date='2026-12-02';
+ const people=[{uid:'cook-a',status:'active',jobTitle:'Cozinheiro',shift:'manha',sector:'cozinha'}];
+ const journey={shift:'noite',start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'};
+ const entries=[{uid:'cook-a',date,type:'work',journey}];
+ const issues=essentialCoverageIssues({period,entries,people}).filter(issue=>issue.startsWith(date));
+ assert.equal(issues.some(issue=>issue.includes('Cozinha noite')),false);
+ assert.equal(issues.some(issue=>issue.includes('Cozinha manhã')),true);
+ entries[0].journey.breakEnd='22:40';
+ assert.equal(essentialCoverageIssues({period,entries,people}).some(issue=>issue.startsWith(date)&&issue.includes('Cozinha noite')),true);
+});

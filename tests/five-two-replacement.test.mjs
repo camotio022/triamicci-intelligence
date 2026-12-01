@@ -65,3 +65,13 @@ test('folga especial por turno atravessa o ano e respeita ausência aprovada',()
   approvedLeaves:[{uid:'a',date:'2027-01-01'}]});
  assert.deepEqual(result.map(entry=>entry.type),['off','work','leave','off']);
 });
+
+test('jornada por data exige revisão e é omitida em ausência aprovada',()=>{
+ const date='2026-12-04';
+ const journey={uid:'a',date,shift:'noite',start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'};
+ assert.equal(validateFiveTwoRoster({period,members,roster:{...roster,journeys:[journey]}}).length,1);
+ const planned={...roster,journeys:[{...journey,reviewed:true}]};
+ assert.equal(validateFiveTwoRoster({period,members,roster:planned}).length,0);
+ assert.equal(fiveTwoEntries({period,members,roster:planned,dates:[date]})[0].journey.end,'22:20');
+ assert.equal(fiveTwoEntries({period,members,roster:planned,dates:[date],approvedLeaves:[{uid:'a',date}]})[0].journey,undefined);
+});

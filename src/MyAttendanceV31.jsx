@@ -58,7 +58,7 @@ export default function MyAttendanceV31({unitId}){
  const dateLabel=date=>date?.split('-').reverse().join('/')||'—';
  const typeLabel={work:'Trabalho',off:'Folga',monthly_sunday:'Domingo de folga',leave:'Ausência'};
 
- const live=liveShiftState({day:day||restaurantDay(new Date()),clock,employee:todayEntry?.type==='work'||['working','on_break'].includes(record?.status)?profile||{}:{},attendance:record});
+ const live=liveShiftState({day:day||restaurantDay(new Date()),clock,entry:publishedEntries.find(item=>item.date===(record?.day||operationalDay)),employee:todayEntry?.type==='work'||['working','on_break'].includes(record?.status)?profile||{}:{},attendance:record});
  const labels={not_started:'Entrada ainda não registrada',working:'Entrada declarada · aguardando confirmação presencial',on_break:'Intervalo declarado',finished:'Saída declarada · aguardando confirmação'};
  const submit=async(action=next?.[0])=>{if(!action||busy)return;setBusy(true);setError('');setNotice('');try{const d=await call(action,{requestId:crypto.randomUUID()});setRecord(p=>({...p,status:d.status,events:[...(p?.events||[]),{action,at:new Date().toISOString()}]}));setNotice('Declaração registrada. A confirmação da presença física depende de validação no estabelecimento.');await reload()}catch(e){setError(e.message)}finally{setBusy(false)}};
  return <section className="ti-attendance-v31 ti-attendance-v5" aria-label="Minha jornada">

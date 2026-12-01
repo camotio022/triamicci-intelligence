@@ -160,11 +160,14 @@ export default async function handler(req,res){
    if(!isManagement(member.role))return send(res,403,'Somente a gestão da unidade configura a operação.');
    const policy=req.body?.policy;
    if(!validOperationalPolicy(policy))return send(res,400,'Confira datas, períodos de funcionamento sem sobreposição, mínimos e coberturas recorrentes.');
-   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring,operatingExceptions,timeOffExceptions}=policy;
+   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring,operatingExceptions,timeOffExceptions,operatingHours}=policy;
    await db.runTransaction(async tx=>{
-    const who=await tx.get(db.doc('memberships/'+actor.uid));
+    const [who,priorPolicy]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(policyRef)]);
     if(!hasRole(who,member)||!isManagement(who.data().role))throw Error('FORBIDDEN');
-    tx.set(policyRef,{operationalPolicy:{holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{merge:true});
+    const hours=operatingHours===undefined?{}:{operatingHours:Object.fromEntries(
+     Object.entries(operatingHours).map(([day,slots])=>[day,Object.fromEntries(Object.entries(slots).map(
+      ([shift,{start,breakStart,breakEnd,end}])=>[shift,{start,breakStart,breakEnd,end}]))]))};
+    tx.set(policyRef,{operationalPolicy:{...(priorPolicy.data()?.operationalPolicy||{}),...hours,holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{mergeFields:['operationalPolicy','updatedAt','updatedBy']});
     signalUnitChange(tx,db,member.unitId,['coverage','schedules']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.operational_policy_updated',unitId:member.unitId,actorUid:actor.uid,at:new Date()});
    });

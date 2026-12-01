@@ -54,13 +54,13 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const active=schedules.find(x=>x.id===selected);
  const roster=useMemo(()=>rosterToday(current,today).filter(x=>x.operationalStatus==='scheduled_unconfirmed').map(entry=>{
   const employee=staff.find(x=>x.id===entry.uid||x.accountUid===entry.uid);
-  const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[String(employee?.shift||entry.shift||'').toLowerCase()]||'Turno a definir';
+  const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[String(entry.journey?.shift||employee?.shift||entry.shift||'').toLowerCase()]||'Turno a definir';
   const area=({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[String(employee?.sector||entry.sector||'').toLowerCase()]||'Setor a definir';
   const weekday=['dom','seg','ter','qua','qui','sex','sab'][new Date(today+'T12:00:00Z').getUTCDay()];
   const habitual=Array.isArray(employee?.availability)?employee.availability.find(slot=>slot.day===weekday):null;
   const start=/^([01]\d|2[0-3]):[0-5]\d$/.test(habitual?.start||'')?habitual.start:null;
   const attendance=presence[employee?.accountUid||entry.uid]||presence[entry.uid]||null;
-  const live=liveShiftState({day:today,clock,employee:employee||{},attendance});
+  const live=liveShiftState({day:today,clock,employee:employee||{},attendance,entry});
   return {uid:entry.uid,name:employee?.name||entry.name||'Funcionário',shift,area,start:live.start,status:live.label,source:live.source,badge:live.badge,declared:live.declared,active:live.active,scheduledNow:live.due,ongoing:live.active,upcoming:live.upcoming};
 
  }),[current,today,staff,presence,clock]);

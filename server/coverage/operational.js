@@ -1,5 +1,6 @@
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
+import {journeyOnDate,validOperatingHours} from '../schedules/planned-journey.js';
 import {shiftsOperatingOn,validOperatingExceptions,validTimeOffExceptions} from '../schedules/operating-days.js';
 import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
@@ -92,7 +93,16 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   const staff=assignments.get(person.uid), account=assignments.get(person.accountUid);
   return staff==='leave'||account==='leave'?'leave':staff??account;
  };
- const active = people.filter(person=>person.status==='active');
+ const dated=new Map(entries.filter(entry=>entry.date===date&&entry.type==='work'&&entry.journey).map(entry=>[entry.uid,entry]));
+ const active = people.filter(person=>person.status==='active').map(person=>{
+  const entry=dated.get(person.uid)||dated.get(person.accountUid);
+  if(!entry||typeOf(person)!=='work')return person;
+  const current=profile(person);
+  const journey=journeyOnDate(entry,day,current);
+  if(journey!==entry.journey)return person;
+  return {...person,professional:{...current,shift:journey.shift,
+   availability:[...(current.availability||[]).filter(slot=>slot.day!==day),{...journey,day}]}};
+ });
  const working = active.filter(person=>typeOf(person)==='work');
  const scheduled = new Set(working.map(person=>person.uid));
  const openShifts=shiftsOperatingOn(date,policy.operatingExceptions);
@@ -318,7 +328,7 @@ export function reviewCoverageAssignment({first,second}){
 export function validOperationalPolicy(policy){
  const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
  const dates=list=>Array.isArray(list)&&list.length<=90&&list.every(date);
- return policy&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&(policy.timeOffExceptions===undefined||validTimeOffExceptions(policy.timeOffExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
+ return policy&&(policy.operatingHours===undefined||validOperatingHours(policy.operatingHours))&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&(policy.timeOffExceptions===undefined||validTimeOffExceptions(policy.timeOffExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
   policy.peakPeriods.every(item=>item&&date(item.start)&&date(item.end)&&item.start<=item.end)&&
   [null,true,false].includes(policy.countManagement)&&[null,true,false].includes(policy.managementPaid)&&
   (policy.frontWeekdayMinimum===null||Number.isInteger(policy.frontWeekdayMinimum)&&policy.frontWeekdayMinimum>=1&&policy.frontWeekdayMinimum<=30)&&

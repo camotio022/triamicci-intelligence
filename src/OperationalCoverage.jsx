@@ -1,3 +1,4 @@
+import {proposedWeekdayHours} from '../server/schedules/planned-journey.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
@@ -310,7 +311,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
 export function CoveragePolicyForm({initial,people,save,busy}){
  const [value,setValue]=useState(()=>({holidays:(initial.holidays||[]).join(', '),strongPeaks:(initial.strongPeaks||[]).join(', '),
   peakPeriods:(initial.peakPeriods||[]).map(range=>range.start+' / '+range.end).join('\n'),countManagement:initial.countManagement??null,
-  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[],timeOffExceptions:initial.timeOffExceptions||[]}));
+  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[],timeOffExceptions:initial.timeOffExceptions||[],operatingHours:initial.operatingHours||{}}));
  const set=(key,entry)=>setValue(old=>({...old,[key]:entry}));
  const dates=input=>input.split(/[,\s]+/).filter(Boolean);
  return <form className="ti-cov-policy" onSubmit={event=>{
@@ -326,6 +327,29 @@ export function CoveragePolicyForm({initial,people,save,busy}){
    {[['countManagement','Gestão conta para o mínimo da frente'],['managementPaid','Substituição da gestão gera taxa']].map(([key,label])=>
     <label key={key}>{label}<select value={String(value[key])} onChange={e=>set(key,e.target.value==='null'?null:e.target.value==='true')}><option value="null">A definir</option><option value="true">Sim</option><option value="false">Não</option></select></label>)}
   </div>
+  <details>
+   <summary>Horários de referência dos turnos</summary>
+   <p>Usados para preencher jornadas planejadas. Configure o domingo com os horários confirmados da unidade.</p>
+   {Object.entries({weekdays:'Segunda a sábado',sunday:'Domingo'}).map(([day,label])=><fieldset key={day}>
+    <legend>{label}</legend>
+    {Object.entries({manha:'Manhã',noite:'Noite'}).map(([shift,shiftLabel])=>{
+     const slot=value.operatingHours[day]?.[shift];
+     const change=next=>{
+      const group={...value.operatingHours[day]};
+      if(next)group[shift]=next;else delete group[shift];
+      set('operatingHours',{...value.operatingHours,[day]:group});
+     };
+     return <div className="ti-cov-fields" key={shift}>
+      <strong>{shiftLabel}</strong>
+      {slot?<>
+       {Object.entries({start:'Entrada',breakStart:'Início da pausa',breakEnd:'Fim da pausa',end:'Saída'}).map(([key,label])=>
+        <label key={key}>{label}<input type="time" required value={slot[key]} onChange={e=>change({...slot,[key]:e.target.value})}/></label>)}
+       <button type="button" onClick={()=>change(null)}>Remover horário</button>
+      </>:<button type="button" onClick={()=>change(day==='weekdays'?proposedWeekdayHours[shift]:{start:'',breakStart:'',breakEnd:'',end:''})}>Definir horário</button>}
+     </div>;
+    })}
+   </fieldset>)}
+  </details>
   <details>
    <summary>Funcionamento em datas especiais</summary>
    <p>Selecione os turnos abertos. Períodos podem atravessar meses e anos e são aplicados ao salvar o rascunho da escala.</p>

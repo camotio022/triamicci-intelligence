@@ -8,6 +8,7 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import PlannedJourneys from './PlannedJourneys.jsx';
 import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
@@ -136,6 +137,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
+ {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={period} period={period} people={people} roster={boardRoster}
+  entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
  {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} pendência(s) essencial(is) para publicação</strong><span>O rascunho pode ser salvo. Resolva a ausência de cozinheiro por turno ou de gestão responsável antes de publicar.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details></aside>}
