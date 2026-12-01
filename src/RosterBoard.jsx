@@ -4,6 +4,7 @@ import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoSundays, fiveT
 import {evaluateOperationalDay,suggestSundayMove} from '../server/coverage/operational.js';
 import PageHeading from './ui/PageHeading.jsx';
 import './roster-board.css';
+import WeeklyMiniature from './WeeklyMiniature.jsx';
 
 const shortDate = date => date.slice(8) + '/' + date.slice(5, 7);
 const formatMonth = new Intl.DateTimeFormat('pt-BR', {month:'long', year:'numeric', timeZone:'UTC'});
@@ -108,6 +109,10 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
  const people=useMemo(()=>members.map((member,index)=>({...member,color:tones[index%tones.length]})),[members]);
  const person=people.find(item=>item.uid===personId);
  const selectedName=person?nameOf(person):'';
+ const [previewUid,setPreviewUid]=useState('');
+ const previewPerson=person||people.find(p=>p.uid===previewUid)||people.find(p=>roster.sundays[p.uid]===sunday)||people[0];
+ const previewWeek=isSundayWeek();
+ function isSundayWeek(){return view==='sundays'&&sunday?shiftScheduleDate(sunday,-6):week;}
  const days=useMemo(()=>{
   const grouped=new Map();
   for(const entry of entries){
@@ -304,6 +309,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
        </article>;
       })}
      </div>
+     {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div><div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
      {isSunday?<section className="panel detail">
       <div className="detail-intro"><div><h3>Domingo {shortDate(sunday)}</h3><p>Cobertura prevista com as folgas {editable?'deste rascunho':'desta escala'}.</p></div><Badge rows={coverage}/></div>
       <WorkingPreview key={sunday} date={sunday} entries={entriesFor(sunday)} people={people}/>
