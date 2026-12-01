@@ -1,6 +1,10 @@
 import {defineConfig} from 'vite';
 import {resolve} from 'node:path';
 
+import {validateSchedulePreview} from './scripts/validate-schedule-preview.mjs';
+
+validateSchedulePreview(process.env);
+
 export default defineConfig({
   server: {
     host: 'localhost',
