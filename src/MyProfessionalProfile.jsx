@@ -52,7 +52,7 @@ export default function MyProfessionalProfile({membership,attendance=null,initia
     <div className="ti-premium-identity"><p>Meu perfil profissional</p><h1>{name}</h1><span>{profile?.jobTitle||'Perfil em construção'} · {profile?.sector||'Sua equipe'} · {shifts[profile?.shift]||'Turno a definir'}</span></div>
     <div className="ti-profile-v5-hero-actions"><span className="ti-profile-v5-active"><CheckCircle2 size={13}/> Meu perfil</span><button type="button" aria-pressed={section==='requests'} onClick={()=>setSection(section==='requests'?'overview':'requests')}>{section==='requests'?'Voltar ao perfil':'Convites e taxas'}</button><button type="button" onClick={()=>setSection('settings')}><Pencil size={14}/> Editar perfil</button></div>
    </div>
-   <div className="ti-profile-v5-identity-meta"><span><ChefHat size={18}/><small>Cargo</small><strong>{profile?.jobTitle||'Não informado'}</strong></span><span><Building2 size={18}/><small>Unidade</small><strong>{membership?.unitId||'—'}</strong></span><span><Clock3 size={18}/><small>Turno</small><strong>{shifts[profile?.shift]||'—'}</strong></span></div>
+   <div className="ti-profile-v5-identity-meta"><span><ChefHat size={18}/><small>Cargo</small><strong>{profile?.jobTitle||'Não informado'}</strong></span><span><Building2 size={18}/><small>Unidade</small><strong>{membership?.unitId||'—'}</strong></span><span><Clock3 size={18}/><small>Turno habitual</small><strong>{shifts[profile?.shift]||'—'}</strong></span></div>
   </div>
   {photoFile&&<PhotoCropDialog file={photoFile} busy={uploading} onCancel={()=>setPhotoFile(null)} onSave={saveAvatar}/>}
   {loading&&<p role="status">Preparando sua jornada profissional...</p>}
@@ -88,6 +88,7 @@ export default function MyProfessionalProfile({membership,attendance=null,initia
      <p className="ti-premium-footnote">Estas preferências não alteram seu cargo, permissões ou escala oficial.</p>
     </section>}
     {section==='settings'&&<section className="ti-premium-card"><h2><Clock3 size={21}/> Horários habituais cadastrados</h2>
+     {profile?.sundayFixedWeekday!==undefined&&<p>Folga na semana do domingo mensal · {Object.values(days)[profile.sundayFixedWeekday-1]||'A definir'}</p>}
      {profile?.availability?.length?<div className="ti-premium-schedule">{profile.availability.map(d=><div key={d.day}>
       <strong>{days[d.day]||d.day}</strong><span>{d.start}–{d.end}</span><small>Pausa {d.breakStart}–{d.breakEnd}</small></div>)}</div>:<p>Jornada ainda não cadastrada pela gerência.</p>}
     </section>}

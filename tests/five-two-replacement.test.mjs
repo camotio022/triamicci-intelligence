@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,reconcileFiveTwo} from '../server/schedules/five-two.js';
+import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,reconcileFiveTwo,carryFiveTwoRoster} from '../server/schedules/five-two.js';
 const period='2026-12',members=[{uid:'a',name:'Teste',fixedWeekday:2}];
 const weeks=fiveTwoWeeks(period);
 const roster={weekly:Object.fromEntries(weeks.map(w=>[w,{a:2}])),sundays:{a:'2026-12-06'},sundayPolicy:'replacement',sundayFixed:{a:2}};
@@ -43,4 +43,13 @@ test('virada protege lançamentos oficiais mesmo quando o quadro não existe',()
  const safe=reconcileFiveTwo({period,roster,members,plans:[official],approvedLeaves:[{uid:'a',date:'2026-12-01'}]});
  assert.equal(safe.conflicts.length,0);
  assert.equal(safe.entries.find(entry=>entry.date==='2026-12-01').type,'leave');
+});
+
+test('folga cadastrada para domingo é independente da folga habitual',()=>{
+ const team=[
+  {uid:'a',fixedWeekday:3,sundayFixedWeekday:2},
+  {uid:'b',fixedWeekday:3},
+  {uid:'c',fixedWeekday:3,sundayFixedWeekday:null},
+ ];
+ assert.deepEqual(carryFiveTwoRoster(period,[],team).sundayFixed,{a:2,b:3});
 });

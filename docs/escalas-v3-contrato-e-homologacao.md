@@ -29,7 +29,8 @@ Referência: decisões discutidas em 30/11/2026 sobre a escala impressa 5×2 da 
 ## Trabalho restante
 
 - [ ] Corrigir e testar fronteiras de mês/ano, folgas e histórico; sugestão e alteração manual devem respeitar semanas protegidas.
-- [ ] Evoluir Minha Ficha e Cadastro Mestre para horários e folga fixa individual; preservar dados e permissões.
+- [x] Folga da semana do domingo mensal configurável no Cadastro Mestre, visível em Minha Ficha e usada como padrão de novos quadros. Fichas antigas mantêm a folga cadastrada como padrão até a gestão editar o campo.
+- [ ] Evoluir Minha Ficha e Cadastro Mestre para jornadas planejadas e horários operacionais configuráveis.
 - [ ] Criar jornadas planejadas por data e exceções individuais/coletivas com aprovação e auditoria.
 - [ ] Implementar calendário especial de funcionamento e cálculo de cobertura baseado em turnos efetivamente operacionais.
 - [ ] Integrar cobertura habitual dos cozinheiros e gestores, com validação de horários, descansos, conflitos e taxas.

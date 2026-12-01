@@ -1,5 +1,9 @@
 import {monthDates, weekKey} from './rules.js';
 
+export function sundayFixedWeekday(person) {
+ return person.sundayFixedWeekday === undefined ? person.fixedWeekday : person.sundayFixedWeekday;
+}
+
 export const FIVE_TWO_PAIRS = ['Seg + Ter', 'Ter + Qua', 'Qua + Qui', 'Qui + Sex', 'Sex + Sáb'];
 
 export function shiftScheduleDate(date, days) {
@@ -134,7 +138,7 @@ export function carryFiveTwoRoster(period, plans, members) {
   }
   if(Object.keys(pairs).length)weekly[week] = pairs;
  }
- return {weekly,sundays:{},sundayPolicy:'replacement',sundayFixed:Object.fromEntries(members.flatMap(p=>{const day=p.fixedWeekday;return Number.isInteger(day)&&day>=1&&day<=6?[[p.uid,day]]:[]}))};
+ return {weekly,sundays:{},sundayPolicy:'replacement',sundayFixed:Object.fromEntries(members.flatMap(p=>{const day=sundayFixedWeekday(p);return Number.isInteger(day)&&day>=1&&day<=6?[[p.uid,day]]:[]}))};
 }
 
 export function effectiveFiveTwoPair(roster, period, week, uid, pair, lockedWeeks = []) {
