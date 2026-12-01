@@ -1,6 +1,6 @@
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
-import {fiveTwoSundays} from '../schedules/five-two.js';
+import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
 const days = ['dom','seg','ter','qua','qui','sex','sab'];
 const weekdayOf = date => new Date(date+'T12:00:00Z').getUTCDay();
@@ -246,7 +246,15 @@ export function suggestSundayMove({period,entries,people,requirements,policy,ros
   if(!from || entries.find(e=>e.date===from&&e.uid===person.uid)?.type!=='monthly_sunday' || !before.has(from) || (roster.lockedSundays || []).includes(person.uid))continue;
   for(const to of sundays){
    if(to===from || entries.find(e=>e.date===to&&e.uid===person.uid)?.type!=='work')continue;
-   const altered=entries.map(e=>e.uid!==person.uid?e:e.date===from?{...e,type:'work'}:e.date===to?{...e,type:'monthly_sunday'}:e);
+   const replacement=roster.sundayPolicy==='replacement';
+   if(replacement&&!Number.isInteger(roster.sundayFixed?.[person.uid]))continue;
+   const affected=replacement?[...new Set([from,to].flatMap(d=>Array.from({length:7},(_,i)=>shiftScheduleDate(d,i-6))))]:[from,to];
+   const actualDates=affected.filter(d=>entries.some(e=>e.date===d&&e.uid===person.uid));
+   if(replacement&&actualDates.length!==affected.length)continue;
+   const changed=replacement?fiveTwoEntries({period,members:[person],roster:{...roster,sundays:{...roster.sundays,[person.uid]:to}},dates:actualDates}):[];
+   const changedByDate=new Map(changed.map(e=>[e.date,e]));
+   const altered=entries.map(e=>e.uid!==person.uid||e.type==='leave'?e:replacement?(changedByDate.get(e.date)||e):e.date===from?{...e,type:'work'}:e.date===to?{...e,type:'monthly_sunday'}:e);
+   if(replacement&&actualDates.filter(d=>d!==from&&d!==to).some(d=>{const old=evaluate(d,entries),next=evaluate(d,altered);return risk(next).some((v,i)=>v>risk(old)[i])||next.extra>old.extra||next.recurringFees>old.recurringFees;}))continue;
    const a=evaluate(from,altered), b=evaluate(to,altered);
    if(risk(b).some((value,i)=>value>risk(before.get(to))[i]))continue;
    if(b.shifts.some(row=>row.uncertain)&&b.shifts.some((row,i)=>row.count<before.get(to).shifts[i].count&&row.uncertain))continue;
