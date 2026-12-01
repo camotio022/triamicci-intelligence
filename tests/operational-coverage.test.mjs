@@ -110,6 +110,12 @@ test('management counterpart is visible when the alternate shift overlaps, with 
  assert.equal(b.recurring[0].name,'Judson');
  assert.equal(b.recurring[0].available,false);
  assert.equal(wholeTurnAssignment(morning,morning.candidates.find(item=>item.uid==='Judson')),null);
+ const leave=evaluateOperationalDay({date:day,people,policy:{...policy,recurring:[{absentId:manager.uid,coverId:'other',paid:false}]},
+  entries:[...work([deputy],day),...work([manager],day,'leave')]});
+ const responsible=leave.recurring.find(item=>item.uid===deputy.uid);
+ assert.equal(responsible.responsibilityAssigned,true);
+ assert.equal(responsible.available,false);
+ assert.equal(leave.recurringFees,0);
 });
 
 test('a person absent from the Sunday roster cannot make a shared shift window look ambiguous',()=>{
