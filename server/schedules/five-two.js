@@ -67,17 +67,16 @@ export function validateFiveTwoRoster({period, roster, members, complete = false
  }).slice(0, 40);
 }
 
+// Compare the effective seven-day pattern, not only the configured pair.
+// A neighbouring published month must never be silently changed.
 export function fiveTwoBoundaryConflict({roster, otherRoster, week, members}) {
- if(!otherRoster) return false;
- return members.some(({uid}) => {
-  const otherPair = fiveTwoPair(otherRoster, week, uid);
-  if(otherPair !== null && otherPair !== fiveTwoPair(roster, week, uid))return true;
-  const sunday=shiftScheduleDate(week,6);
-  const owner=[roster,otherRoster].find(r=>r.sundays?.[uid]===sunday);
-  if(!owner||owner.sundayPolicy!=='replacement')return false;
-  const other=owner===roster?otherRoster:roster;
-  return other.sundayPolicy!=='replacement'||other.sundayFixed?.[uid]!==owner.sundayFixed?.[uid];
- });
+ if(!otherRoster)return false;
+ const dates=Array.from({length:7},(_,i)=>shiftScheduleDate(week,i));
+ const period=week.slice(0,7);
+ const first=fiveTwoEntries({period,members,roster,dates});
+ const second=fiveTwoEntries({period,members,roster:otherRoster,dates});
+ const normal=type=>type==='monthly_sunday'?'off':type;
+ return first.some((entry,i)=>fiveTwoPair(otherRoster,week,entry.uid)!==null&&normal(entry.type)!==normal(second[i].type));
 }
 
 // Published weeks are the effective history. Keep shared boundary weeks intact
