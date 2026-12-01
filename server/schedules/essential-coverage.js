@@ -1,4 +1,5 @@
 import {monthDates} from './rules.js';
+import {validJourneyHours} from './planned-journey.js';
 import {shiftsOperatingOn} from './operating-days.js';
 import {rateRoleFor} from '../coverage/engine.js';
 
@@ -14,8 +15,10 @@ export function essentialCoverageIssues({period,entries=[],people=[],operatingEx
    const own=assigned.get(p.uid), linked=assigned.get(p.accountUid);
    return own!=='leave'&&linked!=='leave'&&(own??linked)==='work';
   });
+  const journeys=new Map(entries.filter(entry=>entry.date===date&&entry.type==='work'&&validJourneyHours(entry.journey))
+   .map(entry=>[entry.uid,entry.journey]));
   for(const shift of shifts){
-   if(!working.some(p=>{const profile=p.professional||p;return profile.sector==='cozinha'&&profile.shift===shift&&['cook','head_cook'].includes(rateRoleFor(p));}))
+   if(!working.some(p=>{const profile=p.professional||p;return profile.sector==='cozinha'&&(journeys.get(p.uid)?.shift||journeys.get(p.accountUid)?.shift||profile.shift)===shift&&['cook','head_cook'].includes(rateRoleFor(p));}))
     issues.push(date+' · Cozinha '+(shift==='manha'?'manhã':'noite')+' · Falta cozinheiro');
   }
   if(!working.some(p=>['manager','submanager'].includes(rateRoleFor(p))))issues.push(date+' · Falta gerente ou subgerente responsável');

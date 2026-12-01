@@ -1,3 +1,4 @@
+import {validPlannedJourneys} from './planned-journey.js';
 import {hasSpecialDayOff} from './operating-days.js';
 import {monthDates, weekKey} from './rules.js';
 
@@ -26,6 +27,7 @@ export function fiveTwoPair(roster, week, uid) {
 }
 
 export function fiveTwoEntries({period, members, roster, approvedLeaves = [], timeOffExceptions = [], dates = monthDates(period)}) {
+ const journeys=new Map((roster.journeys||[]).map(value=>[value.uid+'|'+value.date,value]));
  const approved = new Set(approvedLeaves.map(leave => leave.uid + '|' + leave.date));
  return dates.flatMap(date => {
   const week = weekKey(date);
@@ -38,7 +40,10 @@ export function fiveTwoEntries({period, members, roster, approvedLeaves = [], ti
    const off = sundayWeek ? Number.isInteger(fixed)&&day===fixed-1 : pair !== null && (day === pair || day === pair + 1);
    const leave = approved.has(member.uid + '|' + date) || approved.has(member.accountUid + '|' + date);
    const type = leave ? 'leave' : date === roster.sundays[member.uid] ? 'monthly_sunday' : off || hasSpecialDayOff(member,date,timeOffExceptions) ? 'off' : 'work';
-   return {uid: member.uid, date, type};
+   const journey=type==='work'?journeys.get(member.uid+'|'+date):null;
+   if(!journey)return {uid:member.uid,date,type};
+   const {shift,start,breakStart,breakEnd,end}=journey;
+   return {uid:member.uid,date,type,journey:{shift,start,breakStart,breakEnd,end}};
   });
  });
 }
@@ -60,6 +65,7 @@ export function validateFiveTwoRoster({period, roster, members, complete = false
  if(roster.lockedSundays!==undefined&&(!Array.isArray(roster.lockedSundays)||roster.lockedSundays.length>ids.size||roster.lockedSundays.some(uid=>!ids.has(uid)||!roster.sundays[uid])))return ['Travas de domingo inválidas.'];
  if(roster.sundayPolicy!==undefined&&!['replacement','additional'].includes(roster.sundayPolicy))return ['Política de domingo inválida.'];
  if(roster.sundayFixed!==undefined&&(!record(roster.sundayFixed)||Object.entries(roster.sundayFixed).some(([uid,day])=>!ids.has(uid)||!Number.isInteger(day)||day<1||day>6)))return ['Folga fixa da semana do domingo inválida.'];
+ if(roster.journeys!==undefined&&!validPlannedJourneys(roster.journeys,period,members))return ['Confira horários, intervalos e revisão das jornadas planejadas.'];
  if(!complete) return [];
  return members.flatMap(member => {
   const missing = weeks.filter(week => fiveTwoPair(roster, week, member.uid) === null);

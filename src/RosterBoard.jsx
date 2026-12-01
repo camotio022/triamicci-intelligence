@@ -21,14 +21,16 @@ const nameOrder = new Intl.Collator('pt-BR');
 function WorkingPreview({date, entries, people, holiday=false}){
  const [selectedShift,setSelectedShift]=useState(null);
  const panelId=useId();
- const working=new Set(entries.filter(entry=>entry.type==='work').map(entry=>entry.uid));
+ const working=new Map(entries.filter(entry=>entry.type==='work').map(entry=>[entry.uid,entry]));
  const groups=new Map();
  const weekday=scheduleDays[holiday?0:weekdayOf(date)];
  for(const person of people.filter(item=>working.has(item.uid)).sort((a,b)=>nameOrder.compare(nameOf(a),nameOf(b)))){
   const profile=person.professional||{};
-  const shift=Object.hasOwn(shifts,profile.shift)?profile.shift:'unknown';
+  const journey=working.get(person.uid)?.journey;
+  const shiftKey=journey?.shift||profile.shift;
+  const shift=Object.hasOwn(shifts,shiftKey)?shiftKey:'unknown';
   const sector=sectors[profile.sector]||'Setor a definir';
-  const slot=profile.availability?.find(item=>item.day===weekday);
+  const slot=journey||profile.availability?.find(item=>item.day===weekday);
   const hours=slot?.start&&slot?.end?slot.start+'–'+slot.end:'Horário pendente';
   if(!groups.has(shift))groups.set(shift,{count:0,sectors:new Map()});
   const group=groups.get(shift);
@@ -93,6 +95,7 @@ function Badge({rows}){
 }
 
 export default function RosterBoard({period, currentMonth, changePeriod, roster, reconcile, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, onOpenCoverage}){
+ const formId=useId();
  const [view,setView]=useState('sundays');
  const [sundaySelected,setSunday]=useState('');
  const [weekSelected,setWeek]=useState('');
@@ -250,10 +253,10 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   });
  }
 
- return <section className="roster-board" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+ return <section className="roster-board" data-period={period} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
   <PageHeading title="Quadro de folgas" className="roster-heading" actions={
-   <div className="month-control"><label htmlFor="roster-month">Mês da escala</label>
-    <select id="roster-month" value={period>=currentMonth?period:''} disabled={saving} onChange={event=>{setPerson(null);changePeriod(event.target.value);}}>
+   <div className="month-control"><label htmlFor={formId+'-month'}>Mês da escala</label>
+    <select id={formId+'-month'} value={period>=currentMonth?period:''} disabled={saving} onChange={event=>{setPerson(null);changePeriod(event.target.value);}}>
      {period<currentMonth&&<option value="" disabled>Escolher mês para planejar</option>}
      {monthOptions.map(month=><option key={month} value={month}>{capitalize(formatMonth.format(new Date(month+'-01T12:00:00Z')))}</option>)}
     </select>
@@ -293,7 +296,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
     </aside>
     <section className={'boards'+(isSunday?'':' weekly')}>
      <div className="board-heading"><div><h2>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'O domingo mensal substitui uma folga da semana.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
-     {!isSunday&&<div className="week-select"><label htmlFor="roster-week">Semana</label><select id="roster-week" value={week} onChange={event=>{setWeek(event.target.value);setPerson(null);}}>{weeks.map(date=><option key={date} value={date}>{weekLabel(date)}</option>)}</select></div>}
+     {!isSunday&&<div className="week-select"><label htmlFor={formId+'-week'}>Semana</label><select id={formId+'-week'} value={week} onChange={event=>{setWeek(event.target.value);setPerson(null);}}>{weeks.map(date=><option key={date} value={date}>{weekLabel(date)}</option>)}</select></div>}
      <div className="date-strip" style={{'--cols':dates.length}}>{dates.map((date,index)=><button type="button" key={date} className="mobile-date" aria-pressed={isSunday?date===sunday:index===pair}
       aria-label={isSunday?'Domingo '+shortDate(date):date} onClick={()=>isSunday?setSunday(date):setPair(index)}>{isSunday?shortDate(date):date.replace(' + ','/')}</button>)}</div>
      <div className={isSunday?'month-grid':'week-grid'} style={{'--cols':dates.length}}>

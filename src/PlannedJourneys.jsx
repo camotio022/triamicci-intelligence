@@ -1,0 +1,54 @@
+import React,{useState} from 'react';
+import {monthDates} from '../server/schedules/rules.js';
+import {proposedWeekdayHours,validJourneyHours} from '../server/schedules/planned-journey.js';
+
+const reset={uid:'',date:'',shift:'manha',start:'',breakStart:'',breakEnd:'',end:'',reviewed:false};
+const times=[['start','Entrada'],['breakStart','Início da pausa'],['breakEnd','Fim da pausa'],['end','Saída']];
+const shifts={manha:'Manhã',noite:'Noite'};
+
+export default function PlannedJourneys({period,people,roster,entries,updateRoster,editable,operatingHours={}}){
+ const [form,setForm]=useState(reset);
+ const [message,setMessage]=useState('');
+ const journeys=roster.journeys||[];
+ const dates=monthDates(period);
+ const patch=value=>{setForm(old=>({...old,...value,reviewed:false}));setMessage('');};
+ const weekday=form.date&&new Date(form.date+'T12:00:00Z').getUTCDay();
+ const preset=form.date&&(weekday===0?operatingHours.sunday?.[form.shift]:
+  operatingHours.weekdays?.[form.shift]||proposedWeekdayHours[form.shift]);
+ const selected=entries.find(entry=>entry.uid===form.uid&&entry.date===form.date);
+ function save(event){
+  event.preventDefault();
+  if(!selected||selected.type!=='work'){setMessage('Escolha um colaborador escalado para trabalhar nessa data.');return;}
+  if(!validJourneyHours(form)||!form.reviewed){setMessage('Confira a ordem dos horários, o intervalo e o descanso nas datas vizinhas.');return;}
+  const next=journeys.filter(item=>item.uid!==form.uid||item.date!==form.date);
+  updateRoster({...roster,journeys:[...next,form]});
+  setForm(reset);
+  setMessage('Jornada registrada no rascunho.');
+ }
+ return <details className="ti-planning-card ti-roster-record">
+  <summary>Jornadas planejadas · {journeys.length}</summary>
+  {journeys.map(item=><div className="ti-schedule-list-item" key={item.uid+'|'+item.date}>
+   <button disabled={!editable} className="ti-planning-row" type="button" onClick={()=>patch(item)}>
+    <strong>{people.find(person=>person.uid===item.uid)?.name||'Colaborador'}</strong>
+    <span>{item.date.split('-').reverse().join('/')} · {shifts[item.shift]} · {item.start}–{item.end}</span>
+   </button>
+   {editable&&<button type="button" className="ti-schedule-recycle-action" onClick={()=>{
+    updateRoster({...roster,journeys:journeys.filter(value=>value!==item)});
+   }}>Remover</button>}
+  </div>)}
+  {editable&&<form className="ti-premium-form" onSubmit={save}>
+   <label>Colaborador<select required value={form.uid} onChange={event=>patch({uid:event.target.value})}>
+    <option value="">Selecione</option>{people.map(person=><option key={person.uid} value={person.uid}>{person.name}</option>)}
+   </select></label>
+   <label>Data<input type="date" required min={dates[0]} max={dates.at(-1)} value={form.date} onChange={event=>patch({date:event.target.value})}/></label>
+   <label>Turno planejado<select value={form.shift} onChange={event=>patch({shift:event.target.value})}>
+    {Object.entries(shifts).map(([shift,label])=><option key={shift} value={shift}>{label}</option>)}
+   </select></label>
+   {preset&&<button type="button" onClick={()=>patch(preset)}>Preencher horário do turno</button>}
+   {times.map(([key,label])=><label key={key}>{label}<input required type="time" value={form[key]} onChange={event=>patch({[key]:event.target.value})}/></label>)}
+   <label><input required type="checkbox" checked={form.reviewed} onChange={event=>setForm(old=>({...old,reviewed:event.target.checked}))}/> Conferi o intervalo e os descansos com as jornadas vizinhas</label>
+   <button type="submit">Aplicar ao rascunho</button>
+  </form>}
+  {message&&<p role="status">{message}</p>}
+ </details>;
+}

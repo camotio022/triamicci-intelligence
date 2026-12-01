@@ -17,3 +17,17 @@ import {operationalBalances} from '../server/operations/shared-balance.js';
 test('transação fechada por contenção reinicia em uma nova transação',async()=>{let calls=0;const db={async runTransaction(update){calls++;if(calls===1)throw Object.assign(new Error('3 INVALID_ARGUMENT: Transaction is invalid or closed.'),{code:3});return update({id:'fresh'})}};assert.equal(await shipmentTransaction(db,tx=>tx.id),'fresh');assert.equal(calls,2)});
 test('retry é limitado e não mascara quota, permissão nem argumentos inválidos',async()=>{for(const error of [Object.assign(Error('quota'),{code:8}),Object.assign(Error('permission'),{code:7}),Object.assign(Error('invalid document'),{code:3})]){let calls=0;await assert.rejects(shipmentTransaction({runTransaction(){calls++;throw error}},()=>{}),e=>e===error);assert.equal(calls,1)}let calls=0;await assert.rejects(shipmentTransaction({runTransaction(){calls++;throw Object.assign(Error('Transaction is invalid or closed.'),{code:3})}},()=>{}));assert.equal(calls,3)});
 test('leitura de saldo em lote só busca fallback para os ausentes',async()=>{const snap=(id,data)=>({id,exists:!!data,data:()=>data}),refs=['a','b'].map(id=>({id,parent:{parent:{collection:()=>({doc:id=>({id,legacy:true})})}}}));const calls=[];const tx={async getAll(...asked){calls.push(asked);return asked.map(r=>snap(r.id,r.legacy?{reserva:2,giro:1,total:3}:r.id==='a'?{reserve:4,rotation:1,total:5}:null))}};const balances=await operationalBalances(tx,refs);assert.deepEqual(balances.map(x=>x.data().total),[5,3]);assert.deepEqual(calls.map(x=>x.length),[2,1]);assert.equal(balances[0].data().reserva,4)});
+
+test('jornada publicada por data prevalece sobre horários habituais sem criar ponto',()=>{
+ const day='2026-12-04';
+ const entry={date:day,type:'work',journey:{shift:'noite',start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'}};
+ const employee={availability:[{day:'sex',start:'08:00',end:'17:24'}]};
+ const planned=liveShiftState({day,clock:'13:00',employee,entry});
+ assert.equal(planned.start,'12:56');
+ assert.equal(planned.due,true);
+ assert.equal(planned.declared,false);
+ assert.equal(planned.active,false);
+ const actual=liveShiftState({day,clock:'13:00',employee,entry,attendance:{day,status:'working'}});
+ assert.equal(actual.start,'12:56');
+ assert.equal(actual.declared,true);
+});

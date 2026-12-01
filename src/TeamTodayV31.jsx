@@ -35,9 +35,9 @@ export default function TeamTodayV31({unitId}){
    const presenceStatus=attendance?.status;
    const sector=String(profile?.sector||x.sector||'').toLowerCase();
    const area=({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[sector]||'Setor não informado';
-   const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[String(profile?.shift||x.shift||'').toLowerCase()]||'Turno não informado';
-   const live=liveShiftState({day:today,clock,employee:profile||{},attendance});
-   const timeLabel=live.start&&live.end?'Jornada habitual: '+live.start+'–'+live.end:'Turno: '+shift;
+   const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[String(x.journey?.shift||profile?.shift||x.shift||'').toLowerCase()]||'Turno não informado';
+   const live=liveShiftState({day:today,clock,employee:profile||{},attendance,entry:x});
+   const timeLabel=live.start&&live.end?(x.journey?'Jornada planejada: ':'Jornada habitual: ')+live.start+'–'+live.end:'Turno: '+shift;
    const status=live.label;
    return {key:x.uid,name:profile?.name||x.name||'Colaborador',status,timeLabel,area,shift,source:live.source};
 
