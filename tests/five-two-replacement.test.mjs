@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster} from '../server/schedules/five-two.js';
+import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,fiveTwoBoundaryConflict} from '../server/schedules/five-two.js';
 const period='2026-12',members=[{uid:'a',name:'Teste',fixedWeekday:2}];
 const weeks=fiveTwoWeeks(period);
 const roster={weekly:Object.fromEntries(weeks.map(w=>[w,{a:2}])),sundays:{a:'2026-12-06'},sundayPolicy:'replacement',sundayFixed:{a:2}};
@@ -23,4 +23,11 @@ test('folga fixa obrigatória para concluir e ausência aprovada preservada',()=
  assert.equal(validateFiveTwoRoster({period,members,roster,complete:true}).length,0);
  assert.ok(validateFiveTwoRoster({period,members,roster:{...roster,sundayFixed:{}},complete:true}).length);
  assert.equal(entries(roster,'2026-11-30',[{uid:'a',date:'2026-12-02'}]).find(x=>x.date==='2026-12-02').type,'leave');
+});
+
+test('semana compartilhada protege padrão publicado',()=>{
+ const week='2026-11-30';
+ const other={...roster,sundays:{a:'2026-11-22'}};
+ assert.equal(fiveTwoBoundaryConflict({roster,otherRoster:other,week,members}),true);
+ assert.equal(fiveTwoBoundaryConflict({roster:other,otherRoster:other,week,members}),false);
 });
