@@ -57,7 +57,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${screen} overflows at ${width}`);
     if(screen==='Escalas'){
-     const board=page.locator('.roster-board');
+     const board=page.locator('.roster-board:visible');
      await board.getByRole('heading',{name:'Quadro de folgas',exact:true}).waitFor();
      assert.equal(await board.locator('.ti-page-heading h1').count(),1);
      assert.equal(await board.locator(':is(.hero,.top-inner,.brand)').count(),0,'O planejador usa o cabeçalho padrão do app');
@@ -80,7 +80,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(await page.getByRole('button',{name:/Escala anterior de teste/}).count(),0);
      await page.getByText(/^Histórico de escalas/).click();
      await page.getByText('Escala anterior de teste',{exact:true}).waitFor();
-     await board.getByText('5 domingos',{exact:true}).waitFor();
+     await board.locator('.boards > .board-heading > .count:visible').filter({hasText:'5 domingos'}).first().waitFor();
      const roster=board.getByRole('group',{name:'Quem trabalha',exact:true});
      const morning=roster.getByRole('button',{name:'Manhã 1',exact:true});
      const night=roster.getByRole('button',{name:'Noite 1',exact:true});
