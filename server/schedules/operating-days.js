@@ -25,3 +25,16 @@ export function operatingExceptionsForMonth(period,exceptions=[]){
 export function policyForSchedule(plan,policy={}){
  return {...policy,operatingExceptions:plan?.operatingExceptions||[]};
 }
+
+export function validTimeOffExceptions(exceptions){
+ return Array.isArray(exceptions)&&exceptions.length<=90&&exceptions.every(item=>
+  item&&validDate(item.start)&&validDate(item.end)&&item.start<=item.end&&(
+   item.target==='shift'&&operatingShifts.includes(item.value)||
+   item.target==='person'&&typeof item.value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(item.value)
+  ));
+}
+
+export function hasSpecialDayOff(member,date,exceptions=[]){
+ return exceptions.some(item=>item.start<=date&&date<=item.end&&(item.target==='shift'?
+  item.value===(member.professional?.shift||member.shift):item.value===member.uid||item.value===member.accountUid));
+}

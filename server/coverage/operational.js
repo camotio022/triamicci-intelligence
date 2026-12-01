@@ -1,6 +1,6 @@
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
-import {shiftsOperatingOn,validOperatingExceptions} from '../schedules/operating-days.js';
+import {shiftsOperatingOn,validOperatingExceptions,validTimeOffExceptions} from '../schedules/operating-days.js';
 import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
 const days = ['dom','seg','ter','qua','qui','sex','sab'];
@@ -318,7 +318,7 @@ export function reviewCoverageAssignment({first,second}){
 export function validOperationalPolicy(policy){
  const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
  const dates=list=>Array.isArray(list)&&list.length<=90&&list.every(date);
- return policy&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
+ return policy&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&(policy.timeOffExceptions===undefined||validTimeOffExceptions(policy.timeOffExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
   policy.peakPeriods.every(item=>item&&date(item.start)&&date(item.end)&&item.start<=item.end)&&
   [null,true,false].includes(policy.countManagement)&&[null,true,false].includes(policy.managementPaid)&&
   (policy.frontWeekdayMinimum===null||Number.isInteger(policy.frontWeekdayMinimum)&&policy.frontWeekdayMinimum>=1&&policy.frontWeekdayMinimum<=30)&&

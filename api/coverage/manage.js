@@ -160,11 +160,11 @@ export default async function handler(req,res){
    if(!isManagement(member.role))return send(res,403,'Somente a gestão da unidade configura a operação.');
    const policy=req.body?.policy;
    if(!validOperationalPolicy(policy))return send(res,400,'Confira datas, períodos de funcionamento sem sobreposição, mínimos e coberturas recorrentes.');
-   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring,operatingExceptions}=policy;
+   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring,operatingExceptions,timeOffExceptions}=policy;
    await db.runTransaction(async tx=>{
     const who=await tx.get(db.doc('memberships/'+actor.uid));
     if(!hasRole(who,member)||!isManagement(who.data().role))throw Error('FORBIDDEN');
-    tx.set(policyRef,{operationalPolicy:{holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{merge:true});
+    tx.set(policyRef,{operationalPolicy:{holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{merge:true});
     signalUnitChange(tx,db,member.unitId,['coverage','schedules']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.operational_policy_updated',unitId:member.unitId,actorUid:actor.uid,at:new Date()});
    });

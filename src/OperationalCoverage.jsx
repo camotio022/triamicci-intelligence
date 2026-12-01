@@ -310,7 +310,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
 export function CoveragePolicyForm({initial,people,save,busy}){
  const [value,setValue]=useState(()=>({holidays:(initial.holidays||[]).join(', '),strongPeaks:(initial.strongPeaks||[]).join(', '),
   peakPeriods:(initial.peakPeriods||[]).map(range=>range.start+' / '+range.end).join('\n'),countManagement:initial.countManagement??null,
-  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[]}));
+  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[],timeOffExceptions:initial.timeOffExceptions||[]}));
  const set=(key,entry)=>setValue(old=>({...old,[key]:entry}));
  const dates=input=>input.split(/[,\s]+/).filter(Boolean);
  return <form className="ti-cov-policy" onSubmit={event=>{
@@ -341,6 +341,26 @@ export function CoveragePolicyForm({initial,people,save,busy}){
     </div>;
    })}
    <button type="button" onClick={()=>set('operatingExceptions',[...value.operatingExceptions,{start:'',end:'',shifts:['manha','noite']}])}>Adicionar período especial</button>
+  </details>
+  <details>
+   <summary>Folgas em datas especiais</summary>
+   <p>Defina um período para um colaborador ou para todo um turno habitual.</p>
+   {value.timeOffExceptions.map((range,index)=>{
+    const change=patch=>set('timeOffExceptions',value.timeOffExceptions.map((item,i)=>i===index?{...item,...patch}:item));
+    return <div className="ti-cov-fields" key={index}>
+     <label>Início<input type="date" required value={range.start} onChange={e=>change({start:e.target.value})}/></label>
+     <label>Fim<input type="date" required min={range.start||undefined} value={range.end} onChange={e=>change({end:e.target.value})}/></label>
+     <label>Folga para<select required value={range.value?range.target+':'+range.value:''} onChange={e=>{
+      const [target='',value='']=e.target.value.split(':');change({target,value});
+     }}>
+      <option value="">Selecione</option>
+      <optgroup label="Turno"><option value="shift:manha">Equipe da manhã</option><option value="shift:noite">Equipe da noite</option></optgroup>
+      <optgroup label="Colaborador">{people.filter(item=>item.status==='active').map(person=><option key={person.uid} value={'person:'+person.uid}>{person.name}</option>)}</optgroup>
+     </select></label>
+     <button type="button" onClick={()=>set('timeOffExceptions',value.timeOffExceptions.filter((_,i)=>i!==index))}>Remover folga especial</button>
+    </div>;
+   })}
+   <button type="button" onClick={()=>set('timeOffExceptions',[...value.timeOffExceptions,{start:'',end:'',target:'shift',value:'manha'}])}>Adicionar folga especial</button>
   </details>
   {value.recurring.map((rule,i)=>{
    const change=(key,entry)=>set('recurring',value.recurring.map((item,index)=>index===i?{...item,[key]:entry}:item));

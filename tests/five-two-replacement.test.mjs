@@ -53,3 +53,15 @@ test('folga cadastrada para domingo é independente da folga habitual',()=>{
  ];
  assert.deepEqual(carryFiveTwoRoster(period,[],team).sundayFixed,{a:2,b:3});
 });
+
+test('folga especial por turno atravessa o ano e respeita ausência aprovada',()=>{
+ const team=[{uid:'a',shift:'manha'},{uid:'b',shift:'noite'}];
+ const timeOffExceptions=[
+  {start:'2026-12-31',end:'2027-01-01',target:'shift',value:'manha'},
+  {start:'2027-01-01',end:'2027-01-01',target:'person',value:'b'},
+ ];
+ const dates=['2026-12-31','2027-01-01'];
+ const result=fiveTwoEntries({period,roster:{weekly:{},sundays:{}},members:team,dates,timeOffExceptions,
+  approvedLeaves:[{uid:'a',date:'2027-01-01'}]});
+ assert.deepEqual(result.map(entry=>entry.type),['off','work','leave','off']);
+});
