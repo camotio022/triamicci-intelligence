@@ -17,6 +17,7 @@ const timed = slot => slot && minutes(slot.start) !== null && minutes(slot.end) 
 const covering = (slot,window) => timed(slot)&&window&&
  minutes(slot.start)<=minutes(window.start)&&minutes(slot.end)>=minutes(window.end);
 const offTypes = new Set(['off','monthly_sunday']);
+const isAway = type => offTypes.has(type)||type==='leave';
 function assuredMontage(people,rules){
  const other=rules.filter(rule=>rule.skill&&rule.skill!=='montagem');
  if(!other.length)return people.filter(person=>certified(person,'montagem')).length;
@@ -153,16 +154,26 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
  const intervals=[...requirementIntervals,...shifts.flatMap(row=>(row.simultaneousHeadcount||[]).map(item=>({date,sector:row.sector,skill:'',start:item.start,end:item.end,minimum:item.minimum,covered:item.covered,deficit:item.deficit,uids:[],kind:'headcount'})))];
  const recurring = (policy.recurring || []).flatMap(rule=>{
   const absent=active.find(person=>person.uid===rule.absentId), cover=active.find(person=>person.uid===rule.coverId);
-  if(!absent||!offTypes.has(typeOf(absent)))return [];
+  if(!absent||!isAway(typeOf(absent)))return [];
   const expectedSector = front.has(profile(absent).sector)?'frente':profile(absent).sector; const row = shifts.find(r=>r.shift===profile(absent).shift&&r.sector===expectedSector); const win = row?.coverageWindow||row?.window; const av = Boolean(cover&&typeOf(cover)==='work'&&inSector(cover,expectedSector)&&covering(available(cover,day),win)); return [{uid:rule.coverId,forUid:rule.absentId,paid:rule.paid??null,available:av,name:cover?name(cover):'Pessoa indisponível',sector:expectedSector,shift:profile(absent).shift}];
  });
  const managers=active.filter(management);
  const manager=managers.filter(person=>title(person)==='manager'), deputy=managers.filter(person=>title(person)==='submanager');
  if(manager.length===1&&deputy.length===1){
   for(const [absent,cover] of [[manager[0],deputy[0]],[deputy[0],manager[0]]]){
-   if(!offTypes.has(typeOf(absent))||recurring.some(item=>item.forUid===absent.uid))continue;
+   if(!isAway(typeOf(absent)))continue;
+   const assigned=typeOf(cover)==='work';
+   const configured=recurring.find(item=>item.forUid===absent.uid&&item.uid===cover.uid);
+   if(configured){
+    configured.responsibilityAssigned=assigned;
+    continue;
+   }
+   const shift=profile(absent).shift;
+   const row=shifts.find(item=>item.shift===shift&&item.sector==='frente');
+   const window=row?.coverageWindow||row?.window;
    recurring.push({uid:cover.uid,forUid:absent.uid,paid:policy.managementPaid??null,
-    available:typeOf(cover)==='work'&&covering(available(cover,day),(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.coverageWindow)||(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.window)),responsibilityAssigned:typeOf(cover)==='work',name:name(cover),sector:'frente',shift:profile(absent).shift});
+    available:assigned&&covering(available(cover,day),window),responsibilityAssigned:assigned,
+    name:name(cover),sector:'frente',shift});
   }
  }
  const availableRecurring = recurring.filter(item=>item.available).sort((a,b)=>Number(a.paid===true)-Number(b.paid===true));
