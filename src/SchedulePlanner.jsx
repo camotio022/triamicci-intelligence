@@ -11,6 +11,7 @@ import RosterBoard from './RosterBoard.jsx';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
+const chosenImmutable=(plans,id)=>plans.some(p=>p.id===id&&p.status!=='draft');
 
 async function call(action,extra={}){
  return requestJson('/api/members/manage',{module:'schedules',action,...extra},{sessionMessage:'Faça login novamente.',formatError:data=>[data.message,...(data.issues||[]).slice(0,5)].join(' · ')});
@@ -21,7 +22,7 @@ async function coverageApi(){
 async function membersApi(){
  const token=await auth.currentUser?.getIdToken();const r=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'profiles'})});const d=await r.json();if(!r.ok)throw Error(d.message);const staff=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'masterRegistryPreview'})});const sd=await staff.json();if(!staff.ok)throw Error(sd.message||'Cadastro Mestre indisponível.');return {activated:!!sd.activated,registeredCount:(sd.registry||[]).filter(p=>p.status==='active').length,people:sd.activated?(sd.registry||[]).filter(p=>p.status==='active').map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,registry:true})):d.members||[]};
 }
-const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal adicional'};
+const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
 export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const {notify}=useFeedback(),[plans,setPlans]=useState([]),[people,setPeople]=useState([]),[selected,setSelected]=useState(''),[title,setTitle]=useState('Escala da equipe'),[period,setPeriod]=useState(restaurantDay().slice(0,7)),[entries,setEntries]=useState([]);
@@ -44,7 +45,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  useUnitLive(membership?.unitId,initial=>refresh(!initial),{domains:['schedules','team','coverage'],refreshKey:membership.role});
 
  const inherited=useMemo(()=>carryFiveTwoRoster(period,plans,people),[period,plans,people]);
- const boardRoster=!selected&&!rosterDirty?inherited:roster;
+ const rawRoster=!selected&&!rosterDirty?inherited:roster;
+ const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:{...rawRoster,sundayPolicy:'replacement',sundayFixed:{...inherited.sundayFixed,...rawRoster.sundayFixed}},[rawRoster,inherited,plans,selected]);
  const lockedWeeks=useMemo(()=>[...new Set(plans.filter(p=>p.period!==period&&p.status==='published'&&!p.archivedAt&&p.roster)
   .flatMap(p=>Object.keys(p.roster.weekly).filter(week=>fiveTwoWeeks(period).includes(week))))],[plans,period]);
  const chosen=plans.find(x=>x.id===selected);

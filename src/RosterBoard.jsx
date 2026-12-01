@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {weekdayOf} from '../server/schedules/generator.js';
-import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoSundays, fiveTwoWeeks, shiftScheduleDate} from '../server/schedules/five-two.js';
+import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoEntries, fiveTwoSundays, fiveTwoWeeks, shiftScheduleDate} from '../server/schedules/five-two.js';
 import {evaluateOperationalDay,suggestSundayMove} from '../server/coverage/operational.js';
 import PageHeading from './ui/PageHeading.jsx';
 import './roster-board.css';
@@ -141,8 +141,9 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
 
  function entriesFor(date, override){
   const current=days.get(date)||[];
-  return override?current.map(entry=>entry.uid===override.uid&&entry.type!=='leave'
-   ?{...entry,type:override.type}:entry):current;
+  if(!override)return current;
+  if(override.type==='monthly_sunday'&&roster.sundayPolicy==='replacement')return fiveTwoEntries({period,members:people,roster:{...roster,sundays:{...roster.sundays,[override.uid]:date}},approvedLeaves,dates:[date]});
+  return current.map(entry=>entry.uid===override.uid&&entry.type!=='leave'?{...entry,type:override.type}:entry);
  }
 
  function rowsFor(date, override){
@@ -286,7 +287,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
      {isSunday&&<p className="note">{people.filter(item=>roster.sundays[item.uid]).length} de {people.length} com domingo definido</p>}
     </aside>
     <section className={'boards'+(isSunday?'':' weekly')}>
-     <div className="board-heading"><div><h2>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'Uma folga extra por pessoa, em uma data deste mês.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
+     <div className="board-heading"><div><h2>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'O domingo mensal substitui uma folga da semana.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
      {!isSunday&&<div className="week-select"><label htmlFor="roster-week">Semana</label><select id="roster-week" value={week} onChange={event=>{setWeek(event.target.value);setPerson(null);}}>{weeks.map(date=><option key={date} value={date}>{weekLabel(date)}</option>)}</select></div>}
      <div className="date-strip" style={{'--cols':dates.length}}>{dates.map((date,index)=><button type="button" key={date} className="mobile-date" aria-pressed={isSunday?date===sunday:index===pair}
       aria-label={isSunday?'Domingo '+shortDate(date):date} onClick={()=>isSunday?setSunday(date):setPair(index)}>{isSunday?shortDate(date):date.replace(' + ','/')}</button>)}</div>
@@ -309,7 +310,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
        </article>;
       })}
      </div>
-     {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div><div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
+     {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div>{roster.sundayPolicy==='replacement'&&<label className="roster-mini-heading"><small>Folga fixa na semana do domingo</small><select disabled={!editable} value={roster.sundayFixed?.[previewPerson.uid]||''} onChange={e=>{const fixed={...roster.sundayFixed};if(e.target.value)fixed[previewPerson.uid]=Number(e.target.value);else delete fixed[previewPerson.uid];updateRoster({...roster,sundayFixed:fixed});}}><option value="">Definir</option>{['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((label,i)=><option key={i} value={i+1}>{label}</option>)}</select></label>}<div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
      {isSunday?<section className="panel detail">
       <div className="detail-intro"><div><h3>Domingo {shortDate(sunday)}</h3><p>Cobertura prevista com as folgas {editable?'deste rascunho':'desta escala'}.</p></div><Badge rows={coverage}/></div>
       <WorkingPreview key={sunday} date={sunday} entries={entriesFor(sunday)} people={people}/>
