@@ -16,6 +16,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     if(b.action==='list'&&(route.request().url().includes('/api/products/manage')||b.includeProducts&&route.request().url().includes('/api/production/manage')))base.products.push({id:'e'.repeat(40),name:'Tilápia em kg',unit:'kg',physicalUnit:'kg',status:'active'},{id:'f'.repeat(40),name:'Isca pronta',unit:'un',physicalUnit:'un',status:'active',lotTrackingMode:'per_lot'});
     if(b.action==='masterRegistryPreview'&&activeScreen==='Escalas'){
      base.activated=true;
+     base.registry[0].sundayFixedWeekday=2;
      base.registry[0].availability=[{day:'dom',start:'08:00',end:'16:20'}];
      base.registry.push({id:'frente-noite',name:'Atendimento de teste',status:'active',sector:'frente',shift:'noite',
       availability:[{day:'dom',start:'12:00',end:'20:20'}]});
@@ -125,7 +126,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(savedRoster.roster.weekly['2027-01-04']['qa-user'],1);
      assert.deepEqual(savedRoster.entries.filter(entry=>entry.type==='off').map(entry=>entry.date),[
       '2027-01-05','2027-01-06','2027-01-12','2027-01-13',
-      '2027-01-19','2027-01-20','2027-01-26','2027-01-27',
+      '2027-01-19','2027-01-20','2027-01-26',
      ]);
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Quadro de folgas cabe na tela');
      await page.clock.setFixedTime(new Date());

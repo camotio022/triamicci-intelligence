@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {installScheduleTeam,scheduleTeam} from './helpers/schedule-fixture.mjs';
+import {generateMonthlyRoster} from '../server/schedules/generator.js';
 
 // All writes are confined to Firebase emulators and randomly named test units.
 test('gestão completa da própria unidade sem conceder acesso à equipe ou a outra unidade',{timeout:120000},async()=>{
@@ -89,13 +91,11 @@ test('gestão completa da própria unidade sem conceder acesso à equipe ou a ou
  await call(reviewPackages,foreign,'preview',{productId,conferenceId,unitId},404);
 
  // Real schedule approval and publication, with a different reviewer and valid coverage.
- const {monthDates}=await import('../server/schedules/rules.js');
  const {unitDay}=await import('../server/schedules/temporal-policy.js');
- const period=unitDay().slice(0,7),dates=monthDates(period),sunday=dates.find(d=>new Date(d+'T12:00:00Z').getUTCDay()===0);
- await unit.collection('configuration').doc('staffRegistry').set({active:true});
- const staffId='test-worker';
- await unit.collection('staffRegistry').doc(staffId).set({name:'Colaborador fictício',status:'active',sector:'cozinha',jobTitle:'Auxiliar',skills:[],certifications:[],availability:['seg','ter','qua','qui','sex','sab','dom'].map(day=>({day,start:'08:00',end:'16:00',breakStart:'12:00',breakEnd:'13:00'}))});
- const entries=dates.map(date=>({uid:staffId,date,type:date===sunday?'monthly_sunday':new Date(date+'T12:00:00Z').getUTCDay()===1?'off':'work'}));
+ const period=unitDay().slice(0,7);
+ await installScheduleTeam(unit);
+ const entries=generateMonthlyRoster({period,members:scheduleTeam,autoSunday:true,
+  fixedOffDays:Object.fromEntries(scheduleTeam.map(person=>[person.uid,person.fixedWeekday]))});
  for(const [author,approver] of [[manager,submanager],[submanager,manager]]){
   const id=randomUUID();await unit.collection('schedules').doc(id).set({title:'Escala de teste',period,entries,status:'in_review',revision:1,createdBy:author.uid});
   await call(schedules,author,'approve',{id},409);
