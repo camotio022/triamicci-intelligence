@@ -220,3 +220,16 @@ test('weekend with four kitchen collaborators meets the minimum when a cook is p
  assert.equal(row.shortage,0);
  assert.equal(row.uncertain,false);
 });
+
+test('funcionamento especial remove alertas e taxas do turno fechado',()=>{
+ const date='2026-12-24';
+ const operatingExceptions=[{start:date,end:'2026-12-25',shifts:['manha']}];
+ const afternoon={weekday:4,sector:'cozinha',start:'20:00',end:'21:00',minimum:4,skill:''};
+ const day=evaluateOperationalDay({date,entries:[],people:[],policy:{operatingExceptions},requirements:[afternoon]});
+ assert.deepEqual(day.shifts.map(row=>row.shift),['manha','manha']);
+ assert.equal(day.intervals.length,0);
+ assert.equal(day.recurringFees,0);
+ const closed=evaluateOperationalDay({date,entries:[],people:[],policy:{operatingExceptions:[{start:date,end:date,shifts:[]}]}});
+ assert.equal(closed.attention,false);
+ assert.equal(closed.closed,true);
+});

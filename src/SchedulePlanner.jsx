@@ -8,6 +8,7 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import {policyForSchedule} from '../server/schedules/operating-days.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
@@ -101,7 +102,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   }catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
  const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
- const critical=essentialCoverageIssues({period,entries:boardEntries,people});
+ const effectivePolicy=chosen&&chosen.status!=='draft'?policyForSchedule(chosen,coveragePolicy):coveragePolicy;
+ const critical=essentialCoverageIssues({period,entries:boardEntries,people,operatingExceptions:effectivePolicy.operatingExceptions});
  const revise=async p=>{if(!p.roster)return;if(hasUnsaved&&!await askConfirmation('Descartar alterações do rascunho atual?'))return;reset(p.period);setTitle(p.title);setRoster(p.roster);setRosterDirty(true);setTitleDirty(true);setScheduleView('active');};
  const archivedPlans=plans.filter(p=>p.archivedAt);
  const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
@@ -129,7 +131,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  return <section className="ti-roster-planner">
  {validMonth&&<RosterBoard key={period} period={period} currentMonth={currentMonth}
-  roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={coveragePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
+  roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated)}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}

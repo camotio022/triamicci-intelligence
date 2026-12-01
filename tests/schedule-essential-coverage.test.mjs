@@ -16,3 +16,13 @@ test('mínimo total inclui pessoas qualificadas sem duplicar exigência',()=>{
  const rows=coverageTimeline({date,people:staff,entries:staff.map(p=>({uid:p.uid,date,type:'work'})),requirements:[{sector:'cozinha',weekday:6,start:'09:00',end:'12:00',minimum:4,skill:''},{sector:'cozinha',weekday:6,start:'09:00',end:'12:00',minimum:3,skill:'montagem'}]});
  assert.equal(rows.length,2);assert.ok(rows.every(r=>r.deficit===0));
 });
+
+test('fechamento de turno ou da unidade dispensa apenas cobertura dos turnos fechados',()=>{
+ const period='2026-12';
+ const operatingExceptions=[{start:'2026-12-24',end:'2026-12-25',shifts:['manha']},
+  {start:'2026-12-31',end:'2027-01-01',shifts:[]}];
+ const result=essentialCoverageIssues({period,operatingExceptions});
+ assert.equal(result.filter(issue=>issue.startsWith('2026-12-24')).length,2);
+ assert.equal(result.some(issue=>issue.startsWith('2026-12-24')&&issue.includes('noite')),false);
+ assert.equal(result.some(issue=>issue.startsWith('2026-12-31')),false);
+});

@@ -1,17 +1,20 @@
 import {monthDates} from './rules.js';
+import {shiftsOperatingOn} from './operating-days.js';
 import {rateRoleFor} from '../coverage/engine.js';
 
 // Staffing eligibility only; actual hours, breaks and overtime remain operational checks.
-export function essentialCoverageIssues({period,entries=[],people=[]}){
+export function essentialCoverageIssues({period,entries=[],people=[],operatingExceptions=[]}){
  const active=people.filter(p=>p.status==='active');
  const issues=[];
  for(const date of monthDates(period)){
+  const shifts=shiftsOperatingOn(date,operatingExceptions);
+  if(!shifts.length)continue;
   const assigned=new Map(entries.filter(e=>e.date===date).map(e=>[e.uid,e.type]));
   const working=active.filter(p=>{
    const own=assigned.get(p.uid), linked=assigned.get(p.accountUid);
    return own!=='leave'&&linked!=='leave'&&(own??linked)==='work';
   });
-  for(const shift of ['manha','noite']){
+  for(const shift of shifts){
    if(!working.some(p=>{const profile=p.professional||p;return profile.sector==='cozinha'&&profile.shift===shift&&['cook','head_cook'].includes(rateRoleFor(p));}))
     issues.push(date+' · Cozinha '+(shift==='manha'?'manhã':'noite')+' · Falta cozinheiro');
   }

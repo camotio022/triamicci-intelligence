@@ -310,7 +310,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
 export function CoveragePolicyForm({initial,people,save,busy}){
  const [value,setValue]=useState(()=>({holidays:(initial.holidays||[]).join(', '),strongPeaks:(initial.strongPeaks||[]).join(', '),
   peakPeriods:(initial.peakPeriods||[]).map(range=>range.start+' / '+range.end).join('\n'),countManagement:initial.countManagement??null,
-  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[]}));
+  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[]}));
  const set=(key,entry)=>setValue(old=>({...old,[key]:entry}));
  const dates=input=>input.split(/[,\s]+/).filter(Boolean);
  return <form className="ti-cov-policy" onSubmit={event=>{
@@ -326,6 +326,22 @@ export function CoveragePolicyForm({initial,people,save,busy}){
    {[['countManagement','Gestão conta para o mínimo da frente'],['managementPaid','Substituição da gestão gera taxa']].map(([key,label])=>
     <label key={key}>{label}<select value={String(value[key])} onChange={e=>set(key,e.target.value==='null'?null:e.target.value==='true')}><option value="null">A definir</option><option value="true">Sim</option><option value="false">Não</option></select></label>)}
   </div>
+  <details>
+   <summary>Funcionamento em datas especiais</summary>
+   <p>Selecione os turnos abertos. Períodos podem atravessar meses e anos e são aplicados ao salvar o rascunho da escala.</p>
+   {value.operatingExceptions.map((range,index)=>{
+    const change=(key,entry)=>set('operatingExceptions',value.operatingExceptions.map((item,i)=>i===index?{...item,[key]:entry}:item));
+    return <div className="ti-cov-fields" key={index}>
+     <label>Início<input type="date" required value={range.start} onChange={e=>change('start',e.target.value)}/></label>
+     <label>Fim<input type="date" required min={range.start||undefined} value={range.end} onChange={e=>change('end',e.target.value)}/></label>
+     {[['manha','Manhã aberta'],['noite','Noite aberta']].map(([shift,label])=><label className="ti-cov-check" key={shift}>
+      <input type="checkbox" checked={range.shifts.includes(shift)} onChange={e=>change('shifts',e.target.checked?[...range.shifts,shift]:range.shifts.filter(item=>item!==shift))}/>{label}
+     </label>)}
+     <button type="button" onClick={()=>set('operatingExceptions',value.operatingExceptions.filter((_,i)=>i!==index))}>Remover período</button>
+    </div>;
+   })}
+   <button type="button" onClick={()=>set('operatingExceptions',[...value.operatingExceptions,{start:'',end:'',shifts:['manha','noite']}])}>Adicionar período especial</button>
+  </details>
   {value.recurring.map((rule,i)=>{
    const change=(key,entry)=>set('recurring',value.recurring.map((item,index)=>index===i?{...item,[key]:entry}:item));
    return <div className="ti-cov-fields" key={i}>

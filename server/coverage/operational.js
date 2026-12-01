@@ -1,5 +1,6 @@
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
+import {shiftsOperatingOn,validOperatingExceptions} from '../schedules/operating-days.js';
 import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
 const days = ['dom','seg','ter','qua','qui','sex','sab'];
@@ -94,8 +95,9 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
  const active = people.filter(person=>person.status==='active');
  const working = active.filter(person=>typeOf(person)==='work');
  const scheduled = new Set(working.map(person=>person.uid));
+ const openShifts=shiftsOperatingOn(date,policy.operatingExceptions);
  const weekdayRules = requirements.filter(rule=>rule.weekday===(holiday?0:weekday));
- const shifts = ['manha','noite'].flatMap(shift=>['cozinha','frente'].map(sector=>{
+ const shifts = openShifts.flatMap(shift=>['cozinha','frente'].map(sector=>{
   const cohort = active.filter(person=>inSector(person,sector)&&profile(person).shift===shift);
   const roster = cohort.filter(person=>scheduled.has(person.uid));
   const uniqueHours = group => [...new Map(group.map(person=>available(person,day)).filter(timed).map(slot=>[slot.start+'-'+slot.end,slot])).values()];
@@ -148,20 +150,29 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   return {shift,sector,window,coverageWindow,minimum,count,uncertain,reasons,skill,skillCount,headcountGap,skillGap,roleGap,shortage,missingHours,simultaneousHeadcount,confirmedPeople:confirmed,
    people:roster.map(person=>({uid:person.uid,name:name(person),jobTitle:profile(person).jobTitle||'',hours:available(person,day)||null})),candidates};
  }));
- const adjustedPeople=holiday ? active.map(person=>({...person,professional:{...profile(person),availability:(profile(person).availability||[]).filter(slot=>slot.day==='dom').map(slot=>({...slot,day:days[weekday]}))}})) : active;
+ const servicePeople=openShifts.length===2?active:active.filter(person=>openShifts.includes(profile(person).shift));
+ const adjustedPeople=holiday ? servicePeople.map(person=>({...person,professional:{...profile(person),availability:(profile(person).availability||[]).filter(slot=>slot.day==='dom').map(slot=>({...slot,day:days[weekday]}))}})) : servicePeople;
  const adjustedEntries=working.map(person=>({uid:person.uid,date,type:'work'}));
- const requirementIntervals=coverageTimeline({date,people:adjustedPeople,entries:adjustedEntries,requirements:weekdayRules.map(rule=>({...rule,weekday}))});
+ const effectiveRules=openShifts.length===2?weekdayRules:weekdayRules.flatMap(rule=>{
+  const rows=shifts.filter(row=>row.window&&(row.sector===rule.sector||row.sector==='frente'&&front.has(rule.sector)));
+  return rows.flatMap(({window})=>{
+   const start=rule.start>window.start?rule.start:window.start;
+   const end=rule.end<window.end?rule.end:window.end;
+   return start<end?[{...rule,start,end}]:[];
+  });
+ });
+ const requirementIntervals=coverageTimeline({date,people:adjustedPeople,entries:adjustedEntries,requirements:effectiveRules.map(rule=>({...rule,weekday}))});
  const intervals=[...requirementIntervals,...shifts.flatMap(row=>(row.simultaneousHeadcount||[]).map(item=>({date,sector:row.sector,skill:'',start:item.start,end:item.end,minimum:item.minimum,covered:item.covered,deficit:item.deficit,uids:[],kind:'headcount'})))];
  const recurring = (policy.recurring || []).flatMap(rule=>{
   const absent=active.find(person=>person.uid===rule.absentId), cover=active.find(person=>person.uid===rule.coverId);
-  if(!absent||!isAway(typeOf(absent)))return [];
+  if(!absent||!isAway(typeOf(absent))||!openShifts.includes(profile(absent).shift))return [];
   const expectedSector = front.has(profile(absent).sector)?'frente':profile(absent).sector; const row = shifts.find(r=>r.shift===profile(absent).shift&&r.sector===expectedSector); const win = row?.coverageWindow||row?.window; const av = Boolean(cover&&typeOf(cover)==='work'&&inSector(cover,expectedSector)&&covering(available(cover,day),win)); return [{uid:rule.coverId,forUid:rule.absentId,paid:rule.paid??null,available:av,name:cover?name(cover):'Pessoa indisponível',sector:expectedSector,shift:profile(absent).shift}];
  });
  const managers=active.filter(management);
  const manager=managers.filter(person=>title(person)==='manager'), deputy=managers.filter(person=>title(person)==='submanager');
  if(manager.length===1&&deputy.length===1){
   for(const [absent,cover] of [[manager[0],deputy[0]],[deputy[0],manager[0]]]){
-   if(!isAway(typeOf(absent)))continue;
+   if(!isAway(typeOf(absent))||!openShifts.includes(profile(absent).shift))continue;
    const assigned=typeOf(cover)==='work';
    const configured=recurring.find(item=>item.forUid===absent.uid&&item.uid===cover.uid);
    if(configured){
@@ -241,7 +252,8 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
  return {date, holiday,busyDay,strongPeak,shifts,intervals,recurring,recurringFees:recurringKeys.size,recurringPendingFees,recurringUnknownFees,
   extra:shifts.reduce((total,row)=>total+(!row.uncertain?row.shortage:0),0),
   ...(provenOperationalNeeds?{provenOperationalNeeds}:{}),
-  attention:shifts.some(row=>row.shortage||row.uncertain)||intervals.some(row=>row.deficit)||(shifts.some(row=>!row.uncertain&&row.simultaneousHeadcount?.length))||recurring.some(row=>!row.available)||Boolean(provenOperationalNeeds)};
+  closed:openShifts.length===0,
+  attention:openShifts.length>0&&(shifts.some(row=>row.shortage||row.uncertain)||intervals.some(row=>row.deficit)||(shifts.some(row=>!row.uncertain&&row.simultaneousHeadcount?.length))||recurring.some(row=>!row.available)||Boolean(provenOperationalNeeds))};
 }
 
 const risk = result => result.shifts.map(row=>row.shortage)
@@ -306,7 +318,7 @@ export function reviewCoverageAssignment({first,second}){
 export function validOperationalPolicy(policy){
  const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
  const dates=list=>Array.isArray(list)&&list.length<=90&&list.every(date);
- return policy&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
+ return policy&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
   policy.peakPeriods.every(item=>item&&date(item.start)&&date(item.end)&&item.start<=item.end)&&
   [null,true,false].includes(policy.countManagement)&&[null,true,false].includes(policy.managementPaid)&&
   (policy.frontWeekdayMinimum===null||Number.isInteger(policy.frontWeekdayMinimum)&&policy.frontWeekdayMinimum>=1&&policy.frontWeekdayMinimum<=30)&&
