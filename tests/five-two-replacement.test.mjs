@@ -75,3 +75,18 @@ test('jornada por data exige revisão e é omitida em ausência aprovada',()=>{
  assert.equal(fiveTwoEntries({period,members,roster:planned,dates:[date]})[0].journey.end,'22:20');
  assert.equal(fiveTwoEntries({period,members,roster:planned,dates:[date],approvedLeaves:[{uid:'a',date}]})[0].journey,undefined);
 });
+
+test('rascunhos vizinhos usam o par do mês da segunda e o domingo do mês de destino',()=>{
+ const week='2026-12-28';
+ const january='2027-01';
+ const december={period,status:'draft',roster:{...roster,weekly:{[week]:{a:2}}}};
+ const januaryRoster={...roster,weekly:{[week]:{a:0}},sundays:{a:'2027-01-03'}};
+ const next={period:january,status:'draft',roster:januaryRoster};
+ const fromDecember=reconcileFiveTwo({period,roster:december.roster,members,plans:[next]});
+ const fromJanuary=reconcileFiveTwo({period:january,roster:januaryRoster,members,plans:[december]});
+ const rest=[...fromDecember.entries,...fromJanuary.entries].filter(entry=>entry.date>=week&&entry.date<='2027-01-03'&&entry.type!=='work');
+ assert.deepEqual(rest.map(x=>x.date),['2026-12-29','2027-01-03']);
+ const ambiguous=reconcileFiveTwo({period,roster:december.roster,members,plans:[next,{...next,id:'other'}]});
+ assert.deepEqual(ambiguous.entries.filter(entry=>entry.date>=week&&entry.type==='off').map(x=>x.date),
+  ['2026-12-30','2026-12-31']);
+});

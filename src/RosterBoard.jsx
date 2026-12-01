@@ -171,7 +171,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
 
  function assignWeek(uid,nextPair){
   setComparison(null);
-  if(lockedWeeks.includes(week)){setMessage('Esta semana pertence também a uma escala publicada. Escolha uma semana seguinte para mudar o par fixo.');return;}
+  if(lockedWeeks.includes(week)){setMessage('Altere o par na escala vizinha responsável pela semana ou selecione uma semana seguinte.');return;}
   if(!editable||fiveTwoPair(roster,week,uid)===nextPair)return;
   updateRoster(effectiveFiveTwoPair(roster,period,week,uid,nextPair,lockedWeeks));
   setPair(nextPair);

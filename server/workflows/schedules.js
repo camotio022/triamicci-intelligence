@@ -8,7 +8,7 @@ import {unitDay,publicationWindow} from '../schedules/temporal-policy.js';
 import {signalUnitChange} from '../live-signal.js';
 import {getDb,getAuth,authenticate,membership,checkRequest,send} from '../_lib.js';
 import {validDate,validateRosterSchedule} from '../schedules/rules.js';
-import {fiveTwoEntries,reconcileFiveTwo,sharedFiveTwoWeeks,validateFiveTwoRoster} from '../schedules/five-two.js';
+import {adjacentFiveTwoPlan,fiveTwoEntries,inheritBoundaryPairs,reconcileFiveTwo,sharedFiveTwoWeeks,validateFiveTwoRoster} from '../schedules/five-two.js';
 const idOk=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const yyyyMm=x=>typeof x==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(x);
 const iso=x=>x?.toDate?.()?.toISOString?.()||null;
@@ -23,15 +23,14 @@ function leavesForPeriod(unit,period){
  return unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501);
 }
 
-async function officialNeighbours(tx,unit,period){
+async function neighbourSchedules(tx,unit,period){
  const schedules=unit.collection('schedules');
  return (await Promise.all(sharedFiveTwoWeeks(period).map(async boundary=>{
   const lock=await tx.get(unit.collection('schedulePublicationState').doc(boundary.period));
   if(lock.data()?.activeId)return (await tx.get(schedules.doc(lock.data().activeId))).data();
   const legacy=await tx.get(schedules.where('period','==',boundary.period).limit(121));
   if(legacy.size>120)throw Error('HISTORY_LIMIT');
-  return legacy.docs.map(doc=>doc.data()).filter(plan=>plan.status==='published'&&!plan.archivedAt)
-   .sort((a,b)=>(b.revision||0)-(a.revision||0))[0];
+  return adjacentFiveTwoPlan(legacy.docs.map(doc=>doc.data()),boundary.period);
  }))).filter(Boolean);
 }
 
@@ -273,13 +272,13 @@ export default async function handler(req,res){
     if(old.exists&&(old.data().status!=='draft'||old.data().archivedAt))throw Error('LOCKED');
     if(old.exists&&old.data().revision!==expectedRevision)throw Error('CONFLICT');
     if(old.exists&&(old.data().period!==period||Boolean(old.data().roster)!==Boolean(roster)))throw Error('ROSTER_FORMAT');
-    let operatingExceptions,timeOffExceptions;
+    let operatingExceptions,timeOffExceptions,storedRoster;
     let storedEntries=entries.map(e=>({date:e.date,uid:e.uid,type:e.type}));
     if(roster){
      const requests=await tx.get(leavesForPeriod(unit,period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
-     const plans=await officialNeighbours(tx,unit,period);
+     const plans=await neighbourSchedules(tx,unit,period);
      const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
      operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
      timeOffExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.timeOffExceptions);
@@ -288,12 +287,13 @@ export default async function handler(req,res){
      if(profiles?.size>200)throw Error('HISTORY_LIMIT');
      const profilesById=new Map(profiles?.docs.map(doc=>[doc.id,doc.data().profile]));
      const people=activeMembers.map(person=>({...person,professional:profilesById.get(person.uid)}));
-     const result=reconcileFiveTwo({period,members:people,roster,approvedLeaves,timeOffExceptions,plans});
+     storedRoster=inheritBoundaryPairs({period,roster,plans,members:people}).roster;
+     const result=reconcileFiveTwo({period,members:people,roster:storedRoster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
     }
     revision=(old.data()?.revision||0)+1;
-    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster,operatingExceptions,timeOffExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
+    tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster:storedRoster,operatingExceptions,timeOffExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.draft_saved',unitId:m.unitId,actorUid:actor.uid,scheduleId:ref.id,at:now});
    });
@@ -352,7 +352,7 @@ export default async function handler(req,res){
      if(requests.docs.some(d=>d.data().status==='pending'))throw Error('PENDING_LEAVE');
      if(current.data().roster){
       const plan=current.data();
-      const plans=await officialNeighbours(tx,unit,plan.period);
+      const plans=await neighbourSchedules(tx,unit,plan.period);
       const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
       const result=reconcileFiveTwo({...plan,members:currentPeople.filter(p=>p.status==='active'),approvedLeaves,plans});
       const signature=entry=>[entry.type,...['shift','start','breakStart','breakEnd','end'].map(key=>entry.journey?.[key]||'')].join('|');
