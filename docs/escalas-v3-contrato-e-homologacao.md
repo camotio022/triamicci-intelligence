@@ -8,7 +8,8 @@ Referência: decisões discutidas em 30/11/2026 sobre a escala impressa 5×2 da 
 - [x] PR #247: miniatura semanal de sete dias, seleção individual, semana ativa no celular, todas as semanas no desktop, quadro de movimentação preservado. Integrado em development; CI aprovado.
 - [x] PR #248: política versionada de domingo substitutivo, folga fixa individual, recalcular semanas nas sugestões, testes do motor. Integrado em development; CI aprovado.
 - [ ] Homologação funcional com Firebase e dispositivos reais. CI não substitui essa etapa.
-- [ ] Auditoria de fronteira entre meses: validar lançamentos efetivos de ambos os meses e preservar histórico. A versão atual ainda não demonstra esta garantia.
+- [x] Virada de mês/ano com vizinho publicado: o rascunho herda o padrão compartilhado quando compatível. O servidor compara os dias oficiais e exige novo salvamento se a publicação vizinha mudou após a revisão.
+- [ ] Homologar as transações de virada com Firebase e conciliar o planejamento simultâneo de dois meses ainda sem publicação.
 - [ ] Conferir migração de rascunhos antigos, folga fixa ausente, colaboradores inativos e sincronização dos cálculos de todas as telas.
 
 ## Regras acordadas

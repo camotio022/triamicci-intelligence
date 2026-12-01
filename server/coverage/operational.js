@@ -236,7 +236,7 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
 const risk = result => result.shifts.map(row=>row.shortage)
  .concat(result.intervals.reduce((n,row)=>Math.max(n,row.deficit),0),result.recurring.filter(r=>!r.available).length);
 
-export function suggestSundayMove({period,entries,people,requirements,policy,roster}){
+export function suggestSundayMove({period,entries,people,requirements,policy,roster,reconcile}){
  const sundays=fiveTwoSundays(period);
  const evaluate = (date, list) => evaluateOperationalDay({date,entries:list,people,requirements,policy});
  const before = new Map(sundays.map(date=>[date,evaluate(date,entries)]));
@@ -251,7 +251,11 @@ export function suggestSundayMove({period,entries,people,requirements,policy,ros
    const affected=replacement?[...new Set([from,to].flatMap(d=>Array.from({length:7},(_,i)=>shiftScheduleDate(d,i-6))))]:[from,to];
    const actualDates=affected.filter(d=>entries.some(e=>e.date===d&&e.uid===person.uid));
    if(replacement&&actualDates.length!==affected.length)continue;
-   const changed=replacement?fiveTwoEntries({period,members:[person],roster:{...roster,sundays:{...roster.sundays,[person.uid]:to}},dates:actualDates}):[];
+   const nextRoster={...roster,sundays:{...roster.sundays,[person.uid]:to}};
+   const resolved=replacement&&reconcile?reconcile(nextRoster):null;
+   if(resolved?.conflicts.length)continue;
+   const changed=resolved?resolved.entries.filter(entry=>entry.uid===person.uid):
+    replacement?fiveTwoEntries({period,members:[person],roster:nextRoster,dates:actualDates}):[];
    const changedByDate=new Map(changed.map(e=>[e.date,e]));
    const altered=entries.map(e=>e.uid!==person.uid||e.type==='leave'?e:replacement?(changedByDate.get(e.date)||e):e.date===from?{...e,type:'work'}:e.date===to?{...e,type:'monthly_sunday'}:e);
    if(replacement&&actualDates.filter(d=>d!==from&&d!==to).some(d=>{const old=evaluate(d,entries),next=evaluate(d,altered);return risk(next).some((v,i)=>v>risk(old)[i])||next.extra>old.extra||next.recurringFees>old.recurringFees;}))continue;

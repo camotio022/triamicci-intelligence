@@ -7,7 +7,7 @@ import {unitDay,publicationWindow} from '../schedules/temporal-policy.js';
 import {signalUnitChange} from '../live-signal.js';
 import {getDb,getAuth,authenticate,membership,checkRequest,send} from '../_lib.js';
 import {validDate,validateRosterSchedule} from '../schedules/rules.js';
-import {fiveTwoBoundaryConflict,fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster} from '../schedules/five-two.js';
+import {fiveTwoEntries,reconcileFiveTwo,sharedFiveTwoWeeks,validateFiveTwoRoster} from '../schedules/five-two.js';
 const idOk=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const yyyyMm=x=>typeof x==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(x);
 const iso=x=>x?.toDate?.()?.toISOString?.()||null;
@@ -22,17 +22,16 @@ function leavesForPeriod(unit,period){
  return unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501);
 }
 
-async function checkPublishedBoundaries(tx,unit,plan,members){
- const weeks=fiveTwoWeeks(plan.period);
- const adjacent=new Map([[weeks[0],weeks[0].slice(0,7)],[weeks.at(-1),shiftScheduleDate(weeks.at(-1),6).slice(0,7)]]);
- for(const [week,period] of adjacent){
-  if(period===plan.period)continue;
-  const lock=await tx.get(unit.collection('schedulePublicationState').doc(period));
-  const official=lock.data()?.activeId;
-  if(!official)continue;
-  const other=(await tx.get(unit.collection('schedules').doc(official))).data();
-  if(fiveTwoBoundaryConflict({roster:plan.roster,otherRoster:other?.roster,week,members}))throw Error('ROSTER_BOUNDARY');
- }
+async function officialNeighbours(tx,unit,period){
+ const schedules=unit.collection('schedules');
+ return (await Promise.all(sharedFiveTwoWeeks(period).map(async boundary=>{
+  const lock=await tx.get(unit.collection('schedulePublicationState').doc(boundary.period));
+  if(lock.data()?.activeId)return (await tx.get(schedules.doc(lock.data().activeId))).data();
+  const legacy=await tx.get(schedules.where('period','==',boundary.period).limit(121));
+  if(legacy.size>120)throw Error('HISTORY_LIMIT');
+  return legacy.docs.map(doc=>doc.data()).filter(plan=>plan.status==='published'&&!plan.archivedAt)
+   .sort((a,b)=>(b.revision||0)-(a.revision||0))[0];
+ }))).filter(Boolean);
 }
 
 export default async function handler(req,res){
@@ -272,13 +271,16 @@ export default async function handler(req,res){
     if(!actorSnap.exists||actorSnap.data().unitId!==m.unitId||actorSnap.data().status!=='active'||!MANAGEMENT_ROLES.includes(actorSnap.data().role))throw Error('FORBIDDEN');
     if(old.exists&&(old.data().status!=='draft'||old.data().archivedAt))throw Error('LOCKED');
     if(old.exists&&old.data().revision!==expectedRevision)throw Error('CONFLICT');
-    if(old.exists&&Boolean(old.data().roster)!==Boolean(roster))throw Error('ROSTER_FORMAT');
+    if(old.exists&&(old.data().period!==period||Boolean(old.data().roster)!==Boolean(roster)))throw Error('ROSTER_FORMAT');
     let storedEntries=entries.map(e=>({date:e.date,uid:e.uid,type:e.type}));
     if(roster){
      const requests=await tx.get(leavesForPeriod(unit,period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
-     storedEntries=fiveTwoEntries({period,members:activeMembers,roster,approvedLeaves});
+     const plans=await officialNeighbours(tx,unit,period);
+     const result=reconcileFiveTwo({period,members:activeMembers,roster,approvedLeaves,plans});
+     if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
+     storedEntries=result.entries;
     }
     revision=(old.data()?.revision||0)+1;
     tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
@@ -335,10 +337,18 @@ export default async function handler(req,res){
     if(action==='approve'&&current.data().createdBy===actor.uid)throw Error('CONFLICT');
     if(action==='publish'){
      if(!publicationWindow(current.data().period).open)throw Error('PUBLICATION_WINDOW');
-     if(current.data().roster)await checkPublishedBoundaries(tx,unit,current.data(),currentPeople.filter(p=>p.status==='active'));
      const requests=await tx.get(leavesForPeriod(unit,current.data().period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      if(requests.docs.some(d=>d.data().status==='pending'))throw Error('PENDING_LEAVE');
+     if(current.data().roster){
+      const plan=current.data();
+      const plans=await officialNeighbours(tx,unit,plan.period);
+      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
+      const result=reconcileFiveTwo({...plan,members:currentPeople.filter(p=>p.status==='active'),approvedLeaves,plans});
+      const saved=new Map(plan.entries.map(entry=>[entry.uid+'|'+entry.date,entry.type]));
+      if(result.conflicts.length || saved.size!==result.entries.length ||
+       result.entries.some(entry=>saved.get(entry.uid+'|'+entry.date)!==entry.type))throw Error('ROSTER_BOUNDARY');
+     }
      for(const request of requests.docs.filter(d=>d.data().status==='approved')){const r=request.data();const uid=masterActive?registryList.find(x=>x.accountUid===r.uid||x.uid===r.uid)?.uid:r.uid;if(!uid||!(current.data().entries||[]).some(e=>e.uid===uid&&e.date===r.date&&['off','leave','monthly_sunday'].includes(e.type)))throw Error('APPROVED_LEAVE_CONFLICT');}
      coverageEvent=writeCoverageAlerts({tx,db,unit,unitId:m.unitId,planId:id,
       dates:[...new Set(current.data().entries.map(entry=>entry.date))].filter(date=>date>=unitDay()),
@@ -362,7 +372,7 @@ export default async function handler(req,res){
   }
   return send(res,400,'Ação inválida.');
  }catch(e){
-  const policyErrors={ROSTER_BOUNDARY:'O par de folgas da semana na virada do mês precisa coincidir com a escala vizinha já publicada.',ROSTER_FORMAT:'Crie um novo rascunho para trocar o modelo de escala.',PAST_LEAVE:'A data solicitada já passou. Encerre o pedido sem aprovação e registre a justificativa.',APPROVED_LEAVE_CONFLICT:'A proposta deve respeitar as folgas aprovadas antes de publicar.',MONTH_PUBLISHED:'A escala deste mês já é oficial. Use troca, cobertura ou solicite revisão gerencial.',DUPLICATE_LEAVE:'Já existe um pedido em análise nesta data.',PUBLICATION_WINDOW:'A publicação abre vinte dias antes do início do mês. Meses encerrados não podem ser publicados.',ACTIVE_SCHEDULE:'A escala oficial em vigor está protegida e não pode ir para a lixeira.',PENDING_LEAVE:'Analise os pedidos de folga pendentes antes de publicar.',HISTORY_LIMIT:'Histórico acima do limite seguro. Refine a consulta.'};
+  const policyErrors={ROSTER_BOUNDARY:'A semana da virada mudou ou conflita com a escala vizinha publicada. Confira os domingos e salve o rascunho novamente.',ROSTER_FORMAT:'Crie um novo rascunho para trocar o modelo de escala.',PAST_LEAVE:'A data solicitada já passou. Encerre o pedido sem aprovação e registre a justificativa.',APPROVED_LEAVE_CONFLICT:'A proposta deve respeitar as folgas aprovadas antes de publicar.',MONTH_PUBLISHED:'A escala deste mês já é oficial. Use troca, cobertura ou solicite revisão gerencial.',DUPLICATE_LEAVE:'Já existe um pedido em análise nesta data.',PUBLICATION_WINDOW:'A publicação abre vinte dias antes do início do mês. Meses encerrados não podem ser publicados.',ACTIVE_SCHEDULE:'A escala oficial em vigor está protegida e não pode ir para a lixeira.',PENDING_LEAVE:'Analise os pedidos de folga pendentes antes de publicar.',HISTORY_LIMIT:'Histórico acima do limite seguro. Refine a consulta.'};
   if(policyErrors[e.message])return send(res,409,policyErrors[e.message]);
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login.');
   if(e.message==='FORBIDDEN')return send(res,403,'Permissão negada.');

@@ -6,7 +6,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
-import {carryFiveTwoRoster,fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
+import {carryFiveTwoRoster,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
@@ -51,13 +51,14 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   .flatMap(p=>Object.keys(p.roster.weekly).filter(week=>fiveTwoWeeks(period).includes(week))))],[plans,period]);
  const chosen=plans.find(x=>x.id===selected);
  const validMonth=monthDates(period).length>0;
- const boardEntries=useMemo(()=>{
-  if(!validMonth)return [];
-  if(chosen?.roster&&chosen.status!=='draft')return entries;
+ const reconcile=useCallback(next=>{
+  if(!validMonth)return {entries:[],conflicts:[]};
   const weeks=fiveTwoWeeks(period);
   const extendedDates=weeks.flatMap(week=>Array.from({length:7},(_,index)=>shiftScheduleDate(week,index)));
-  return fiveTwoEntries({period,members:people,roster:boardRoster,approvedLeaves,dates:extendedDates});
- },[validMonth,period,people,boardRoster,approvedLeaves,chosen,entries]);
+  return reconcileFiveTwo({period,members:people,roster:next,plans,approvedLeaves,dates:extendedDates});
+ },[validMonth,period,people,plans,approvedLeaves]);
+ const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
+ const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
  const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
  const open=async p=>{
   if(hasUnsaved&&!await askConfirmation('Abrir outra escala e descartar as alterações deste rascunho?'))return;
@@ -128,11 +129,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  return <section className="ti-roster-planner">
  {validMonth&&<RosterBoard key={period} period={period} currentMonth={currentMonth}
-  roster={boardRoster} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={coveragePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
-  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={people.length>0&&(!registryState.registeredCount||registryState.activated)}
+  roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={coveragePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
+  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated)}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
+ {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
  {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} pendência(s) essencial(is) para publicação</strong><span>O rascunho pode ser salvo. Resolva a ausência de cozinheiro por turno ou de gestão responsável antes de publicar.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details></aside>}
  {chosen&&<section className="ti-planning-card ti-roster-record">

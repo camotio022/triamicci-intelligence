@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {weekdayOf} from '../server/schedules/generator.js';
-import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoEntries, fiveTwoSundays, fiveTwoWeeks, shiftScheduleDate} from '../server/schedules/five-two.js';
+import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoSundays, fiveTwoWeeks, shiftScheduleDate} from '../server/schedules/five-two.js';
 import {evaluateOperationalDay,suggestSundayMove} from '../server/coverage/operational.js';
 import PageHeading from './ui/PageHeading.jsx';
 import './roster-board.css';
@@ -92,7 +92,7 @@ function Badge({rows}){
  return rows.some(row=>row.deficit)?<span className="badge alert">Atenção</span>:<span className="badge">Cobertura OK</span>;
 }
 
-export default function RosterBoard({period, currentMonth, changePeriod, roster, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, onOpenCoverage}){
+export default function RosterBoard({period, currentMonth, changePeriod, roster, reconcile, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, onOpenCoverage}){
  const [view,setView]=useState('sundays');
  const [sundaySelected,setSunday]=useState('');
  const [weekSelected,setWeek]=useState('');
@@ -139,10 +139,11 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   setMessage(next?nameOf(people.find(item=>item.uid===uid))+' selecionado. Escolha um destino.':'Seleção limpa.');
  };
 
+ const sundayRoster=(uid,date)=>({...roster,sundays:{...roster.sundays,[uid]:date}});
  function entriesFor(date, override){
   const current=days.get(date)||[];
   if(!override)return current;
-  if(override.type==='monthly_sunday'&&roster.sundayPolicy==='replacement')return fiveTwoEntries({period,members:people,roster:{...roster,sundays:{...roster.sundays,[override.uid]:date}},approvedLeaves,dates:[date]});
+  if(override.type==='monthly_sunday'&&roster.sundayPolicy==='replacement')return reconcile(sundayRoster(override.uid,date)).entries.filter(entry=>entry.date===date);
   return current.map(entry=>entry.uid===override.uid&&entry.type!=='leave'?{...entry,type:override.type}:entry);
  }
 
@@ -157,8 +158,10 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   if(roster.lockedSundays?.includes(uid)){setMessage('Destrave o domingo antes de mover.');return;}
   const target=people.find(p=>p.uid===uid);
   if(approvedLeaves.some(l=>l.date===date&&(l.uid===uid||l.uid===target?.accountUid))){setMessage('A pessoa tem uma ausência aprovada nesta data.');return;}
+  const next=sundayRoster(uid,date);
+  if(reconcile(next).conflicts.length){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
   const risk=rowsFor(date,{uid,type:'monthly_sunday'}).find(row=>row.deficit);
-  updateRoster({...roster,sundays:{...roster.sundays,[uid]:date}});
+  updateRoster(next);
   setSunday(date);
   setPerson(null);
   setMessage(nameOf(people.find(item=>item.uid===uid))+' ficou com '+shortDate(date)+'.'+(risk?' Confira a cobertura.':''));
@@ -177,7 +180,9 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
  function removeSunday(){
   const next={...roster.sundays};
   delete next[personId];
-  updateRoster({...roster,sundays:next,lockedSundays:(roster.lockedSundays||[]).filter(uid=>uid!==personId)});
+  const updated={...roster,sundays:next,lockedSundays:(roster.lockedSundays||[]).filter(uid=>uid!==personId)};
+  if(reconcile(updated).conflicts.length){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
+  updateRoster(updated);
   setPerson(null);
   setMessage(selectedName+' ficou sem domingo definido.');
  }
@@ -226,7 +231,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
  const dates=isSunday?sundays:FIVE_TWO_PAIRS;
  const coverage=rowsFor(sunday);
  const dayRisk=monthly.find(item=>item.date===sunday)||evaluate(sunday);
- const candidates=isSunday&&editable?people.filter(item=>roster.sundays[item.uid]!==sunday).map(item=>{
+ const candidates=isSunday&&editable?people.filter(item=>roster.sundays[item.uid]!==sunday&&!reconcile(sundayRoster(item.uid,sunday)).conflicts.length).map(item=>{
   const rows=rowsFor(sunday,{uid:item.uid,type:'monthly_sunday'});
   return {person:item,issue:rows.find(row=>row.deficit),evaluated:rows.length>0};
  }).sort((a,b)=>Number(Boolean(a.issue))-Number(Boolean(b.issue))||Number(Boolean(roster.sundays[a.person.uid]))-Number(Boolean(roster.sundays[b.person.uid]))):[];
@@ -270,7 +275,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
    </div>
    {people.length>0&&<section className="panel roster-impact" aria-label="Impacto previsto no mês">
     <div><strong>{monthly.filter(day=>day.attention).length}</strong> dias em atenção <span>·</span> <strong>{monthly.reduce((n,day)=>n+day.recurringFees,0)}</strong> taxas recorrentes cadastradas <span>·</span> <strong>{monthly.reduce((n,day)=>n+day.extra,0)}</strong> possíveis reforços <small>· podem gerar taxa</small></div>
-    {editable&&isSunday&&<button type="button" className="action quiet" onClick={()=>setComparison(suggestSundayMove({period,roster,entries,people,requirements,policy:coveragePolicy})||false)}>Sugerir domingos</button>}
+    {editable&&isSunday&&<button type="button" className="action quiet" onClick={()=>setComparison(suggestSundayMove({period,roster,entries,people,requirements,policy:coveragePolicy,reconcile})||false)}>Sugerir domingos</button>}
    </section>}
    {comparison!==null&&<section className="panel roster-impact" aria-label="Comparar domingos">
     {comparison?<><div><strong>Mover {comparison.name} de {shortDate(comparison.from)} para {shortDate(comparison.to)}</strong>
