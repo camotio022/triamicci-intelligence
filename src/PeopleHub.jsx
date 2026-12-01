@@ -1,10 +1,11 @@
 import React from 'react';
-import {CalendarDays, ChevronRight, Clock3, KeyRound, ShieldCheck, Users, UserRoundCheck, Workflow} from 'lucide-react';
+import {CalendarDays, ChevronRight, Clock3, KeyRound, ShieldCheck, Users, UserPlus, UserRoundCheck, Workflow} from 'lucide-react';
 import PageHeading from './ui/PageHeading.jsx';
 import './people-hub.css';
 
 const actions = [
  {page:'master-registry', title:'Colaboradores', description:'Fichas e vínculos da equipe', icon:Users},
+ {page:'team', title:'Cadastrar funcionário', description:'Pré-cadastro de uma pessoa nova', icon:UserPlus},
  {page:'schedule-planning', title:'Escalas', description:'Folgas e publicação', icon:CalendarDays},
  {page:'coverage', title:'Cobertura', description:'Equipe por turno e reforços', icon:Workflow},
  {page:'team-today', title:'Equipe de hoje', description:'Presenças e turnos do dia', icon:UserRoundCheck},
