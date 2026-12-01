@@ -67,16 +67,47 @@ export function validateFiveTwoRoster({period, roster, members, complete = false
  }).slice(0, 40);
 }
 
-// Compare the effective seven-day pattern, not only the configured pair.
-// A neighbouring published month must never be silently changed.
-export function fiveTwoBoundaryConflict({roster, otherRoster, week, members}) {
- if(!otherRoster)return false;
- const dates=Array.from({length:7},(_,i)=>shiftScheduleDate(week,i));
- const period=week.slice(0,7);
- const first=fiveTwoEntries({period,members,roster,dates});
- const second=fiveTwoEntries({period,members,roster:otherRoster,dates});
- const normal=type=>type==='monthly_sunday'?'off':type;
- return first.some((entry,i)=>fiveTwoPair(otherRoster,week,entry.uid)!==null&&normal(entry.type)!==normal(second[i].type));
+export function sharedFiveTwoWeeks(period) {
+ return fiveTwoWeeks(period).flatMap(week => {
+  const dates = Array.from({length:7}, (_, index) => shiftScheduleDate(week,index));
+  const adjacent = dates.find(date => !date.startsWith(period));
+  return adjacent ? [{week, dates, period:adjacent.slice(0,7)}] : [];
+ });
+}
+
+export function reconcileFiveTwo({period, roster, members, plans, approvedLeaves = [], dates = monthDates(period)}) {
+ const boundaries = new Map();
+ const conflicts = [];
+ for(const boundary of sharedFiveTwoWeeks(period)){
+  const official = plans.find(plan => plan.period === boundary.period && plan.status === 'published' && !plan.archivedAt);
+  if(!official)continue;
+  const {week,dates:weekDates} = boundary;
+  const sunday = weekDates.at(-1);
+  const ownedSunday = sunday.startsWith(period);
+  const sundayOwner = ownedSunday ? roster : official.roster;
+  const weekly = {...roster.weekly,[week]:{...roster.weekly[week],...official.roster?.weekly?.[week]}};
+  const weekRoster = {...roster,weekly,sundays:sundayOwner?.sundays || {},
+   sundayFixed:sundayOwner?.sundayFixed || {},sundayPolicy:sundayOwner?.sundayPolicy || 'additional'};
+  const officialEntries = new Map((official.entries || []).map(entry => [entry.uid+'|'+entry.date,entry]));
+  const generated = fiveTwoEntries({period,members,roster:weekRoster,dates:weekDates,approvedLeaves});
+  for(const entry of generated){
+   const key = entry.uid+'|'+entry.date;
+   if(entry.date.startsWith(period)){
+    boundaries.set(key,entry);
+    continue;
+   }
+   const member = members.find(person => person.uid === entry.uid);
+   const actual = officialEntries.get(key) || officialEntries.get(member?.accountUid+'|'+entry.date);
+   if(!actual)continue;
+   if(actual.type !== 'leave' && entry.type !== 'leave' && (actual.type === 'work') !== (entry.type === 'work')){
+    conflicts.push(entry);
+   }
+   boundaries.set(key,{...actual,uid:entry.uid});
+  }
+ }
+ const entries = fiveTwoEntries({period,members,roster,approvedLeaves,dates}).map(entry =>
+  boundaries.get(entry.uid+'|'+entry.date) || entry);
+ return {entries,conflicts};
 }
 
 // Published weeks are the effective history. Keep shared boundary weeks intact

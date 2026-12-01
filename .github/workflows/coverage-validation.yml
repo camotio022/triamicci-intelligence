@@ -14,6 +14,6 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs
+      - run: node --test tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs tests/five-two-replacement.test.mjs tests/schedule-essential-coverage.test.mjs
       - run: npm run test:rules
       - run: npm run build

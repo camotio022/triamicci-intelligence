@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,fiveTwoBoundaryConflict} from '../server/schedules/five-two.js';
+import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,reconcileFiveTwo} from '../server/schedules/five-two.js';
 const period='2026-12',members=[{uid:'a',name:'Teste',fixedWeekday:2}];
 const weeks=fiveTwoWeeks(period);
 const roster={weekly:Object.fromEntries(weeks.map(w=>[w,{a:2}])),sundays:{a:'2026-12-06'},sundayPolicy:'replacement',sundayFixed:{a:2}};
@@ -25,9 +25,22 @@ test('folga fixa obrigatória para concluir e ausência aprovada preservada',()=
  assert.equal(entries(roster,'2026-11-30',[{uid:'a',date:'2026-12-02'}]).find(x=>x.date==='2026-12-02').type,'leave');
 });
 
-test('semana compartilhada protege padrão publicado',()=>{
- const week='2026-11-30';
- const other={...roster,sundays:{a:'2026-11-22'}};
- assert.equal(fiveTwoBoundaryConflict({roster,otherRoster:other,week,members}),true);
- assert.equal(fiveTwoBoundaryConflict({roster:other,otherRoster:other,week,members}),false);
+test('virada do ano herda a semana do domingo publicado',()=>{
+ const period='2026-12', january='2027-01', week='2026-12-28';
+ const janRoster={...roster,weekly:{[week]:{a:2}},sundays:{a:'2027-01-03'}};
+ const official={period:january,status:'published',roster:janRoster,
+  entries:fiveTwoEntries({period:january,members,roster:janRoster})};
+ const result=reconcileFiveTwo({period,roster,members,plans:[official]});
+ assert.equal(result.conflicts.length,0);
+ const lastWeek=result.entries.filter(entry=>entry.date>=week);
+ assert.deepEqual(lastWeek.filter(entry=>entry.type==='off').map(entry=>entry.date),['2026-12-29']);
+});
+
+test('virada protege lançamentos oficiais mesmo quando o quadro não existe',()=>{
+ const official={period:'2026-11',status:'published',entries:[{uid:'a',date:'2026-11-30',type:'work'}]};
+ const conflict=reconcileFiveTwo({period,roster:{...roster,sundayFixed:{a:1}},members,plans:[official]});
+ assert.deepEqual(conflict.conflicts.map(entry=>entry.date),['2026-11-30']);
+ const safe=reconcileFiveTwo({period,roster,members,plans:[official],approvedLeaves:[{uid:'a',date:'2026-12-01'}]});
+ assert.equal(safe.conflicts.length,0);
+ assert.equal(safe.entries.find(entry=>entry.date==='2026-12-01').type,'leave');
 });
