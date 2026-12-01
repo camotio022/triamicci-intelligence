@@ -6,7 +6,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
   for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4179/qa/v4-mobile.html')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({headless:true});
   for(const width of [320,390,768,1280]){
-   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],counts=[],reads=[],finishes=[];let savedRoster, activeScreen, rejectRosterLoad=width===390;page.on('pageerror',e=>errors.push(e.message));
+   const page=await browser.newPage({viewport:{width,height:width>720?1200:900}}),errors=[],counts=[],reads=[],finishes=[];let savedRoster, activeScreen, rejectRosterLoad=width===390;page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',route=>{const b=route.request().postDataJSON()||{};reads.push({path:new URL(route.request().url()).pathname,action:b.action});const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());const a='c'.repeat(40),out='d'.repeat(40);const product={id:a,name:'Frango grelhado',status:'active',unit:'un',physicalUnit:'un',physicalBalance:{reserve:50,rotation:0,total:50,unit:'un',at:new Date().toISOString()}};
     const base={message:'Consulta de teste',shipments:[],people:[],accounts:[],claims:[],notifications:[],members:[],orders:[],signals:[],products:[product,{...product,id:out,name:'Parmegiana',physicalBalance:{reserve:0,rotation:0,total:0,unit:'un'}}],catalog:[],registry:[{id:'qa-user',accountUid:'qa-user',name:'Pessoa de teste',status:'active',sector:'cozinha',shift:'manha'}],schedules:[{id:'official',period:today.slice(0,7),status:'published',entries:[{uid:'qa-user',date:today,type:'work',name:'Pessoa de teste'}]}],presence:[],tasks:[{id:'abcdefghijklmnopqrst',recipeId:'parmegiana',recipeName:'Parmegiana de frango',day:previousProductionDay(today),plannedQuantity:30,status:'pending'}],recipes:[{id:'parmegiana',name:'Parmegiana de frango',yieldQuantity:1,outputProductId:out,version:1,lines:[{productId:a,quantity:1,substitutes:[]}]}],runs:[{id:'qa-today',recipeName:'Produção de hoje',portions:1,at:new Date().toISOString(),items:[]},{id:'qa-old',recipeName:'Produção da semana passada',portions:1,at:new Date(Date.now()-7*86400000).toISOString(),items:[]}],items:[{id:'notice',title:'Conferência das entregas',body:'Conferir itens e validade antes de encaminhar para aprovação.',priority:'important',publishedByName:'Gestão da unidade',publishedAt:new Date().toISOString()}],requests:[],closures:[],investigations:[],professional:{name:'Pessoa de teste',skills:[],certifications:[],availability:[]},personal:{},recognition:{},proposals:[],record:null,day:today,complete:true,entry:null,nextOff:null,pending:false,official:false,report:null};
     if(b.action==='list'&&route.request().url().includes('/api/production/manage')){
@@ -16,6 +16,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     if(b.action==='list'&&(route.request().url().includes('/api/products/manage')||b.includeProducts&&route.request().url().includes('/api/production/manage')))base.products.push({id:'e'.repeat(40),name:'Tilápia em kg',unit:'kg',physicalUnit:'kg',status:'active'},{id:'f'.repeat(40),name:'Isca pronta',unit:'un',physicalUnit:'un',status:'active',lotTrackingMode:'per_lot'});
     if(b.action==='masterRegistryPreview'&&activeScreen==='Escalas'){
      base.activated=true;
+     base.registry[0].sundayFixedWeekday=2;
      base.registry[0].availability=[{day:'dom',start:'08:00',end:'16:20'}];
      base.registry.push({id:'frente-noite',name:'Atendimento de teste',status:'active',sector:'frente',shift:'noite',
       availability:[{day:'dom',start:'12:00',end:'20:20'}]});
@@ -56,7 +57,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${screen} overflows at ${width}`);
     if(screen==='Escalas'){
-     const board=page.locator('.roster-board');
+     let board=page.locator('.roster-board[data-period="2026-11"]:visible');
      await board.getByRole('heading',{name:'Quadro de folgas',exact:true}).waitFor();
      assert.equal(await board.locator('.ti-page-heading h1').count(),1);
      assert.equal(await board.locator(':is(.hero,.top-inner,.brand)').count(),0,'O planejador usa o cabeçalho padrão do app');
@@ -66,20 +67,22 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
      }
-     const month=board.getByLabel('Mês da escala',{exact:true});
+     const month=board.locator('.month-control select');
      assert.equal(await month.inputValue(),'2026-11','O mês inicial segue a data da unidade, inclusive na virada UTC');
-     const availableMonths=()=>month.locator('option').evaluateAll(options=>options.map(option=>option.value));
+     const availableMonths=()=>board.locator('.month-control select option').evaluateAll(options=>options.map(option=>option.value));
      const months=await availableMonths();
      assert.equal(months[0],'2026-11');
      assert.equal(months.at(-1),'2027-11');
      assert.ok(months.every(value=>value>='2026-11'));
      await month.selectOption('2027-01');
+     board=page.locator('.roster-board[data-period="2027-01"]:visible');
+     await board.locator('.month-control select option[value="2027-01"]').waitFor({state:'attached'});
      assert.deepEqual(await availableMonths(),months,'Selecionar um mês futuro não muda o início da lista');
      await page.getByText(/Escalas da unidade ·/).click();
      assert.equal(await page.getByRole('button',{name:/Escala anterior de teste/}).count(),0);
      await page.getByText(/^Histórico de escalas/).click();
      await page.getByText('Escala anterior de teste',{exact:true}).waitFor();
-     await board.getByText('5 domingos',{exact:true}).waitFor();
+     await board.locator('.boards > .board-heading > .count:visible').filter({hasText:'5 domingos'}).first().waitFor();
      const roster=board.getByRole('group',{name:'Quem trabalha',exact:true});
      const morning=roster.getByRole('button',{name:'Manhã 1',exact:true});
      const night=roster.getByRole('button',{name:'Noite 1',exact:true});
@@ -100,13 +103,16 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       await sundayCard.getByRole('button',{name:'Colocar Pessoa de teste'}).click();
      }else{
       await memberCard.waitFor();
-      const source=await memberCard.boundingBox(),target=await sundayCard.locator('.day-title').boundingBox();
+      const targetTitle=sundayCard.locator('.day-title');
+      await targetTitle.scrollIntoViewIfNeeded();
+      const source=await memberCard.boundingBox(),target=await targetTitle.boundingBox();
+      assert.ok(source&&target&&source.y>=0&&target.y>=0,`Origem e destino do arraste visíveis em ${width}px`);
       await page.mouse.move(source.x+source.width/2,source.y+source.height/2);
       await page.mouse.down();
       await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:12});
       await page.mouse.up();
      }
-     assert.equal(await board.getByRole('status').textContent(),'Pessoa de teste ficou com 31/01.');
+     assert.equal(await board.getByRole('status').textContent(),'Pessoa de teste ficou com 31/01.',`Movimentação do domingo em ${width}px`);
      await board.getByRole('heading',{name:'Domingo 31/01',exact:true}).waitFor();
      await morning.waitFor({state:'hidden'});
      await night.click();
@@ -125,7 +131,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(savedRoster.roster.weekly['2027-01-04']['qa-user'],1);
      assert.deepEqual(savedRoster.entries.filter(entry=>entry.type==='off').map(entry=>entry.date),[
       '2027-01-05','2027-01-06','2027-01-12','2027-01-13',
-      '2027-01-19','2027-01-20','2027-01-26','2027-01-27',
+      '2027-01-19','2027-01-20','2027-01-26',
      ]);
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Quadro de folgas cabe na tela');
      await page.clock.setFixedTime(new Date());

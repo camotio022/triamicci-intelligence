@@ -1,3 +1,4 @@
+import {journeyOnDate} from './planned-journey.js';
 import {restaurantDay,RESTAURANT_TZ} from '../../shared/operation-day.js';
 export {restaurantDay,RESTAURANT_TZ} from '../../shared/operation-day.js';
 export function dayKind(day,today=restaurantDay()){
@@ -13,10 +14,10 @@ export function rosterToday(schedule,today=restaurantDay()){
 }
 
 /** Jornada prevista calculada sem gerar ponto real ou presumir presença física. */
-export function liveShiftState({day,clock,employee={},attendance=null}){
+export function liveShiftState({day,clock,employee={},attendance=null,entry=null}){
  const workDay=attendance?.day||day;
  const weekday=['dom','seg','ter','qua','qui','sex','sab'][new Date(workDay+'T12:00:00Z').getUTCDay()];
- const slot=Array.isArray(employee.availability)?employee.availability.find(x=>x.day===weekday):null;
+ const slot=journeyOnDate(entry?.date===workDay?entry:null,weekday,employee);
  const valid=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  const start=valid(slot?.start)?slot.start:null,end=valid(slot?.end)?slot.end:null;
  const minute=x=>Number(x.slice(0,2))*60+Number(x.slice(3));

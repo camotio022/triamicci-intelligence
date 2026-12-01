@@ -14,6 +14,24 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs
+      - run: node --test tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs tests/five-two-replacement.test.mjs tests/schedule-essential-coverage.test.mjs
       - run: npm run test:rules
       - run: npm run build
+
+  schedule-homologation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/schedule-board-mobile.test.mjs tests/coverage-interface-mobile.test.mjs
+      - run: npx firebase emulators:exec --project demo-triamicci-v31 --only auth,firestore "node --test --test-concurrency=1 tests/v4-emulator.test.mjs tests/unit-management-emulator.test.mjs tests/v4-mobile.test.mjs"

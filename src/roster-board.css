@@ -968,3 +968,27 @@
 .roster-board .roster-operational{margin:8px 0;padding:8px 10px;border-radius:8px;background:#f5f7fa}
 .roster-board .roster-operational summary{cursor:pointer;font-weight:650}
 .roster-board .roster-operational section{margin-top:8px}
+
+/* Weekly miniature: same seven-day visual in every viewport; no horizontal scroll. */
+.roster-board .roster-mini-panel{padding:10px;margin-top:8px;min-width:0}
+.roster-mini-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.roster-mini-heading strong{font-size:.88rem;white-space:nowrap}
+.roster-mini-heading select{min-width:0;max-width:58%;font:inherit;font-size:.78rem;padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink)}
+.roster-mini-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.roster-mini-desktop{display:none}
+.roster-mini-week{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--ti-canvas,#f7f8fa);padding:8px}
+.roster-mini-week header{display:flex;justify-content:space-between;align-items:baseline;gap:4px;margin-bottom:6px}
+.roster-mini-week header strong{font-size:.82rem}
+.roster-mini-week header small,.roster-mini-week footer{font-size:.72rem;color:var(--muted)}
+.roster-mini-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.roster-mini-day{display:grid;gap:3px;text-align:center;min-width:0}
+.roster-mini-day span,.roster-mini-day small{font-size:.68rem;color:var(--muted);line-height:1.1}
+.roster-mini-day b{display:grid;place-items:center;min-height:30px;border-radius:7px;background:var(--white);border:1px solid var(--line);font-size:.88rem;font-variant-numeric:tabular-nums}
+.roster-mini-day[data-kind=off] b,.roster-mini-day[data-kind=monthly_sunday] b{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.roster-mini-day[data-kind=off] small,.roster-mini-day[data-kind=monthly_sunday] small{color:var(--ok);font-weight:700}
+.roster-mini-day[data-kind=leave] b{background:var(--warn-bg);color:var(--warn)}
+.roster-mini-day[data-kind=unknown] b{border-style:dashed;color:var(--muted)}
+.roster-mini-week footer{margin-top:7px;font-weight:650}
+@media(min-width:721px){.roster-mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.roster-mini-desktop{display:block}}
+@media(min-width:1200px){.roster-mini-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.roster-board .roster-mini-panel{padding:7px;margin-top:6px}.roster-mini-week{padding:6px}.roster-mini-day b{min-height:28px}.roster-mini-heading{margin-bottom:5px}.roster-mini-week header{margin-bottom:4px}.roster-mini-week footer{margin-top:5px}.roster-board .roster-impact{padding:7px 9px;gap:5px;margin-bottom:8px;font-size:.78rem}.roster-board .detail{margin-top:6px}.roster-board .live:empty{display:none}}

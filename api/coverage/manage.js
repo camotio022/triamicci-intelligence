@@ -1,6 +1,7 @@
 import {alertStaff,writeCoverageAlerts} from '../../server/coverage/alerts.js';
 import {evaluateCoverageMonth} from '../../server/coverage/month.js';
 import {restaurantDay} from '../../shared/operation-day.js';
+import {policyForSchedule} from '../../server/schedules/operating-days.js';
 import {evaluateOperationalDay,forecastPaymentDate,validOperationalPolicy,wholeTurnAssignment,reviewCoverageAssignment} from '../../server/coverage/operational.js';
 import {readCoverageContext} from '../../server/coverage/operational-context.js';
 import {projectCoverage} from '../../src/coverage-board-state.js';
@@ -158,12 +159,15 @@ export default async function handler(req,res){
   if(action==='operationalPolicy'){
    if(!isManagement(member.role))return send(res,403,'Somente a gestão da unidade configura a operação.');
    const policy=req.body?.policy;
-   if(!validOperationalPolicy(policy))return send(res,400,'Confira datas, mínimos e coberturas recorrentes.');
-   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring}=policy;
+   if(!validOperationalPolicy(policy))return send(res,400,'Confira datas, períodos de funcionamento sem sobreposição, mínimos e coberturas recorrentes.');
+   const {holidays,strongPeaks,peakPeriods,countManagement,frontWeekdayMinimum,managementPaid,recurring,operatingExceptions,timeOffExceptions,operatingHours}=policy;
    await db.runTransaction(async tx=>{
-    const who=await tx.get(db.doc('memberships/'+actor.uid));
+    const [who,priorPolicy]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(policyRef)]);
     if(!hasRole(who,member)||!isManagement(who.data().role))throw Error('FORBIDDEN');
-    tx.set(policyRef,{operationalPolicy:{holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{merge:true});
+    const hours=operatingHours===undefined?{}:{operatingHours:Object.fromEntries(
+     Object.entries(operatingHours).map(([day,slots])=>[day,Object.fromEntries(Object.entries(slots).map(
+      ([shift,{start,breakStart,breakEnd,end}])=>[shift,{start,breakStart,breakEnd,end}]))]))};
+    tx.set(policyRef,{operationalPolicy:{...(priorPolicy.data()?.operationalPolicy||{}),...hours,holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{mergeFields:['operationalPolicy','updatedAt','updatedBy']});
     signalUnitChange(tx,db,member.unitId,['coverage','schedules']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.operational_policy_updated',unitId:member.unitId,actorUid:actor.uid,at:new Date()});
    });
@@ -190,7 +194,7 @@ export default async function handler(req,res){
    const assess=(plan,staff,policy,leavesSnap)=>{
     if(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved','published'].includes(plan.data().status)||plan.data().period!==date.slice(0,7))throw Error('PLAN_NOT_FOUND');
     if(staff.size>200||leavesSnap.size>200)throw Error('ASSESSMENT_LIMIT');
-    return evaluateOperationalDay({date,entries:normalizePlanEntries(plan.data(),date,leavesSnap),people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policy.data()?.operationalPolicy||{}});
+    return evaluateOperationalDay({date,entries:normalizePlanEntries(plan.data(),date,leavesSnap),people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy)});
    };
    if(!inviting){
     const [plan,staff,policy,leavesSnap]=await Promise.all([planRef.get(),directory.get(),policyRef.get(),leaves.get()]);
@@ -209,7 +213,7 @@ export default async function handler(req,res){
     if(!hasRole(who,member))throw Error('FORBIDDEN');
     const evaluation=assess(plan,staff,policy,leavesSnap);
     const row=evaluation.shifts.find(item=>item.sector===sector&&item.shift===shift);
-    const candidate=row.candidates.find(item=>item.uid===staffId);
+    const candidate=row?.candidates.find(item=>item.uid===staffId);
     const person=staff.docs.find(doc=>doc.id===staffId)?.data();
     const assignment=wholeTurnAssignment(row,candidate);
     if(!assignment||!person?.accountUid||!candidate.fitsRole&&!candidate.countsForMinimum)throw Error('STAFF_NOT_AVAILABLE');
@@ -350,7 +354,7 @@ export default async function handler(req,res){
         readCoverageContext(unit,date)]);
        if(staff.size>200||leaves.size>200||sameDay.size>200)throw Error('ASSESSMENT_LIMIT');
        const entries=normalizePlanEntries(plan.data(),date,leaves);
-       const evaluation=evaluateOperationalDay({date,entries,people:staff.docs.map(staffPerson),policy:policy.data()?.operationalPolicy||{},requirements:policy.data()?.requirements||[],context});
+       const evaluation=evaluateOperationalDay({date,entries,people:staff.docs.map(staffPerson),policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),requirements:policy.data()?.requirements||[],context});
        const target=evaluation.shifts.find(row=>row.shift===p.data().shift&&row.sector===p.data().sector);
        const candidate=target?.candidates.find(item=>item.uid===p.data().staffId);
        const fresh=wholeTurnAssignment(target,candidate);
@@ -374,7 +378,7 @@ export default async function handler(req,res){
         minutes(doc.data().second?.end)>minutes(fresh.second.start)&&minutes(doc.data().second?.start)<minutes(fresh.second.end)))throw Error('CONFLICT');
        if(plan.data().status==='published')alertContext={tx,db,unit,unitId:member.unitId,planId,dates:[date],
         entries,people:staff.docs.map(alertStaff),
-        policy:policy.data()?.operationalPolicy||{},requirements:policy.data()?.requirements||[],prior,now,notify:false,
+        policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),requirements:policy.data()?.requirements||[],prior,now,notify:false,
         proposals:sameDay.docs.map(doc=>doc.id===id?{...doc.data(),status:'approved'}:doc.data())};
       }
      }

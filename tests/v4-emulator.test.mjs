@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {installScheduleTeam,scheduleTeam as staff} from './helpers/schedule-fixture.mjs';
 
 test('V4 transactions: production race, retry, tenancy, live rules, leave locks and investigation', {timeout:90000}, async()=>{
  const project='demo-triamicci-v31',unitId='unit-v4-'+randomUUID();
@@ -14,7 +15,7 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
   await db.doc('memberships/'+data.localId).set({unitId:tenant,role,status:'active'});
   return {uid:data.localId,token:data.idToken};
  };
- const cook=await signup('cook'),manager=await signup('manager'),otherManager=await signup('submanager'),outsider=await signup('cook','foreign-unit');
+ const cook=await signup('cook'),manager=await signup('manager'),otherManager=await signup('submanager'),administrator=await signup('admin'),outsider=await signup('cook','foreign-unit');
  const call=async(handler,person,action,payload={})=>{
   const req={method:'POST',headers:{origin:'https://triamicci-e2e.test','content-type':'application/json',authorization:'Bearer '+person.token},body:{action,...payload}};
   const res={code:200,data:null,setHeader(){},status(code){this.code=code;return this},json(data){this.data=data;return this}};
@@ -169,28 +170,33 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  for(let offset=0;offset<601;offset+=200){const batch=db.batch();for(let i=offset;i<Math.min(offset+200,601);i++)batch.set(unit.collection('physicalReceipts').doc('legacy-'+i),{productId:raw,unit:'kg',physicalQuantity:0.001,at:new Date()});await batch.commit();}
  const legacyReport=await call(reportApi,cook,'dailyReport',{productId:raw});assert.equal(legacyReport.complete,true);assert.equal(legacyReport.report.entriesTotal,.601);assert.equal(legacyReport.report.divergence,null);
 
- // Full draft -> independent approval -> publication, revalidating real Sunday pauses.
+ // Full draft -> independent approval -> publication, separating warnings from essential coverage.
  const {generateMonthlyRoster}=await import('../server/schedules/generator.js');
  const {unitDay}=await import('../server/schedules/temporal-policy.js');
- const period=unitDay().slice(0,7),administrator=await signup('admin');
- const staff=[{uid:'staff-one',status:'active',name:'Equipe A'},{uid:'staff-two',status:'active',name:'Equipe B'}];
- await unit.collection('configuration').doc('staffRegistry').set({active:true});
- for(const p of staff)await unit.collection('staffRegistry').doc(p.uid).set({...p,jobTitle:'Cozinheiro',sector:'cozinha',availability:[{day:'dom',start:'09:00',end:'17:00',breakStart:'12:00',breakEnd:'13:00'}]});
+ const period=unitDay().slice(0,7);
+ await installScheduleTeam(unit);
  const policy=unit.collection('configuration').doc('coverageRequirements');
  const requirements=[{weekday:0,sector:'cozinha',start:'10:00',end:'11:00',minimum:1,skill:''}];await policy.set({requirements});
- const roster=generateMonthlyRoster({period,members:staff,fixedOffDays:{'staff-one':1,'staff-two':2},autoSunday:true});
+ const roster=generateMonthlyRoster({period,members:staff,fixedOffDays:Object.fromEntries(staff.map(person=>[person.uid,person.fixedWeekday])),autoSunday:true});
  const planned=await call(schedules,manager,'saveDraft',{period,title:'Escala experimental completa',entries:roster});assert.equal(planned.code,200);
  assert.equal((await call(schedules,manager,'submit',{id:planned.id})).code,200);
  assert.equal((await call(schedules,administrator,'approve',{id:planned.id})).code,200);
- await policy.set({requirements:[{...requirements[0],start:'12:00',end:'13:00'}]});
- assert.equal((await call(schedules,administrator,'publish',{id:planned.id})).code,409,'A pause is not operational coverage');
+ await policy.set({requirements:[{...requirements[0],minimum:30}]});
+ const nightCook=unit.collection('staffRegistry').doc('staff-four');
+ await nightCook.update({shift:'manha'});
+ assert.equal((await call(schedules,administrator,'publish',{id:planned.id})).code,409,'An uncovered essential kitchen shift blocks publication');
  assert.equal((await unit.collection('schedules').doc(planned.id).get()).data().status,'approved');
- await policy.set({requirements});assert.equal((await call(schedules,administrator,'publish',{id:planned.id})).code,200);
+ await nightCook.update({shift:'noite'});assert.equal((await call(schedules,administrator,'publish',{id:planned.id})).code,200);
  assert.equal((await unit.collection('schedulePublicationState').doc(period).get()).data().activeId,planned.id);
 
- const {fiveTwoSundays,fiveTwoWeeks,shiftScheduleDate}=await import('../server/schedules/five-two.js');
+ const {fiveTwoSundays,fiveTwoWeeks}=await import('../server/schedules/five-two.js');
+ const {weekdayOccurrences}=await import('../server/schedules/generator.js');
+ const plannedDate=weekdayOccurrences(period,5)[0];
+ const plannedJourney={uid:'staff-one',date:plannedDate,shift:'manha',
+  start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24',reviewed:true};
  const days=fiveTwoSundays(period),weeks=fiveTwoWeeks(period);
- const fiveTwo={weekly:Object.fromEntries(weeks.map(week=>[week,{'staff-one':0,'staff-two':2}])),sundays:{'staff-one':days[0],'staff-two':days[1]}};
+ const fiveTwo={weekly:Object.fromEntries(weeks.map(week=>[week,Object.fromEntries(staff.map(person=>[person.uid,person.fixedWeekday-1]))])),
+  sundays:Object.fromEntries(staff.map(person=>[person.uid,days[person.fixedWeekday===1?0:1]])),journeys:[plannedJourney]};
  const incomplete=await call(schedules,manager,'saveDraft',{period,title:'Quadro 5×2 incompleto',entries:[],roster:{weekly:{},sundays:{}}});
  assert.equal(incomplete.code,200);
  assert.equal((await call(schedules,manager,'submit',{id:incomplete.id})).code,409);
@@ -198,22 +204,51 @@ test('V4 transactions: production race, retry, tenancy, live rules, leave locks 
  assert.equal(newDraft.code,200,JSON.stringify(newDraft));
  const stored=(await unit.collection('schedules').doc(newDraft.id).get()).data();
  assert.equal(stored.entries.filter(entry=>entry.uid==='staff-one'&&entry.type==='monthly_sunday').length,1);
+ const assigned=stored.entries.find(entry=>entry.uid==='staff-one'&&entry.date===plannedDate);
+ assert.equal(assigned.journey.end,'17:24');
+ assert.equal(assigned.journey.reviewed,undefined);
  const completeWeek=weeks.find(week=>week.startsWith(period));
  const monday=stored.entries.find(entry=>entry.uid==='staff-one'&&entry.date===completeWeek);
  assert.equal(monday.type,'off');
  assert.equal((await call(schedules,manager,'submit',{id:newDraft.id})).code,200);
  assert.equal((await call(schedules,administrator,'approve',{id:newDraft.id})).code,200);
- const crossing=weeks.find(week=>[week,shiftScheduleDate(week,6)].some(date=>!date.startsWith(period)));
- if(crossing){
-  const neighboringPeriod=[crossing,shiftScheduleDate(crossing,6)].find(date=>!date.startsWith(period)).slice(0,7);
-  const neighborRef=unit.collection('schedules').doc('five-two-neighbor');
-  const neighborLock=unit.collection('schedulePublicationState').doc(neighboringPeriod);
-  await neighborRef.set({period:neighboringPeriod,status:'published',entries:[],roster:{weekly:{[crossing]:{'staff-one':3,'staff-two':2}},sundays:{}}});
-  await neighborLock.set({activeId:neighborRef.id});
-  assert.equal((await call(schedules,administrator,'publish',{id:newDraft.id})).code,409);
-  await neighborRef.update({'roster.weekly':{[crossing]:{'staff-one':0,'staff-two':2}}});
+ // A historical legacy neighbour is immutable even without a publication lock or roster.
+ const december='2026-12', decemberWeeks=fiveTwoWeeks(december);
+ const neighborRef=unit.collection('schedules').doc('five-two-neighbor');
+ if(period!=='2026-11'){
+  await neighborRef.set({period:'2026-11',status:'published',entries:[{uid:'staff-one',date:'2026-11-30',type:'work'}]});
+  const testRoster={...fiveTwo,journeys:[],sundayPolicy:'replacement',sundayFixed:Object.fromEntries(staff.map(person=>[person.uid,2])),
+   weekly:Object.fromEntries(decemberWeeks.map(week=>[week,fiveTwo.weekly[weeks[0]]])),
+   sundays:Object.fromEntries(staff.map(person=>[person.uid,person.fixedWeekday===1?'2026-12-06':'2026-12-13']))};
+  const draftPayload={period:december,title:'Virada em teste',entries:[]};
+  assert.equal((await call(schedules,manager,'saveDraft',{...draftPayload,roster:{...testRoster,sundayFixed:{...testRoster.sundayFixed,'staff-one':1}}})).code,409);
+  assert.equal((await call(schedules,manager,'saveDraft',{...draftPayload,roster:testRoster})).code,200);
+  assert.equal((await neighborRef.get()).data().entries[0].type,'work');
+  await neighborRef.update({status:'withdrawn'});
  }
  assert.equal((await call(schedules,administrator,'publish',{id:newDraft.id})).code,200);
  assert.equal((await unit.collection('schedulePublicationState').doc(period).get()).data().activeId,newDraft.id);
+ const published=await call(schedules,cook,'list');
+ const effective=published.schedules.find(plan=>plan.id===newDraft.id);
+ assert.equal(effective.entries.find(entry=>entry.uid==='staff-one'&&entry.date===plannedDate).journey.end,'17:24');
+
+ const {default:coverageApi}=await import('../api/coverage/manage.js');
+ const operatingExceptions=[{start:'2099-12-31',end:'2100-01-01',shifts:['noite']}];
+ const timeOffExceptions=[{start:'2099-12-31',end:'2100-01-01',target:'shift',value:'manha'}];
+ const settings={holidays:[],strongPeaks:[],peakPeriods:[],recurring:[],countManagement:true,
+  managementPaid:null,frontWeekdayMinimum:null,operatingExceptions,timeOffExceptions};
+ assert.equal((await call(coverageApi,manager,'operationalPolicy',{policy:settings})).code,200);
+ for(const [period,date] of [['2099-12','2099-12-31'],['2100-01','2100-01-01']]){
+  const special=await call(schedules,manager,'saveDraft',{period,title:'Calendário especial de teste',
+   entries:[],roster:{weekly:{},sundays:{}}});
+  assert.equal(special.code,200,JSON.stringify(special));
+  const record=(await unit.collection('schedules').doc(special.id).get()).data();
+  assert.deepEqual(record.operatingExceptions,operatingExceptions);
+  assert.equal(record.entries.find(entry=>entry.uid==='staff-one'&&entry.date===date).type,'off');
+  const assessment=await call(coverageApi,manager,'assessMonth',{planId:special.id});
+  assert.equal(assessment.code,200,JSON.stringify(assessment));
+  assert.deepEqual([...new Set(assessment.month.days.find(day=>day.date===date).shifts.map(row=>row.shift))],['noite']);
+ }
+
 
 });

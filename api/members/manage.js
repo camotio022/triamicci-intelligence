@@ -1,3 +1,4 @@
+import {sundayFixedWeekday} from '../../server/schedules/five-two.js';
 import notifications from '../../server/team/notifications-handler.js';
 import terminals from '../../server/terminals/handler.js';
 import {MANAGEMENT_ROLES} from '../../server/permissions/v31-policy.js';
@@ -112,12 +113,13 @@ export default async function handler(req,res) {
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência edita fichas.');
       const {id,changes}=req.body||{};
       if(typeof id!=='string'||!(/^[A-Za-z0-9_-]{1,128}$/).test(id)||!changes||typeof changes!=='object'||Array.isArray(changes))return send(res,400,'Dados inválidos.');
-      const allowed=['jobTitle','sector','shift','fixedWeekday','status','skills','certifications','availability','notes'];
+      const allowed=['jobTitle','sector','shift','fixedWeekday','sundayFixedWeekday','status','skills','certifications','availability','notes'];
       if(!Object.keys(changes).length||Object.keys(changes).some(k=>!allowed.includes(k)))return send(res,400,'Somente cargo, setor, turno, folga e situação podem ser alterados.');
       if(changes.jobTitle!==undefined&&(typeof changes.jobTitle!=='string'||!changes.jobTitle.trim()||changes.jobTitle.length>80))return send(res,400,'Cargo inválido.');
       if(changes.sector!==undefined&&!['cozinha','frente','caixa','apoio','gestao'].includes(changes.sector))return send(res,400,'Setor inválido.');
       if(changes.shift!==undefined&&!['manha','noite','intermediario','variavel'].includes(changes.shift))return send(res,400,'Turno inválido.');
       if(changes.fixedWeekday!==undefined&&(!Number.isInteger(changes.fixedWeekday)||changes.fixedWeekday<1||changes.fixedWeekday>4))return send(res,400,'Folga inválida.');
+      if(changes.sundayFixedWeekday!==undefined&&changes.sundayFixedWeekday!==null&&(!Number.isInteger(changes.sundayFixedWeekday)||changes.sundayFixedWeekday<1||changes.sundayFixedWeekday>6))return send(res,400,'Folga da semana do domingo inválida.');
       if(changes.status!==undefined&&!['active','inactive'].includes(changes.status))return send(res,400,'Situação inválida.');
       if(changes.skills!==undefined&&(!Array.isArray(changes.skills)||changes.skills.length>11||changes.skills.some(s=>!['preparo','montagem','chapa','vitrine','vendas','ifood','caixa','recebimento','estoque','lideranca','etiquetagem'].includes(s))||new Set(changes.skills).size!==changes.skills.length))return send(res,400,'Habilidades inválidas.');
       if(changes.certifications!==undefined&&(!Array.isArray(changes.certifications)||changes.certifications.length>11||changes.certifications.some(s=>!['preparo','montagem','chapa','vitrine','vendas','ifood','caixa','recebimento','estoque','lideranca','etiquetagem'].includes(s))||new Set(changes.certifications).size!==changes.certifications.length))return send(res,400,'Certificações inválidas.');
@@ -133,7 +135,7 @@ export default async function handler(req,res) {
         const sector=changes.sector||before.sector,skills=changes.skills||before.skills||[],certifications=changes.certifications||before.certifications||[];
         if(!skills.every(s=>eligibleSkills(sector).includes(s))||!certifications.every(s=>skills.includes(s)))throw Error('Habilidades incompatíveis com setor ou certificações.');
         if(changes.availability!==undefined&&!validateProfessionalProfile({sector,jobTitle:changes.jobTitle||before.jobTitle,skills,certifications,sectorExceptions:[],shift:changes.shift||before.shift,availability:changes.availability,notes:changes.notes||before.notes||''}))throw Error('Horários ou intervalos inválidos.');
-        tx.update(ref,{...changes,...(changes.availability!==undefined?{}:changes.shift!==undefined||changes.fixedWeekday!==undefined?{availability:defaultStaffAvailability(changes.shift||before.shift,changes.fixedWeekday||before.fixedWeekday)}:{}),updatedBy:actor.uid,updatedAt:now});
+        tx.update(ref,{...changes,...(changes.availability!==undefined?{}:(changes.shift!==undefined&&changes.shift!==before.shift)||(changes.fixedWeekday!==undefined&&changes.fixedWeekday!==before.fixedWeekday)?{availability:defaultStaffAvailability(changes.shift||before.shift,changes.fixedWeekday||before.fixedWeekday)}:{}),updatedBy:actor.uid,updatedAt:now});
         signalUnitChange(tx,db,actingMember.unitId,['team', 'profile', 'schedules', 'notifications']);
         tx.create(db.collection('auditLogs').doc(),{event:'staff.registry_updated',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,before:Object.fromEntries(Object.keys(changes).map(k=>[k,before[k]??null])),changes,at:now});
       });
@@ -210,7 +212,7 @@ export default async function handler(req,res) {
       const personalSnap=await personalRef.get();
       const linked=await db.collection('units').doc(actingMember.unitId).collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get();
       const registered=linked.docs[0]?.data();
-      const professional=registered?{sector:registered.sector,jobTitle:registered.jobTitle,shift:registered.shift,availability:registered.availability||[],skills:registered.skills||[],certifications:registered.certifications||[],notes:registered.notes||'',sectorExceptions:[]}:snap.exists?snap.data().profile:null;
+      const professional=registered?{sector:registered.sector,jobTitle:registered.jobTitle,shift:registered.shift,sundayFixedWeekday:sundayFixedWeekday(registered)??null,availability:registered.availability||[],skills:registered.skills||[],certifications:registered.certifications||[],notes:registered.notes||'',sectorExceptions:[]}:snap.exists?snap.data().profile:null;
       return send(res,200,'Perfil consultado.',{professional,personal:personalSnap.exists?personalSnap.data().fields:null,
        recognition:earnedRecognition(professional),avatar:personalSnap.exists?personalSnap.data().avatar||null:null});
     }

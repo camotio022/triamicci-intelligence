@@ -1,6 +1,8 @@
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
-import {fiveTwoSundays} from '../schedules/five-two.js';
+import {journeyOnDate,validOperatingHours} from '../schedules/planned-journey.js';
+import {shiftsOperatingOn,validOperatingExceptions,validTimeOffExceptions} from '../schedules/operating-days.js';
+import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
 const days = ['dom','seg','ter','qua','qui','sex','sab'];
 const weekdayOf = date => new Date(date+'T12:00:00Z').getUTCDay();
@@ -17,8 +19,9 @@ const timed = slot => slot && minutes(slot.start) !== null && minutes(slot.end) 
 const covering = (slot,window) => timed(slot)&&window&&
  minutes(slot.start)<=minutes(window.start)&&minutes(slot.end)>=minutes(window.end);
 const offTypes = new Set(['off','monthly_sunday']);
+const isAway = type => offTypes.has(type)||type==='leave';
 function assuredMontage(people,rules){
- const other=rules.filter(rule=>rule.skill!=='montagem');
+ const other=rules.filter(rule=>rule.skill&&rule.skill!=='montagem');
  if(!other.length)return people.filter(person=>certified(person,'montagem')).length;
  const points=[...new Set(other.flatMap(rule=>[minutes(rule.start),minutes(rule.end)]).filter(value=>value!==null))].sort((a,b)=>a-b);
  let lowest=people.filter(person=>certified(person,'montagem')).length;
@@ -90,11 +93,21 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   const staff=assignments.get(person.uid), account=assignments.get(person.accountUid);
   return staff==='leave'||account==='leave'?'leave':staff??account;
  };
- const active = people.filter(person=>person.status==='active');
+ const dated=new Map(entries.filter(entry=>entry.date===date&&entry.type==='work'&&entry.journey).map(entry=>[entry.uid,entry]));
+ const active = people.filter(person=>person.status==='active').map(person=>{
+  const entry=dated.get(person.uid)||dated.get(person.accountUid);
+  if(!entry||typeOf(person)!=='work')return person;
+  const current=profile(person);
+  const journey=journeyOnDate(entry,day,current);
+  if(journey!==entry.journey)return person;
+  return {...person,professional:{...current,shift:journey.shift,
+   availability:[...(current.availability||[]).filter(slot=>slot.day!==day),{...journey,day}]}};
+ });
  const working = active.filter(person=>typeOf(person)==='work');
  const scheduled = new Set(working.map(person=>person.uid));
+ const openShifts=shiftsOperatingOn(date,policy.operatingExceptions);
  const weekdayRules = requirements.filter(rule=>rule.weekday===(holiday?0:weekday));
- const shifts = ['manha','noite'].flatMap(shift=>['cozinha','frente'].map(sector=>{
+ const shifts = openShifts.flatMap(shift=>['cozinha','frente'].map(sector=>{
   const cohort = active.filter(person=>inSector(person,sector)&&profile(person).shift===shift);
   const roster = cohort.filter(person=>scheduled.has(person.uid));
   const uniqueHours = group => [...new Map(group.map(person=>available(person,day)).filter(timed).map(slot=>[slot.start+'-'+slot.end,slot])).values()];
@@ -147,22 +160,41 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   return {shift,sector,window,coverageWindow,minimum,count,uncertain,reasons,skill,skillCount,headcountGap,skillGap,roleGap,shortage,missingHours,simultaneousHeadcount,confirmedPeople:confirmed,
    people:roster.map(person=>({uid:person.uid,name:name(person),jobTitle:profile(person).jobTitle||'',hours:available(person,day)||null})),candidates};
  }));
- const adjustedPeople=holiday ? active.map(person=>({...person,professional:{...profile(person),availability:(profile(person).availability||[]).filter(slot=>slot.day==='dom').map(slot=>({...slot,day:days[weekday]}))}})) : active;
+ const servicePeople=openShifts.length===2?active:active.filter(person=>openShifts.includes(profile(person).shift));
+ const adjustedPeople=holiday ? servicePeople.map(person=>({...person,professional:{...profile(person),availability:(profile(person).availability||[]).filter(slot=>slot.day==='dom').map(slot=>({...slot,day:days[weekday]}))}})) : servicePeople;
  const adjustedEntries=working.map(person=>({uid:person.uid,date,type:'work'}));
- const requirementIntervals=coverageTimeline({date,people:adjustedPeople,entries:adjustedEntries,requirements:weekdayRules.map(rule=>({...rule,weekday}))});
+ const effectiveRules=openShifts.length===2?weekdayRules:weekdayRules.flatMap(rule=>{
+  const rows=shifts.filter(row=>row.window&&(row.sector===rule.sector||row.sector==='frente'&&front.has(rule.sector)));
+  return rows.flatMap(({window})=>{
+   const start=rule.start>window.start?rule.start:window.start;
+   const end=rule.end<window.end?rule.end:window.end;
+   return start<end?[{...rule,start,end}]:[];
+  });
+ });
+ const requirementIntervals=coverageTimeline({date,people:adjustedPeople,entries:adjustedEntries,requirements:effectiveRules.map(rule=>({...rule,weekday}))});
  const intervals=[...requirementIntervals,...shifts.flatMap(row=>(row.simultaneousHeadcount||[]).map(item=>({date,sector:row.sector,skill:'',start:item.start,end:item.end,minimum:item.minimum,covered:item.covered,deficit:item.deficit,uids:[],kind:'headcount'})))];
  const recurring = (policy.recurring || []).flatMap(rule=>{
   const absent=active.find(person=>person.uid===rule.absentId), cover=active.find(person=>person.uid===rule.coverId);
-  if(!absent||!offTypes.has(typeOf(absent)))return [];
+  if(!absent||!isAway(typeOf(absent))||!openShifts.includes(profile(absent).shift))return [];
   const expectedSector = front.has(profile(absent).sector)?'frente':profile(absent).sector; const row = shifts.find(r=>r.shift===profile(absent).shift&&r.sector===expectedSector); const win = row?.coverageWindow||row?.window; const av = Boolean(cover&&typeOf(cover)==='work'&&inSector(cover,expectedSector)&&covering(available(cover,day),win)); return [{uid:rule.coverId,forUid:rule.absentId,paid:rule.paid??null,available:av,name:cover?name(cover):'Pessoa indisponível',sector:expectedSector,shift:profile(absent).shift}];
  });
  const managers=active.filter(management);
  const manager=managers.filter(person=>title(person)==='manager'), deputy=managers.filter(person=>title(person)==='submanager');
  if(manager.length===1&&deputy.length===1){
   for(const [absent,cover] of [[manager[0],deputy[0]],[deputy[0],manager[0]]]){
-   if(!offTypes.has(typeOf(absent))||recurring.some(item=>item.forUid===absent.uid))continue;
+   if(!isAway(typeOf(absent))||!openShifts.includes(profile(absent).shift))continue;
+   const assigned=typeOf(cover)==='work';
+   const configured=recurring.find(item=>item.forUid===absent.uid&&item.uid===cover.uid);
+   if(configured){
+    configured.responsibilityAssigned=assigned;
+    continue;
+   }
+   const shift=profile(absent).shift;
+   const row=shifts.find(item=>item.shift===shift&&item.sector==='frente');
+   const window=row?.coverageWindow||row?.window;
    recurring.push({uid:cover.uid,forUid:absent.uid,paid:policy.managementPaid??null,
-    available:typeOf(cover)==='work'&&covering(available(cover,day),(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.coverageWindow)||(shifts.find(row=>row.shift===profile(absent).shift&&row.sector==='frente')?.window)),name:name(cover),sector:'frente',shift:profile(absent).shift});
+    available:assigned&&covering(available(cover,day),window),responsibilityAssigned:assigned,
+    name:name(cover),sector:'frente',shift});
   }
  }
  const availableRecurring = recurring.filter(item=>item.available).sort((a,b)=>Number(a.paid===true)-Number(b.paid===true));
@@ -208,6 +240,7 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   }
   if(provenProduction&&row.sector==='cozinha')row.reasons.push('Há produção comprovada no dia; confirme se a equipe de cozinha consegue atender a demanda.');
   if(provenReceiving&&row.sector==='frente')row.reasons.push('Há recebimentos pendentes comprovados no dia; garanta presença de gestão para conferência.');
+  if(row.sector==='frente'&&recurring.some(item=>item.shift===row.shift&&item.responsibilityAssigned&&!item.applied))row.reasons.push('Gestor substituto responsável pelo dia; confirme a jornada e a cobertura dos horários ainda não comprovados.');
   if(row.roleGap)row.reasons.unshift(row.roleIntervalGap?(row.sector==='cozinha'?'Falta um cozinheiro presente em todos os intervalos necessários deste turno.':'Falta gestão presente em todos os intervalos necessários deste turno.'):(row.sector==='cozinha'?'Falta um cozinheiro com horário confirmado neste turno.':'Falta um gerente ou subgerente com horário confirmado neste turno.'));
   if(row.headcountGap)row.reasons.unshift('Há '+row.count+' de '+row.minimum+' pessoas com horário confirmado.');
   const rowRecurring=recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);
@@ -229,13 +262,14 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
  return {date, holiday,busyDay,strongPeak,shifts,intervals,recurring,recurringFees:recurringKeys.size,recurringPendingFees,recurringUnknownFees,
   extra:shifts.reduce((total,row)=>total+(!row.uncertain?row.shortage:0),0),
   ...(provenOperationalNeeds?{provenOperationalNeeds}:{}),
-  attention:shifts.some(row=>row.shortage||row.uncertain)||intervals.some(row=>row.deficit)||(shifts.some(row=>!row.uncertain&&row.simultaneousHeadcount?.length))||recurring.some(row=>!row.available)||Boolean(provenOperationalNeeds)};
+  closed:openShifts.length===0,
+  attention:openShifts.length>0&&(shifts.some(row=>row.shortage||row.uncertain)||intervals.some(row=>row.deficit)||(shifts.some(row=>!row.uncertain&&row.simultaneousHeadcount?.length))||recurring.some(row=>!row.available)||Boolean(provenOperationalNeeds))};
 }
 
 const risk = result => result.shifts.map(row=>row.shortage)
  .concat(result.intervals.reduce((n,row)=>Math.max(n,row.deficit),0),result.recurring.filter(r=>!r.available).length);
 
-export function suggestSundayMove({period,entries,people,requirements,policy,roster}){
+export function suggestSundayMove({period,entries,people,requirements,policy,roster,reconcile}){
  const sundays=fiveTwoSundays(period);
  const evaluate = (date, list) => evaluateOperationalDay({date,entries:list,people,requirements,policy});
  const before = new Map(sundays.map(date=>[date,evaluate(date,entries)]));
@@ -245,7 +279,19 @@ export function suggestSundayMove({period,entries,people,requirements,policy,ros
   if(!from || entries.find(e=>e.date===from&&e.uid===person.uid)?.type!=='monthly_sunday' || !before.has(from) || (roster.lockedSundays || []).includes(person.uid))continue;
   for(const to of sundays){
    if(to===from || entries.find(e=>e.date===to&&e.uid===person.uid)?.type!=='work')continue;
-   const altered=entries.map(e=>e.uid!==person.uid?e:e.date===from?{...e,type:'work'}:e.date===to?{...e,type:'monthly_sunday'}:e);
+   const replacement=roster.sundayPolicy==='replacement';
+   if(replacement&&!Number.isInteger(roster.sundayFixed?.[person.uid]))continue;
+   const affected=replacement?[...new Set([from,to].flatMap(d=>Array.from({length:7},(_,i)=>shiftScheduleDate(d,i-6))))]:[from,to];
+   const actualDates=affected.filter(d=>entries.some(e=>e.date===d&&e.uid===person.uid));
+   if(replacement&&actualDates.length!==affected.length)continue;
+   const nextRoster={...roster,sundays:{...roster.sundays,[person.uid]:to}};
+   const resolved=replacement&&reconcile?reconcile(nextRoster):null;
+   if(resolved?.conflicts.length)continue;
+   const changed=resolved?resolved.entries.filter(entry=>entry.uid===person.uid):
+    replacement?fiveTwoEntries({period,members:[person],roster:nextRoster,dates:actualDates}):[];
+   const changedByDate=new Map(changed.map(e=>[e.date,e]));
+   const altered=entries.map(e=>e.uid!==person.uid||e.type==='leave'?e:replacement?(changedByDate.get(e.date)||e):e.date===from?{...e,type:'work'}:e.date===to?{...e,type:'monthly_sunday'}:e);
+   if(replacement&&actualDates.filter(d=>d!==from&&d!==to).some(d=>{const old=evaluate(d,entries),next=evaluate(d,altered);return risk(next).some((v,i)=>v>risk(old)[i])||next.extra>old.extra||next.recurringFees>old.recurringFees;}))continue;
    const a=evaluate(from,altered), b=evaluate(to,altered);
    if(risk(b).some((value,i)=>value>risk(before.get(to))[i]))continue;
    if(b.shifts.some(row=>row.uncertain)&&b.shifts.some((row,i)=>row.count<before.get(to).shifts[i].count&&row.uncertain))continue;
@@ -282,7 +328,7 @@ export function reviewCoverageAssignment({first,second}){
 export function validOperationalPolicy(policy){
  const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
  const dates=list=>Array.isArray(list)&&list.length<=90&&list.every(date);
- return policy&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
+ return policy&&(policy.operatingHours===undefined||validOperatingHours(policy.operatingHours))&&(policy.operatingExceptions===undefined||validOperatingExceptions(policy.operatingExceptions))&&(policy.timeOffExceptions===undefined||validTimeOffExceptions(policy.timeOffExceptions))&&dates(policy.holidays)&&dates(policy.strongPeaks)&&Array.isArray(policy.peakPeriods)&&policy.peakPeriods.length<=12&&
   policy.peakPeriods.every(item=>item&&date(item.start)&&date(item.end)&&item.start<=item.end)&&
   [null,true,false].includes(policy.countManagement)&&[null,true,false].includes(policy.managementPaid)&&
   (policy.frontWeekdayMinimum===null||Number.isInteger(policy.frontWeekdayMinimum)&&policy.frontWeekdayMinimum>=1&&policy.frontWeekdayMinimum<=30)&&

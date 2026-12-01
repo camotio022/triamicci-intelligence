@@ -1,3 +1,4 @@
+import {proposedWeekdayHours} from '../server/schedules/planned-journey.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
@@ -310,7 +311,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
 export function CoveragePolicyForm({initial,people,save,busy}){
  const [value,setValue]=useState(()=>({holidays:(initial.holidays||[]).join(', '),strongPeaks:(initial.strongPeaks||[]).join(', '),
   peakPeriods:(initial.peakPeriods||[]).map(range=>range.start+' / '+range.end).join('\n'),countManagement:initial.countManagement??null,
-  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[]}));
+  managementPaid:initial.managementPaid??null,frontWeekdayMinimum:initial.frontWeekdayMinimum??'',recurring:initial.recurring||[],operatingExceptions:initial.operatingExceptions||[],timeOffExceptions:initial.timeOffExceptions||[],operatingHours:initial.operatingHours||{}}));
  const set=(key,entry)=>setValue(old=>({...old,[key]:entry}));
  const dates=input=>input.split(/[,\s]+/).filter(Boolean);
  return <form className="ti-cov-policy" onSubmit={event=>{
@@ -326,6 +327,65 @@ export function CoveragePolicyForm({initial,people,save,busy}){
    {[['countManagement','Gestão conta para o mínimo da frente'],['managementPaid','Substituição da gestão gera taxa']].map(([key,label])=>
     <label key={key}>{label}<select value={String(value[key])} onChange={e=>set(key,e.target.value==='null'?null:e.target.value==='true')}><option value="null">A definir</option><option value="true">Sim</option><option value="false">Não</option></select></label>)}
   </div>
+  <details>
+   <summary>Horários de referência dos turnos</summary>
+   <p>Usados para preencher jornadas planejadas. Configure o domingo com os horários confirmados da unidade.</p>
+   {Object.entries({weekdays:'Segunda a sábado',sunday:'Domingo'}).map(([day,label])=><fieldset key={day}>
+    <legend>{label}</legend>
+    {Object.entries({manha:'Manhã',noite:'Noite'}).map(([shift,shiftLabel])=>{
+     const slot=value.operatingHours[day]?.[shift];
+     const change=next=>{
+      const group={...value.operatingHours[day]};
+      if(next)group[shift]=next;else delete group[shift];
+      set('operatingHours',{...value.operatingHours,[day]:group});
+     };
+     return <div className="ti-cov-fields" key={shift}>
+      <strong>{shiftLabel}</strong>
+      {slot?<>
+       {Object.entries({start:'Entrada',breakStart:'Início da pausa',breakEnd:'Fim da pausa',end:'Saída'}).map(([key,label])=>
+        <label key={key}>{label}<input type="time" required value={slot[key]} onChange={e=>change({...slot,[key]:e.target.value})}/></label>)}
+       <button type="button" onClick={()=>change(null)}>Remover horário</button>
+      </>:<button type="button" onClick={()=>change(day==='weekdays'?proposedWeekdayHours[shift]:{start:'',breakStart:'',breakEnd:'',end:''})}>Definir horário</button>}
+     </div>;
+    })}
+   </fieldset>)}
+  </details>
+  <details>
+   <summary>Funcionamento em datas especiais</summary>
+   <p>Selecione os turnos abertos. Períodos podem atravessar meses e anos e são aplicados ao salvar o rascunho da escala.</p>
+   {value.operatingExceptions.map((range,index)=>{
+    const change=(key,entry)=>set('operatingExceptions',value.operatingExceptions.map((item,i)=>i===index?{...item,[key]:entry}:item));
+    return <div className="ti-cov-fields" key={index}>
+     <label>Início<input type="date" required value={range.start} onChange={e=>change('start',e.target.value)}/></label>
+     <label>Fim<input type="date" required min={range.start||undefined} value={range.end} onChange={e=>change('end',e.target.value)}/></label>
+     {[['manha','Manhã aberta'],['noite','Noite aberta']].map(([shift,label])=><label className="ti-cov-check" key={shift}>
+      <input type="checkbox" checked={range.shifts.includes(shift)} onChange={e=>change('shifts',e.target.checked?[...range.shifts,shift]:range.shifts.filter(item=>item!==shift))}/>{label}
+     </label>)}
+     <button type="button" onClick={()=>set('operatingExceptions',value.operatingExceptions.filter((_,i)=>i!==index))}>Remover período</button>
+    </div>;
+   })}
+   <button type="button" onClick={()=>set('operatingExceptions',[...value.operatingExceptions,{start:'',end:'',shifts:['manha','noite']}])}>Adicionar período especial</button>
+  </details>
+  <details>
+   <summary>Folgas em datas especiais</summary>
+   <p>Defina um período para um colaborador ou para todo um turno habitual.</p>
+   {value.timeOffExceptions.map((range,index)=>{
+    const change=patch=>set('timeOffExceptions',value.timeOffExceptions.map((item,i)=>i===index?{...item,...patch}:item));
+    return <div className="ti-cov-fields" key={index}>
+     <label>Início<input type="date" required value={range.start} onChange={e=>change({start:e.target.value})}/></label>
+     <label>Fim<input type="date" required min={range.start||undefined} value={range.end} onChange={e=>change({end:e.target.value})}/></label>
+     <label>Folga para<select required value={range.value?range.target+':'+range.value:''} onChange={e=>{
+      const [target='',value='']=e.target.value.split(':');change({target,value});
+     }}>
+      <option value="">Selecione</option>
+      <optgroup label="Turno"><option value="shift:manha">Equipe da manhã</option><option value="shift:noite">Equipe da noite</option></optgroup>
+      <optgroup label="Colaborador">{people.filter(item=>item.status==='active').map(person=><option key={person.uid} value={'person:'+person.uid}>{person.name}</option>)}</optgroup>
+     </select></label>
+     <button type="button" onClick={()=>set('timeOffExceptions',value.timeOffExceptions.filter((_,i)=>i!==index))}>Remover folga especial</button>
+    </div>;
+   })}
+   <button type="button" onClick={()=>set('timeOffExceptions',[...value.timeOffExceptions,{start:'',end:'',target:'shift',value:'manha'}])}>Adicionar folga especial</button>
+  </details>
   {value.recurring.map((rule,i)=>{
    const change=(key,entry)=>set('recurring',value.recurring.map((item,index)=>index===i?{...item,[key]:entry}:item));
    return <div className="ti-cov-fields" key={i}>

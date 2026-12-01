@@ -112,14 +112,14 @@ export function coverageTimeline({date,entries,people,requirements}){
     continue;
    }
 
-   const {slots,assignment}=allocateSlice(activeRules,present);
+   const {slots,assignment}=allocateSlice(activeRules.filter(rule=>rule.skill),present);
    const uidsByRule=new Map(activeRules.map(r=>[r,new Set()]));
    for(let s=0;s<slots.length;s++){
     const idx=assignment[s];
     if(idx!==null)uidsByRule.get(slots[s].rule).add(present[idx].uid);
    }
    for(const rule of activeRules){
-    const uids=[...uidsByRule.get(rule)];
+    const uids=rule.skill?[...uidsByRule.get(rule)]:present.map(person=>person.uid);
     perRuleSlices.get(rule).push({from,to,uids,covered:uids.length});
    }
   }

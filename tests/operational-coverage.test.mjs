@@ -110,6 +110,12 @@ test('management counterpart is visible when the alternate shift overlaps, with 
  assert.equal(b.recurring[0].name,'Judson');
  assert.equal(b.recurring[0].available,false);
  assert.equal(wholeTurnAssignment(morning,morning.candidates.find(item=>item.uid==='Judson')),null);
+ const leave=evaluateOperationalDay({date:day,people,policy:{...policy,recurring:[{absentId:manager.uid,coverId:'other',paid:false}]},
+  entries:[...work([deputy],day),...work([manager],day,'leave')]});
+ const responsible=leave.recurring.find(item=>item.uid===deputy.uid);
+ assert.equal(responsible.responsibilityAssigned,true);
+ assert.equal(responsible.available,false);
+ assert.equal(leave.recurringFees,0);
 });
 
 test('a person absent from the Sunday roster cannot make a shared shift window look ambiguous',()=>{
@@ -213,4 +219,17 @@ test('weekend with four kitchen collaborators meets the minimum when a cook is p
  assert.equal(row.roleGap,0);
  assert.equal(row.shortage,0);
  assert.equal(row.uncertain,false);
+});
+
+test('funcionamento especial remove alertas e taxas do turno fechado',()=>{
+ const date='2026-12-24';
+ const operatingExceptions=[{start:date,end:'2026-12-25',shifts:['manha']}];
+ const afternoon={weekday:4,sector:'cozinha',start:'20:00',end:'21:00',minimum:4,skill:''};
+ const day=evaluateOperationalDay({date,entries:[],people:[],policy:{operatingExceptions},requirements:[afternoon]});
+ assert.deepEqual(day.shifts.map(row=>row.shift),['manha','manha']);
+ assert.equal(day.intervals.length,0);
+ assert.equal(day.recurringFees,0);
+ const closed=evaluateOperationalDay({date,entries:[],people:[],policy:{operatingExceptions:[{start:date,end:date,shifts:[]}]}});
+ assert.equal(closed.attention,false);
+ assert.equal(closed.closed,true);
 });

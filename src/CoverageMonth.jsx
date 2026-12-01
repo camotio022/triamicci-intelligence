@@ -67,7 +67,7 @@ export default function CoverageMonth({plan,request,selected,choose,today,alerts
       <button type="button" className="day-title" aria-pressed={selected===day.date} onClick={()=>choose(day.date,risk?.shift,risk?.sector)}>
        <strong>{day.sunday?'Dom. ':day.holiday?'Feriado · ':''}{short(day.date)}</strong>{status&&<span className="count" data-confirmed={Boolean(risk?.confirmedDeficit)}>{status}</span>}
       </button>
-      <div className="day-body"><small>{day.date<today?'Histórico · ':''}{day.unplanned?'Sem lançamentos':risk?labels[risk.sector]+' · '+labels[risk.shift]:'Cobertura prevista'}</small>
+      <div className="day-body"><small>{day.date<today?'Histórico · ':''}{day.closed?'Unidade fechada':day.unplanned?'Sem lançamentos':risk?labels[risk.sector]+' · '+labels[risk.shift]:'Cobertura prevista'}</small>
        {day.recurringFees>0&&<small>{day.recurringFees} fixa(s) com taxa</small>}</div>
      </article>;
     })}</div>

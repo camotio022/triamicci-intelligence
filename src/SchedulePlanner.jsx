@@ -6,10 +6,14 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
-import {carryFiveTwoRoster,fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
+import {carryFiveTwoRoster,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import PlannedJourneys from './PlannedJourneys.jsx';
+import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
+import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
+const chosenImmutable=(plans,id)=>plans.some(p=>p.id===id&&p.status!=='draft');
 
 async function call(action,extra={}){
  return requestJson('/api/members/manage',{module:'schedules',action,...extra},{sessionMessage:'Faça login novamente.',formatError:data=>[data.message,...(data.issues||[]).slice(0,5)].join(' · ')});
@@ -18,9 +22,9 @@ async function coverageApi(){
  return requestJson('/api/coverage/manage',{action:'planningRules'},{sessionMessage:'Faça login novamente.',formatError:data=>data.message});
 }
 async function membersApi(){
- const token=await auth.currentUser?.getIdToken();const r=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'profiles'})});const d=await r.json();if(!r.ok)throw Error(d.message);const staff=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'masterRegistryPreview'})});const sd=await staff.json();if(!staff.ok)throw Error(sd.message||'Cadastro Mestre indisponível.');return {activated:!!sd.activated,registeredCount:(sd.registry||[]).filter(p=>p.status==='active').length,people:sd.activated?(sd.registry||[]).filter(p=>p.status==='active').map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,registry:true})):d.members||[]};
+ const token=await auth.currentUser?.getIdToken();const r=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'profiles'})});const d=await r.json();if(!r.ok)throw Error(d.message);const staff=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'masterRegistryPreview'})});const sd=await staff.json();if(!staff.ok)throw Error(sd.message||'Cadastro Mestre indisponível.');return {activated:!!sd.activated,registeredCount:(sd.registry||[]).filter(p=>p.status==='active').length,people:sd.activated?(sd.registry||[]).filter(p=>p.status==='active').map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,sundayFixedWeekday:p.sundayFixedWeekday,registry:true})):d.members||[]};
 }
-const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal adicional'};
+const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
 export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const {notify}=useFeedback(),[plans,setPlans]=useState([]),[people,setPeople]=useState([]),[selected,setSelected]=useState(''),[title,setTitle]=useState('Escala da equipe'),[period,setPeriod]=useState(restaurantDay().slice(0,7)),[entries,setEntries]=useState([]);
@@ -30,6 +34,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [titleDirty,setTitleDirty]=useState(false);
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
+ const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
  const [approvedLeaves,setApprovedLeaves]=useState([]);
  const [registryState,setRegistryState]=useState({activated:false,registeredCount:0});
  const [loaded,setLoaded]=useState(false);
@@ -42,18 +47,22 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  useUnitLive(membership?.unitId,initial=>refresh(!initial),{domains:['schedules','team','coverage'],refreshKey:membership.role});
 
  const inherited=useMemo(()=>carryFiveTwoRoster(period,plans,people),[period,plans,people]);
- const boardRoster=!selected&&!rosterDirty?inherited:roster;
- const lockedWeeks=useMemo(()=>[...new Set(plans.filter(p=>p.period!==period&&p.status==='published'&&!p.archivedAt&&p.roster)
-  .flatMap(p=>Object.keys(p.roster.weekly).filter(week=>fiveTwoWeeks(period).includes(week))))],[plans,period]);
+ const rawRoster=!selected&&!rosterDirty?inherited:roster;
+ const boundary=useMemo(()=>inheritBoundaryPairs({period,roster:rawRoster,plans,members:people}),[period,rawRoster,plans,people]);
+ const {lockedWeeks}=boundary;
+ const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:{
+  ...boundary.roster,sundayPolicy:'replacement',sundayFixed:{...inherited.sundayFixed,...rawRoster.sundayFixed},
+ },[rawRoster,inherited,plans,selected,boundary]);
  const chosen=plans.find(x=>x.id===selected);
  const validMonth=monthDates(period).length>0;
- const boardEntries=useMemo(()=>{
-  if(!validMonth)return [];
-  if(chosen?.roster&&chosen.status!=='draft')return entries;
+ const reconcile=useCallback(next=>{
+  if(!validMonth)return {entries:[],conflicts:[]};
   const weeks=fiveTwoWeeks(period);
   const extendedDates=weeks.flatMap(week=>Array.from({length:7},(_,index)=>shiftScheduleDate(week,index)));
-  return fiveTwoEntries({period,members:people,roster:boardRoster,approvedLeaves,dates:extendedDates});
- },[validMonth,period,people,boardRoster,approvedLeaves,chosen,entries]);
+  return reconcileFiveTwo({period,members:people,roster:next,plans,approvedLeaves,timeOffExceptions:operatingExceptionsForMonth(period,coveragePolicy.timeOffExceptions),dates:extendedDates});
+ },[validMonth,period,people,plans,approvedLeaves,coveragePolicy.timeOffExceptions]);
+ const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
+ const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
  const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
  const open=async p=>{
   if(hasUnsaved&&!await askConfirmation('Abrir outra escala e descartar as alterações deste rascunho?'))return;
@@ -95,10 +104,18 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
    await refresh(true);
   }catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
- const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
- const archivedPlans=plans.filter(p=>p.roster&&p.archivedAt);
+ const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
+ const effectivePolicy=chosen&&chosen.status!=='draft'?policyForSchedule(chosen,coveragePolicy):coveragePolicy;
+ const critical=essentialCoverageIssues({period,entries:boardEntries,people,operatingExceptions:effectivePolicy.operatingExceptions});
+ const revise=async p=>{if(!p.roster)return;if(hasUnsaved&&!await askConfirmation('Descartar alterações do rascunho atual?'))return;reset(p.period);setTitle(p.title);setRoster(p.roster);setRosterDirty(true);setTitleDirty(true);setScheduleView('active');};
+ const archivedPlans=plans.filter(p=>p.archivedAt);
  const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
  const historical=plans.filter(p=>!p.archivedAt&&(p.status==='withdrawn'||p.status==='superseded'||!p.roster&&p.status==='published'||p.roster&&p.period<currentMonth));
+ const withdraw=async()=>{
+  if(busy||!withdrawTarget||withdrawReason.trim().length<8)return;
+  setBusy(true);try{const result=await call('withdrawPublication',{id:withdrawTarget.id,reason:withdrawReason.trim()});notify(result.message,'success');if(selected===withdrawTarget.id)reset();setWithdrawTarget(null);setWithdrawReason('');await refresh(true)}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
+ };
+ const requestWithdrawal=p=>{setWithdrawTarget(p);setWithdrawReason('');};
  const changeArchive=async(p,action)=>{
   if(busy)return;
   if(action==='scheduleArchive'&&!await askConfirmation('Mover esta escala para a lixeira? O histórico será preservado e a escala poderá ser restaurada.'))return;
@@ -110,18 +127,23 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
-  {chosen?.status==='approved'&&<button disabled={busy} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
-  {chosen?.status==='published'&&<p role="status">Esta versão está publicada.</p>}
+  {chosen?.status==='approved'&&<button disabled={busy||critical.length>0} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
+  {['in_review','approved'].includes(chosen?.status)&&<button disabled={busy} type="button" onClick={()=>transition('returnDraft')}>Devolver ao rascunho</button>}
+  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  return <section className="ti-roster-planner">
  {validMonth&&<RosterBoard key={period} period={period} currentMonth={currentMonth}
-  roster={boardRoster} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={coveragePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
-  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={people.length>0&&(!registryState.registeredCount||registryState.activated)}
+  roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
+  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated)}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
+ {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={period} period={period} people={people} roster={boardRoster}
+  entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
+ {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
+ {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} pendência(s) essencial(is) para publicação</strong><span>O rascunho pode ser salvo. Resolva a ausência de cozinheiro por turno ou de gestão responsável antes de publicar.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details></aside>}
  {chosen&&<section className="ti-planning-card ti-roster-record">
   <label>Título da escala<input maxLength={100} minLength={3} value={title} disabled={!canPlan||busy} onChange={e=>{setTitle(e.target.value);setTitleDirty(true);}}/></label>
   {workflow}
@@ -132,13 +154,14 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  <div className="ti-notification-tabs" role="group" aria-label="Lista de escalas"><button type="button" className={scheduleView==='active'?'selected':''} aria-pressed={scheduleView==='active'} onClick={()=>setScheduleView('active')}>Ativas ({activePlans.length})</button><button type="button" className={scheduleView==='trash'?'selected':''} aria-pressed={scheduleView==='trash'} onClick={()=>setScheduleView('trash')}>Lixeira ({archivedPlans.length})</button></div>
  {loading?<p>Carregando...</p>:(scheduleView==='active'?activePlans:archivedPlans).length?(scheduleView==='active'?activePlans:archivedPlans).map(x=><div key={x.id} className="ti-schedule-list-item">
   <button type="button" className={'ti-planning-row'+(selected===x.id?' selected':'')} onClick={()=>open(x)}><strong>{x.title}</strong><span>{x.period} · {labels[x.status]||x.status} · v{x.revision}</span></button>
-  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy||x.status==='published'} className="ti-schedule-recycle-action" title={x.status==='published'?'Escala oficial protegida':'Mover para a lixeira'} onClick={()=>changeArchive(x,'scheduleArchive')}>Excluir</button>}
+  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>x.status==='published'?requestWithdrawal(x):changeArchive(x,'scheduleArchive')}>{x.status==='published'?'Retirar do Mural':'Excluir'}</button>}
  </div>):<p>{scheduleView==='trash'?'Nenhuma escala na lixeira.':'Nenhuma escala cadastrada.'}</p>}
  </details>
  {historical.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Histórico de escalas ({historical.length})</summary>
-  {historical.map(item=><p key={item.id}><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p>)}
+  {historical.map(item=><div key={item.id} className="ti-schedule-list-item"><p><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p><button type="button" disabled={busy} onClick={()=>item.status==='published'?requestWithdrawal(item):changeArchive(item,'scheduleArchive')}>{item.status==='published'?'Retirar do Mural':'Mover para a lixeira'}</button></div>)}
  </details>}
  </div>{error&&loaded&&<p role="alert" className="team-error">{error}</p>}
+  {withdrawTarget&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>Retirar do Mural</h2><p>{withdrawTarget.title} · {withdrawTarget.period}. A equipe deixará de ver esta escala oficial; o histórico será preservado.</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
   {confirmationSheet}
  </section>;
 }
