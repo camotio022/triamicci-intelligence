@@ -57,7 +57,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${screen} overflows at ${width}`);
     if(screen==='Escalas'){
-     const board=page.locator('.roster-board:visible');
+     let board=page.locator('.roster-board[data-period="2026-11"]:visible');
      await board.getByRole('heading',{name:'Quadro de folgas',exact:true}).waitFor();
      assert.equal(await board.locator('.ti-page-heading h1').count(),1);
      assert.equal(await board.locator(':is(.hero,.top-inner,.brand)').count(),0,'O planejador usa o cabeçalho padrão do app');
@@ -67,14 +67,16 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
      }
-     const month=board.getByLabel('Mês da escala',{exact:true});
+     const month=page.getByLabel('Mês da escala',{exact:true});
      assert.equal(await month.inputValue(),'2026-11','O mês inicial segue a data da unidade, inclusive na virada UTC');
-     const availableMonths=()=>month.locator('option').evaluateAll(options=>options.map(option=>option.value));
+     const availableMonths=()=>board.getByLabel('Mês da escala',{exact:true}).locator('option').evaluateAll(options=>options.map(option=>option.value));
      const months=await availableMonths();
      assert.equal(months[0],'2026-11');
      assert.equal(months.at(-1),'2027-11');
      assert.ok(months.every(value=>value>='2026-11'));
      await month.selectOption('2027-01');
+     board=page.locator('.roster-board[data-period="2027-01"]:visible');
+     await board.waitFor();
      assert.deepEqual(await availableMonths(),months,'Selecionar um mês futuro não muda o início da lista');
      await page.getByText(/Escalas da unidade ·/).click();
      assert.equal(await page.getByRole('button',{name:/Escala anterior de teste/}).count(),0);

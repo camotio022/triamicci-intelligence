@@ -252,7 +252,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   });
  }
 
- return <section className="roster-board" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+ return <section className="roster-board" data-period={period} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
   <PageHeading title="Quadro de folgas" className="roster-heading" actions={
    <div className="month-control"><label htmlFor="roster-month">Mês da escala</label>
     <select id="roster-month" value={period>=currentMonth?period:''} disabled={saving} onChange={event=>{setPerson(null);changePeriod(event.target.value);}}>
