@@ -34,10 +34,13 @@ export function reconcileStaff(seed,registry,accounts){
 
 export function validateManualStaff(input){
  if(!input||typeof input!=='object'||Array.isArray(input))return null;
- const {name,jobTitle,sector,shift,fixedWeekday,sundayFixedWeekday=null}=input;
+ const {name,jobTitle,sector,shift,fixedWeekday,sundayFixedWeekday=null,status='active',skills=[],certifications=[]}=input;
  if(typeof name!=='string'||name.trim().length<2||name.trim().length>100||typeof jobTitle!=='string'||!jobTitle.trim()||jobTitle.trim().length>80)return null;
  if(!['cozinha','frente','caixa','apoio','gestao'].includes(sector)||!['manha','noite','intermediario','variavel'].includes(shift))return null;
  if(!Number.isInteger(fixedWeekday)||fixedWeekday<1||fixedWeekday>4)return null;
  if(sundayFixedWeekday!==null&&(!Number.isInteger(sundayFixedWeekday)||sundayFixedWeekday<1||sundayFixedWeekday>6))return null;
- return {name:name.trim().replace(/\s+/g,' '),normalizedName:normalizeStaffName(name),jobTitle:jobTitle.trim(),sector,shift,fixedWeekday,sundayFixedWeekday,availability:defaultStaffAvailability(shift,fixedWeekday),status:'active',accountUid:null,skills:[],certifications:[],source:'manual'};
+ if(!['active','inactive'].includes(status))return null;
+ const validSkills={cozinha:['preparo','montagem','chapa','recebimento','estoque','etiquetagem'],frente:['vitrine','vendas','ifood'],caixa:['caixa','vendas','ifood'],apoio:['recebimento','estoque','etiquetagem','montagem'],gestao:['lideranca','recebimento','estoque','etiquetagem']}[sector];
+ if(!Array.isArray(skills)||!Array.isArray(certifications)||new Set(skills).size!==skills.length||new Set(certifications).size!==certifications.length||!skills.every(s=>validSkills.includes(s))||!certifications.every(s=>skills.includes(s)))return null;
+ return {name:name.trim().replace(/\s+/g,' '),normalizedName:normalizeStaffName(name),jobTitle:jobTitle.trim(),sector,shift,fixedWeekday,sundayFixedWeekday,availability:defaultStaffAvailability(shift,fixedWeekday),status,accountUid:null,skills,certifications,source:'manual'};
 }
