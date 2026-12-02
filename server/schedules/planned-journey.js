@@ -19,7 +19,7 @@ export function validPlannedJourneys(journeys,period,members){
  const keys=new Set();
  for(const value of journeys){
   if(!value||!ids.has(value.uid)||!validDate(value.date)||!value.date.startsWith(period)||
-   !['manha','noite'].includes(value.shift)||!validJourneyHours(value)||value.reviewed!==true)return false;
+   !['manha','noite'].includes(value.shift)||!validJourneyHours(value)||value.reviewed!==true||value.recurringFor!==undefined&&(!ids.has(value.recurringFor)||value.recurringFor===value.uid))return false;
   const key=value.uid+'|'+value.date;
   if(keys.has(key))return false;
   keys.add(key);

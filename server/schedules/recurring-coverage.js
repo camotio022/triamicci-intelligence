@@ -1,0 +1,127 @@
+import {minutes,rateRoleFor} from '../coverage/engine.js';
+import {validJourneyHours} from './planned-journey.js';
+import {shiftsOperatingOn} from './operating-days.js';
+
+const days=['dom','seg','ter','qua','qui','sex','sab'];
+const weekday=date=>new Date(date+'T12:00:00Z').getUTCDay();
+const profile=p=>p.professional||p;
+const cook=p=>p.status==='active'&&profile(p).sector==='cozinha'&&['cook','head_cook'].includes(rateRoleFor(p));
+const away=e=>['off','monthly_sunday','leave'].includes(e?.type);
+const nextDate=(date,offset)=>new Date(Date.parse(date+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
+export const recurringDayMatches=(rule,date)=>rule.weekdays===undefined||rule.weekdays.includes(weekday(date));
+export function validRecurringOptions(rule){
+ return (rule.planning===undefined||typeof rule.planning==='boolean')&&
+ (rule.weekdays===undefined||Array.isArray(rule.weekdays)&&rule.weekdays.length>0&&rule.weekdays.length<=7&&new Set(rule.weekdays).size===rule.weekdays.length&&rule.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6));
+}
+function entryFor(entries,p,date){
+ const own=entries.find(e=>e.uid===p.uid&&e.date===date);
+ const linked=p.accountUid&&entries.find(e=>e.uid===p.accountUid&&e.date===date);
+ return linked?.type==='leave'?linked:own||linked;
+}
+function hoursFor(p,date,policy){
+ const day=days[(policy.holidays||[]).includes(date)?0:weekday(date)];
+ return profile(p).availability?.find(s=>s.day===day);
+}
+function effectiveShift(p,e){return e?.journey?.shift||profile(p).shift;}
+function effectiveHours(p,e,date,policy){return e?.journey||hoursFor(p,date,policy);}
+function contains(slot,window){
+ return validJourneyHours(slot)&&validJourneyHours(window)&&minutes(slot.start)<=minutes(window.start)&&minutes(slot.end)>=minutes(window.end);
+}
+function shiftHours(p,date,policy){
+ const kind=weekday(date)===0||(policy.holidays||[]).includes(date)?'sunday':'weekdays';
+ return policy.operatingHours?.[kind]?.[profile(p).shift]||hoursFor(p,date,policy);
+}
+function checkRest({cover,date,hours,entries,plans,policy,period}){
+ for(const offset of [-1,1]){
+  const other=nextDate(date,offset);
+  const source=other.startsWith(period)?entries:(plans||[]).find(p=>p.period===other.slice(0,7)&&p.status==='published'&&!p.archivedAt)?.entries||[];
+  const e=entryFor(source,cover,other);
+  if(!e)return 'Confira a jornada do dia vizinho na escala oficial.';
+  if(away(e))continue;
+  const h=effectiveHours(cover,e,other,policy);
+  if(e.type!=='work'||!validJourneyHours(h))return 'Horário de descanso do dia vizinho não confirmado.';
+  const rest=offset<0?1440-minutes(h.end)+minutes(hours.start):1440-minutes(hours.end)+minutes(h.start);
+  if(rest<660)return 'Descanso entre jornadas inferior a 11 horas.';
+ }
+ return null;
+}
+function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
+ const absent=people.find(p=>p.uid===rule.absentId),cover=people.find(p=>p.uid===rule.coverId);
+ if(!absent||absent.status!=='active'||!away(entryFor(entries,absent,date))||!recurringDayMatches(rule,date))return null;
+ const shift=profile(absent).shift;
+ const open=shiftsOperatingOn(date,policy.operatingExceptions);
+ if(!open.includes(shift))return null;
+ const target=shiftHours(absent,date,policy);
+ const info={date,absentId:absent.uid,absentName:absent.name||absent.uid,coverId:rule.coverId,coverName:cover?.name||'Colaborador indisponível',shift,paid:rule.paid??null};
+ const blocked=reason=>({...info,state:'blocked',reason});
+ if(!cover||!cook(absent)||!cook(cover)||!['manha','noite'].includes(shift))return blocked('Revisão manual: a automação de jornada está restrita a cozinheiros ativos.');
+ const e=entryFor(entries,cover,date);
+ if(e?.type!=='work')return blocked('Substituto em folga, afastado ou não escalado. Procure outro cozinheiro.');
+ const otherCooks=people.filter(p=>cook(p)&&p.uid!==cover.uid&&p.uid!==absent.uid);
+ const covers=(p,which,window)=>{
+  const record=entryFor(entries,p,date);
+  return record?.type==='work'&&effectiveShift(p,record)===which&&contains(effectiveHours(p,record,date,policy),window);
+ };
+ if(!validJourneyHours(target))return blocked('Confirme os horários e intervalos do turno de destino.');
+ if(otherCooks.some(p=>covers(p,shift,target)))return {...info,state:'covered',reason:'Outro cozinheiro já cobre o turno.'};
+ if(effectiveShift(cover,e)===shift&&contains(effectiveHours(cover,e,date,policy),target)){
+  return {...info,state:e.journey?.recurringFor===absent.uid?'scheduled':'covered',reason:'Jornada já prevista no turno de destino.'};
+ }
+ if(e.journey)return blocked('Já existe uma jornada planejada diferente. Revise manualmente.');
+ const origin=profile(cover).shift;
+ const originHours=shiftHours(cover,date,policy);
+ if(!['manha','noite'].includes(origin)||origin===shift||!validJourneyHours(originHours))return blocked('Confira o turno e os horários habituais do substituto.');
+ if(open.includes(origin)&&!otherCooks.some(p=>covers(p,origin,originHours)))return blocked('Remanejar deixaria o turno de origem sem cozinheiro. Dobra integral exige revisão; não é confirmada automaticamente.');
+ const rest=skipRest?null:checkRest({cover,date,hours:target,entries,plans,policy,period});
+ if(rest)return blocked(rest);
+ return {...info,state:'ready',reason:'Remanejamento possível, sem dupla contagem de jornada.',journey:{uid:cover.uid,date,shift,start:target.start,breakStart:target.breakStart,breakEnd:target.breakEnd,end:target.end,reviewed:true,recurringFor:absent.uid}};
+}
+export function recurringCoverageForecast({period,entries=[],people=[],plans=[],policy={},rates={},individualRates={},today=''}){
+ const result=[];
+ const dates=[...new Set(entries.filter(e=>e.date.startsWith(period)&&e.date>=today).map(e=>e.date))].sort();
+ for(const date of dates)for(const rule of policy.recurring||[]){
+  if(rule.planning!==true)continue;
+  const row=assess({rule,date,period,entries,people,plans,policy,skipRest:true});
+  if(!row)continue;
+  const person=people.find(p=>p.uid===rule.coverId);
+  const estimate=row.paid===false?0:row.paid===true&&person?individualRates[rule.coverId]?.amount??rates[rateRoleFor(person)]??null:null;
+  result.push({...row,estimate});
+ }
+ // Review consecutive recurring days together, then prune any candidate that
+ // fails against the remaining effective schedule. Never invent adjacent shifts.
+ const key=r=>r.coverId+'|'+r.date;
+ const ready=result.filter(r=>r.state==='ready');
+ const conflicts=new Map();
+ for(const row of ready)conflicts.set(key(row),(conflicts.get(key(row))||0)+1);
+ for(const row of ready)if(conflicts.get(key(row))>1){row.state='blocked';row.reason='Duas regras disputam a mesma jornada. Escolha uma cobertura.';delete row.journey;}
+ let changed;
+ do{
+  changed=false;
+  const candidates=new Map(result.filter(r=>r.state==='ready').map(r=>[key(r),r.journey]));
+  const projected=entries.map(e=>candidates.has(e.uid+'|'+e.date)?{...e,journey:candidates.get(e.uid+'|'+e.date)}:e);
+  for(const row of result.filter(r=>r.state==='ready')){
+   const cover=people.find(p=>p.uid===row.coverId);
+   const rest=checkRest({cover,date:row.date,hours:row.journey,entries:projected,plans,policy,period});
+   if(rest){row.state='blocked';row.reason=rest;delete row.journey;changed=true;}
+  }
+ }while(changed);
+ for(const row of result.filter(r=>r.state==='blocked')){
+  const original=(policy.recurring||[]).find(r=>r.absentId===row.absentId&&r.coverId===row.coverId&&r.planning===true&&recurringDayMatches(r,row.date));
+  row.alternatives=people.filter(p=>cook(p)&&p.uid!==row.absentId&&p.uid!==row.coverId).filter(p=>
+   assess({rule:{...original,coverId:p.uid},date:row.date,period,entries,people,plans,policy})?.state==='ready'
+  ).map(p=>p.name||p.uid);
+ }
+ return result;
+}
+// Reevaluate each generated journey against current rules and all OTHER planned journeys.
+export function recurringJourneyIssues({period,roster,entries,people,plans,policy}){
+ const issues=[];
+ for(const j of roster.journeys||[]){
+  if(!j.recurringFor)continue;
+  const rule=(policy.recurring||[]).find(r=>r.planning===true&&r.absentId===j.recurringFor&&r.coverId===j.uid&&recurringDayMatches(r,j.date));
+  const base=entries.map(e=>e.uid===j.uid&&e.date===j.date?{...e,journey:undefined}:e);
+  const row=rule&&assess({rule,date:j.date,period,entries:base,people,plans,policy});
+  if(row?.state!=='ready'||!['shift','start','breakStart','breakEnd','end'].every(k=>row.journey[k]===j[k]))issues.push(j.date+' · Cobertura fixa precisa ser revista.');
+ }
+ return issues;
+}
