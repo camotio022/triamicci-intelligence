@@ -8,7 +8,7 @@ import {attachProfileAvatars} from '../../server/team/profile-avatar.js';
 import checklistsWorkflow from '../../server/checklists/handler.js';
 import {sendQuotaError} from '../../server/quota-error.js';
 import {signalUnitChange} from '../../server/live-signal.js';
-import {staffSeed,reconcileStaff,normalizeStaffName,defaultStaffAvailability} from '../../server/team/master-registry.js';
+import {staffSeed,reconcileStaff,normalizeStaffName,defaultStaffAvailability,validateManualStaff} from '../../server/team/master-registry.js';
 import schedulesWorkflow from '../../server/workflows/schedules.js';
 import attendanceWorkflow from '../../server/workflows/attendance-v31.js';
 import muralWorkflow from '../../server/workflows/mural.js';
@@ -108,6 +108,28 @@ export default async function handler(req,res) {
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Sem permissão.');
       const snap=await db.collection('units').doc(actingMember.unitId).collection('staffRegistryClaims').limit(200).get();
       return send(res,200,'Solicitações de vínculo carregadas.',{claims:snap.docs.filter(d=>d.data().status==='pending').map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString?.()||null}))});
+    }
+    if(action==='masterRegistryCreate'){
+      if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência cadastra colaboradores.');
+      const staff=validateManualStaff(req.body?.staff);
+      if(!staff)return send(res,400,'Informe nome, cargo, setor, turno e folgas válidos.');
+      const unit=db.collection('units').doc(actingMember.unitId),registry=unit.collection('staffRegistry');
+      const id='staff_'+createHash('sha256').update(staff.normalizedName).digest('hex').slice(0,40);
+      const ref=registry.doc(id),now=new Date();
+      let conflict=false,limit=false;
+      await db.runTransaction(async tx=>{
+        const [actorDoc,all]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(registry.limit(200))]);
+        if(!actorDoc.exists||actorDoc.data().status!=='active'||actorDoc.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(actorDoc.data().role))throw Error('FORBIDDEN');
+        conflict=all.docs.some(d=>d.id===id||normalizeStaffName(d.data().name)===staff.normalizedName);
+        limit=all.size>=199;
+        if(conflict||limit)return;
+        tx.create(ref,{...staff,createdBy:actor.uid,createdAt:now,updatedAt:now});
+        signalUnitChange(tx,db,actingMember.unitId,['team','profile','schedules','coverage','notifications']);
+        tx.create(db.collection('auditLogs').doc(),{event:'staff.registry_created',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,at:now});
+      });
+      if(conflict)return send(res,409,'Já existe uma ficha com esse nome. Confira também as fichas inativas.');
+      if(limit)return send(res,409,'Limite de fichas atingido.');
+      return send(res,201,'Colaborador cadastrado sem vínculo de conta.',{id});
     }
     if(action==='masterRegistryUpdate'){
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência edita fichas.');
