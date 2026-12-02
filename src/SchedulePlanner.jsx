@@ -84,7 +84,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   const draft=initialPlanId?drafts.find(item=>item.id===initialPlanId):!selected&&!hasUnsaved&&current.length===1?current[0]:null;
   if(draft)void open(draft);
   else if(initialPlanId)setError('O rascunho selecionado não está mais disponível.');
- },[initialPlanId,loaded,plans]);
+ },[initialPlanId,loaded,plans,currentMonth]);
  const reset=(nextPeriod=period)=>{
   setSelected('');setDraftRevision(null);setTitle('Escala da equipe');setEntries([]);setError('');
   setPeriod(nextPeriod);setBoard(carryFiveTwoRoster(nextPeriod,plans,people));
@@ -145,13 +145,13 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector||'cozinha'}):null}/>}
- {validMonth&&<RosterBoard key={'board-'+period+'-'+selected} period={period} currentMonth={currentMonth}
+ {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
- {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period+'-'+selected} period={period} people={people} roster={boardRoster}
+ {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
   entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}

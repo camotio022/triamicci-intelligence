@@ -119,10 +119,10 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
  // Review consecutive recurring days together, then prune any candidate that
  // fails against the remaining effective schedule. Never invent adjacent shifts.
  const key=r=>r.coverId+'|'+r.date;
- const ready=result.filter(r=>r.state==='ready');
+ const ready=result.filter(r=>r.state==='ready'||r.state==='extra_review');
  const conflicts=new Map();
  for(const row of ready)conflicts.set(key(row),(conflicts.get(key(row))||0)+1);
- for(const row of ready)if(conflicts.get(key(row))>1){row.state='blocked';row.reason='Duas regras disputam a mesma jornada. Escolha uma cobertura.';delete row.journey;}
+ for(const row of ready)if(conflicts.get(key(row))>1){row.state='blocked';row.reason='Duas regras disputam a mesma jornada. Escolha uma cobertura.';delete row.journey;delete row.extra;}
  let changed;
  do{
   changed=false;
@@ -135,9 +135,9 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
   }
  }while(changed);
  for(const row of result.filter(r=>r.state==='blocked')){
-  const original=(policy.recurring||[]).find(r=>r.absentId===row.absentId&&r.coverId===row.coverId&&r.planning===true&&recurringDayMatches(r,row.date));
+  const original=(policy.recurring||[]).find(r=>r.absentId===row.absentId&&r.coverId===row.coverId&&r.planning===true&&(r.mode||'move')===row.mode&&recurringDayMatches(r,row.date));
   row.alternatives=people.filter(p=>cook(p)&&p.uid!==row.absentId&&p.uid!==row.coverId).filter(p=>
-   assess({rule:{...original,coverId:p.uid},date:row.date,period,entries,people,plans,policy})?.state==='ready'
+   ['ready','extra_review'].includes(assess({rule:{...original,coverId:p.uid},date:row.date,period,entries,people,plans,policy})?.state)
   ).map(p=>p.name||p.uid);
  }
  return result;
