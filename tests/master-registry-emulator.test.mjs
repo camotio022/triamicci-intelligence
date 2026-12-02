@@ -67,7 +67,7 @@ test('cadastro único: equipe ativa sem conta, rascunho, presença, vínculo, in
  const legacyRef=unit.collection('rosterEntries').doc(legacyId);
  await legacyRef.set(legacy);
  assert.equal((await call(manager,'masterRegistryPreview')).legacyEntries[0].id,legacyId);
- const converted=await call(manager,'masterRegistryCreate',{legacyId,staff:{...legacy,shift:'noite',fixedWeekday:3}},201);
+ const converted=await call(manager,'masterRegistryCreate',{legacyId,staff:{...legacy,status:'active',shift:'noite',fixedWeekday:3}},201);
  assert.equal((await legacyRef.get()).data().registryId,converted.id);
  assert.equal((await call(manager,'masterRegistryPreview')).legacyEntries.length,0);
  await call(manager,'rosterCreate',{entry:legacy},409);
