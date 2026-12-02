@@ -192,6 +192,7 @@ export function verifiedRecurringReinforcements({plan,people=[],plans=[],policy=
    if(row?.state!=='extra_review'||row.extra.coveredStartRequired||row.extra.second.start!==row.extra.target.start||row.extra.second.end!==row.extra.target.end)continue;
    if(!['start','end'].every(key=>row.extra.first[key]===p.first[key]&&row.extra.second[key]===p.second[key]))continue;
    const target=shiftHours(absent,p.date,policy);
+   if(p.second.breakStart!==target.breakStart||p.second.breakEnd!==target.breakEnd)continue;
    candidates.push({id:p.id,date:p.date,staffId:p.staffId,name:cover.name||cover.uid,absentId:absent.uid,shift:p.shift,
     sector:p.sector,first:row.extra.first,second:{...row.extra.second,breakStart:target.breakStart,breakEnd:target.breakEnd}});
    break;
@@ -207,11 +208,11 @@ export function verifiedRecurringReinforcements({plan,people=[],plans=[],policy=
    const neighbouring=other.startsWith(plan.period)?plan:plans.find(p=>p.period===other.slice(0,7)&&p.status==='published'&&!p.archivedAt);
    const base=entryFor(neighbouring===plan?entries:neighbouring?.entries||[],cover,other);
    if(!base)return false;
-   if(away(base))continue;
-   const hours=effectiveHours(cover,base,other,policy);
-   if(!validJourneyHours(hours))return false;
    const additions=neighbouring===plan?all.filter(p=>p.staffId===r.staffId&&p.date===other): (neighbouring?.coverageReinforcements||[]).filter(p=>p.staffId===r.staffId&&p.date===other);
-   const starts=[hours.start,...additions.map(p=>p.second?.start)],ends=[hours.end,...additions.map(p=>p.second?.end)];
+   const hours=away(base)?null:effectiveHours(cover,base,other,policy);
+   if(!away(base)&&!validJourneyHours(hours))return false;
+   if(!hours&&!additions.length)continue;
+   const starts=[...(hours?[hours.start]:[]),...additions.map(p=>p.second?.start)],ends=[...(hours?[hours.end]:[]),...additions.map(p=>p.second?.end)];
    if([...starts,...ends].some(v=>minutes(v)===null))return false;
    const otherStart=starts.sort()[0],otherEnd=ends.sort().at(-1);
    if((offset<0?1440-minutes(otherEnd)+minutes(start):1440-minutes(end)+minutes(otherStart))<660)return false;
