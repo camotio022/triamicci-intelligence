@@ -31,3 +31,13 @@ export function reconcileStaff(seed,registry,accounts){
    state:namedRegistry.length>1?'ambiguous':namedRegistry.length===1?'existing':namedAccounts.length?'needs_review':'new'};
  });
 }
+
+export function validateManualStaff(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))return null;
+ const {name,jobTitle,sector,shift,fixedWeekday,sundayFixedWeekday=null}=input;
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>100||typeof jobTitle!=='string'||!jobTitle.trim()||jobTitle.trim().length>80)return null;
+ if(!['cozinha','frente','caixa','apoio','gestao'].includes(sector)||!['manha','noite','intermediario','variavel'].includes(shift))return null;
+ if(!Number.isInteger(fixedWeekday)||fixedWeekday<1||fixedWeekday>4)return null;
+ if(sundayFixedWeekday!==null&&(!Number.isInteger(sundayFixedWeekday)||sundayFixedWeekday<1||sundayFixedWeekday>6))return null;
+ return {name:name.trim().replace(/\s+/g,' '),normalizedName:normalizeStaffName(name),jobTitle:jobTitle.trim(),sector,shift,fixedWeekday,sundayFixedWeekday,availability:defaultStaffAvailability(shift,fixedWeekday),status:'active',accountUid:null,skills:[],certifications:[],source:'manual'};
+}
