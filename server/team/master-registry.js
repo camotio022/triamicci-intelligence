@@ -1,3 +1,4 @@
+import {eligibleSkills,validateProfessionalProfile} from './profile-rules.js';
 export function defaultStaffAvailability(shift,fixedWeekday){
  const days=['dom','seg','ter','qua','qui','sex','sab'];
  if(!['manha','noite'].includes(shift))return [];
@@ -30,4 +31,31 @@ export function reconcileStaff(seed,registry,accounts){
    matches:namedRegistry.length,accountMatches:namedAccounts.length,
    state:namedRegistry.length>1?'ambiguous':namedRegistry.length===1?'existing':namedAccounts.length?'needs_review':'new'};
  });
+}
+
+export function validateManualStaff(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))return null;
+ const {name,jobTitle,sector,shift,fixedWeekday,sundayFixedWeekday=null,status='active',skills=[],certifications=[],email='',notes=''}=input;
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>100||typeof jobTitle!=='string'||!jobTitle.trim()||jobTitle.trim().length>80||jobTitle.trim().length<2)return null;
+ if(!['cozinha','frente','caixa','apoio','gestao'].includes(sector)||!['manha','noite','intermediario','variavel'].includes(shift))return null;
+ if(!Number.isInteger(fixedWeekday)||fixedWeekday<1||fixedWeekday>6)return null;
+ if(sundayFixedWeekday!==null&&(!Number.isInteger(sundayFixedWeekday)||sundayFixedWeekday<1||sundayFixedWeekday>6))return null;
+ if(!['active','inactive'].includes(status))return null;
+ const validSkills=eligibleSkills(sector);
+ if(!Array.isArray(skills)||!Array.isArray(certifications)||new Set(skills).size!==skills.length||new Set(certifications).size!==certifications.length||!skills.every(s=>validSkills.includes(s))||!certifications.every(s=>skills.includes(s)))return null;
+ const normalizedEmail=normalizeStaffEmail(email);
+ if(normalizedEmail===null)return null;
+ const professional=validateProfessionalProfile({sector,jobTitle,shift,skills,certifications,availability:input.availability??defaultStaffAvailability(shift,null),notes});
+ if(!professional)return null;
+ const {sectorExceptions,...profile}=professional;
+ return {name:name.trim().replace(/\s+/g,' '),normalizedName:normalizeStaffName(name),...profile,fixedWeekday,sundayFixedWeekday,email:normalizedEmail,status,accountUid:null,source:'manual'};
+}
+
+export function normalizeStaffEmail(value){
+ if(typeof value!=='string')return null;
+ const email=value.trim().toLowerCase();
+ return email.length<=254&&(!email||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))?email:null;
+}
+export function staffIdentityConflict(people,staff){
+ return people.some(p=>normalizeStaffName(p.name)===staff.normalizedName||Boolean(staff.email&&normalizeStaffEmail(p.email||'')===staff.email));
 }

@@ -20,7 +20,7 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
  [form,setForm]=useState(blank()),[error,setError]=useState(''),[notice,setNotice]=useState(''),
  [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[search,setSearch]=useViewState('TeamProfiles.jsx:search',membership.unitId,'');
  const load=useCallback(async(silent=false)=>{if(!silent)setLoading(true);setError('');
-  try{const [reg,q]=await Promise.all([api('masterRegistryPreview'),api('skillReviewList')]);const registered=(reg.registry||[]).map(p=>({uid:p.id,name:p.name,status:p.status,registry:true,role:p.jobTitle==='Cozinheiro'?'cook':p.jobTitle==='Auxiliar de cozinha'?'auxiliar':'staff',professional:{sector:p.sector,jobTitle:p.jobTitle,shift:p.shift,availability:p.availability||[],skills:p.skills||[],certifications:p.certifications||[],notes:p.notes||'',sectorExceptions:[]}}));setMembers(registered);setRequests(q.requests||[])}
+  try{const [reg,q]=await Promise.all([api('masterRegistryPreview'),api('skillReviewList')]);const registered=(reg.registry||[]).map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,registry:true,role:p.jobTitle==='Cozinheiro'?'cook':p.jobTitle==='Auxiliar de cozinha'?'auxiliar':'staff',professional:{sector:p.sector,jobTitle:p.jobTitle,shift:p.shift,availability:p.availability||[],skills:p.skills||[],certifications:p.certifications||[],notes:p.notes||'',sectorExceptions:[]}}));setMembers(registered);setRequests(q.requests||[])}
   catch(e){setError(e.message)}finally{setLoading(false)}},[]);
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['team','profile'],refreshKey:membership.role});
 
@@ -55,7 +55,7 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
   </label><label>Setor<select value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button type="button" onClick={load} disabled={loading}>Atualizar</button></div>
   {tab!=='shifts'&&requests.some(r=>r.status==='pending')&&<section className="team-review-requests" aria-label="Solicitações de revisão de habilidades">
    <h3>Solicitações de habilidades pendentes</h3><p>Analise os pedidos dos colaboradores e faça as alterações pela ficha profissional após confirmar a competência.</p>
-   {requests.filter(r=>r.status==='pending').map(r=><article key={r.id}><strong>{members.find(m=>m.uid===r.uid)?.name||'Colaborador da unidade'}</strong>
+   {requests.filter(r=>r.status==='pending').map(r=><article key={r.id}><strong>{members.find(m=>m.uid===r.uid||m.accountUid===r.uid)?.name||'Colaborador da unidade'}</strong>
     <span>Habilidade: {abilities[r.skill]||r.skill}</span><p>{r.reason}</p></article>)}
   </section>}
   {error&&<p role="alert" className="team-error">{error}</p>}

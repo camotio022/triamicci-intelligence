@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,reconcileFiveTwo,carryFiveTwoRoster} from '../server/schedules/five-two.js';
+import {fiveTwoEntries,fiveTwoWeeks,shiftScheduleDate,validateFiveTwoRoster,reconcileFiveTwo,carryFiveTwoRoster,reconcileDraftStaff} from '../server/schedules/five-two.js';
 const period='2026-12',members=[{uid:'a',name:'Teste',fixedWeekday:2}];
 const weeks=fiveTwoWeeks(period);
 const roster={weekly:Object.fromEntries(weeks.map(w=>[w,{a:2}])),sundays:{a:'2026-12-06'},sundayPolicy:'replacement',sundayFixed:{a:2}};
@@ -89,4 +89,12 @@ test('rascunhos vizinhos usam o par do mês da segunda e o domingo do mês de de
  const ambiguous=reconcileFiveTwo({period,roster:december.roster,members,plans:[next,{...next,id:'other'}]});
  assert.deepEqual(ambiguous.entries.filter(entry=>entry.date>=week&&entry.type==='off').map(x=>x.date),
   ['2026-12-30','2026-12-31']);
+});
+
+test('rascunho retira configurações de inativos sem alterar o quadro anterior',()=>{
+ const original={...roster,weekly:{[weeks[0]]:{a:2,b:1}},sundays:{a:'2026-12-06',b:'2026-12-13'},sundayFixed:{a:2,b:3},lockedSundays:['b'],journeys:[{uid:'b',date:'2026-12-01'}]};
+ const next=reconcileDraftStaff(original,[{uid:'a'},{uid:'new'}]);
+ assert.deepEqual(next.weekly[weeks[0]],{a:2});assert.deepEqual(next.sundays,{a:'2026-12-06'});assert.deepEqual(next.sundayFixed,{a:2});assert.deepEqual(next.journeys,[]);assert.deepEqual(next.lockedSundays,[]);
+ assert.equal(original.weekly[weeks[0]].b,1);
+ assert.equal(fiveTwoEntries({period,members:[{uid:'a'},{uid:'new'}],roster:next}).some(e=>e.uid==='new'),true);
 });

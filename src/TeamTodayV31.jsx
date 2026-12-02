@@ -31,7 +31,7 @@ export default function TeamTodayV31({unitId}){
   return all.map(x=>{
    const profile=staff.find(y=>y.id===x.uid||y.accountUid===x.uid);
    const key=profile?.accountUid||x.uid;
-   const attendance=presence[key];
+   const attendance=presence[key]||presence[profile?.id]||presence[x.uid];
    const presenceStatus=attendance?.status;
    const sector=String(profile?.sector||x.sector||'').toLowerCase();
    const area=({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[sector]||'Setor não informado';
@@ -55,7 +55,7 @@ export default function TeamTodayV31({unitId}){
    </section>:null;
   })}
   <details className="ti-team-correction"><summary>Corrigir presença de um funcionário</summary><p>Ajustes são auditados. Use somente após conferir a ocorrência real; motivos pessoais permanecem restritos à gestão.</p>
-   <form onSubmit={submitCorrection}><label>Funcionário<select required value={correction.targetUid} onChange={e=>setCorrection(p=>({...p,targetUid:e.target.value}))}><option value="">Selecione uma conta vinculada</option>{staff.filter(p=>p.accountUid).map(p=><option key={p.id} value={p.accountUid}>{p.name}</option>)}</select></label>
+   <form onSubmit={submitCorrection}><label>Funcionário<select required value={correction.targetUid} onChange={e=>setCorrection(p=>({...p,targetUid:e.target.value}))}><option value="">Selecione um colaborador</option>{staff.map(p=><option key={p.id} value={p.id}>{p.name}{p.accountUid?'':' · sem conta'}</option>)}</select></label>
    <label>Data da jornada<input required type="date" max={today} value={correction.workDay} onChange={e=>setCorrection(p=>({...p,workDay:e.target.value}))}/></label>
    <label>Situação corrigida<select value={correction.status} onChange={e=>setCorrection(p=>({...p,status:e.target.value}))}><option value="working">Em serviço</option><option value="on_break">Em intervalo</option><option value="finished">Turno encerrado</option><option value="absent">Ausência confirmada</option></select></label>
    <label>Justificativa gerencial<textarea required minLength={8} maxLength={240} value={correction.reason} onChange={e=>setCorrection(p=>({...p,reason:e.target.value}))}/></label>

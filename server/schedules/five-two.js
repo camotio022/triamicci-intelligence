@@ -187,3 +187,11 @@ export function effectiveFiveTwoPair(roster, period, week, uid, pair, lockedWeek
  }
  return {...roster,weekly};
 }
+
+ // Editable drafts follow the active staff directory; official snapshots are never passed here.
+export function reconcileDraftStaff(roster,members){
+ const active=new Set(members.map(p=>p.uid));
+ const keep=entries=>Object.fromEntries(Object.entries(entries||{}).filter(([uid])=>active.has(uid)));
+ const sundays=keep(roster.sundays);
+ return {...roster,weekly:Object.fromEntries(Object.entries(roster.weekly||{}).map(([week,pairs])=>[week,keep(pairs)])),sundays,sundayFixed:keep(roster.sundayFixed),lockedSundays:(roster.lockedSundays||[]).filter(uid=>active.has(uid)&&sundays[uid]),journeys:(roster.journeys||[]).filter(j=>active.has(j.uid))};
+}
