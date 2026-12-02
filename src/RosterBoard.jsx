@@ -50,7 +50,7 @@ function WorkingPreview({date, entries, people, reinforcements, holiday=false}){
      {label} <span>{groups.get(shift).count}</span><span className="working-chevron" aria-hidden="true"/>
     </button>)}</div>:<p>{entries.length?'Ninguém previsto':'Sem lançamentos'}</p>}
   </div>
-  <div id={panelId} hidden={!active}>{active&&<ul>
+  <div id={panelId} className="working-shift-details" hidden={!active}>{active&&<ul>
    {[...active.sectors].sort(([a],[b])=>nameOrder.compare(a,b)).map(([sector,times])=><li key={sector}>
     <strong>{sector}</strong>
     <span>{[...times].map(([hours,names])=><span className="working-times" key={hours}>
