@@ -2,6 +2,8 @@ export const coverageColumns = {needs:'Precisa resolver',waiting:'Aguardando',re
 export const coverageCardId = row => row.sector+':'+row.shift;
 const pending = new Set(['pending_acceptance','pending_approval']);
 const approved = new Set(['approved','completed','paid']);
+// Legacy records can still be viewed. An explicit obsolete revision never covers the new plan.
+export const matchesCoverageRevision=(proposal,plan)=>proposal.planRevision==null||plan?.revision==null||proposal.planRevision===plan.revision;
 
 // Only credit a documented, uninterrupted coverage interval in the matching sector.
 // A paid period alone is not proof of availability at every instant.

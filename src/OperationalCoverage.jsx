@@ -3,7 +3,7 @@ import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/o
 import './roster-board.css';
 import CoverageMonth from './CoverageMonth.jsx';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
-import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage} from './coverage-board-state.js';
+import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage,matchesCoverageRevision} from './coverage-board-state.js';
 import {monthDates} from '../server/schedules/rules.js';
 import {restaurantDay} from '../shared/operation-day.js';
 
@@ -118,6 +118,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
      {impact.skillGap>preview.skillGap?' Reforça a montagem.':''}
      {preview.headcountGap===1?' Ainda fica 1 vaga.':preview.headcountGap>1?` Ainda ficam ${preview.headcountGap} vagas.`:''}</p>
     {assignment.first&&<p>Jornada habitual · {hours(assignment.first)}</p>}
+    {assignment.first&&['additional','smart'].includes(fixed?.mode)&&fixed.targetHours&&assignment.second.start===fixed.targetHours.start&&assignment.second.end===fixed.targetHours.end&&<p>Intervalo do reforço integral · {fixed.targetHours.breakStart}–{fixed.targetHours.breakEnd}. Após aceite e aprovação, poderá ser revalidado para a escala.</p>}
     <p>{assignment.first&&estimate!==0?'Período previsto da taxa':'Horário do reforço'} · {hours(assignment.second)} · {estimate===0?'Sem taxa':feeMoney(estimate)}</p>
     {partial&&<label className="ti-cov-check"><input type="checkbox" checked={coveredStart} onChange={event=>setCoveredStart(event.target.checked)}/>Confirmei quem cobre {row.window.start}–{assignment.second.start}</label>}
     {!person.hasAccount&&<p>Sem conta vinculada: registre a proposta e confirme o aceite diretamente com o colaborador antes da aprovação.</p>}
@@ -154,7 +155,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
  const date=chosenDate.startsWith(period+'-')?chosenDate:'';
  const current=result?.planId===plan?.id&&result?.date===date?result:null;
  const cards=(current?.evaluation.shifts||[]).map(row=>{
-  const matches=data.proposals.filter(p=>p.operational&&p.planId===plan.id&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
+  const matches=data.proposals.filter(p=>p.operational&&p.planId===plan.id&&matchesCoverageRevision(p,plan)&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
   const recurring=current.evaluation.recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);
   const intervals=current.evaluation.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
    (!row.window||item.start<row.window.end&&item.end>row.window.start));

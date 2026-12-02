@@ -4,6 +4,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useState} from 'react';
 import './coverage.css';
 import PageHeading from './ui/PageHeading.jsx';
+import {matchesCoverageRevision} from './coverage-board-state.js';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import OperationalCoverage,{CoverageSettlement} from './OperationalCoverage.jsx';
 import {CoveragePolicyForm,coverageSettingsSections} from './CoveragePolicyForm.jsx';
@@ -22,7 +23,7 @@ function BoardProposal({item,run,busy}){
  const pending=['pending_approval','pending_acceptance'].includes(item.status);
  return <section className="ti-cov-drawer-block">
   <h3>{item.name} · {proposalLabels[item.status]||item.status}</h3>
-  <p>{item.second?.start}–{item.second?.end} · {money(item.fee?.amount??item.practicePayment)}</p>
+  <p>{item.second?.start}–{item.second?.end} · {money(item.fee?.amount??item.practicePayment)}{item.second?.breakStart?' · Pausa '+item.second.breakStart+'–'+item.second.breakEnd:''}</p>
   {pending&&<div className="ti-cov-policy">
    <label>Motivo da decisão<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
    {item.status==='pending_approval'&&<>
@@ -65,7 +66,7 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  {screen==='history'&&<section className="ti-cov-panel ti-cov-secondary" aria-label="Pendências e histórico">
  <details className="ti-cov-panel"><summary>Solicitações da equipe</summary><p>Aprovar a solicitação não altera automaticamente a escala publicada.</p>{!(data?.staffRequests||[]).some(x=>x.status==='pending')?<p>Nenhuma solicitação aguardando decisão.</p>:(data.staffRequests||[]).filter(x=>x.status==='pending').map(item=><article key={item.id} className="ti-cov-result"><strong>{item.name} · {item.date} · {item.kind==='swap'?'Troca de turno':'Cobertura'}</strong><p>{item.reason}</p><label>Justificativa da decisão<textarea minLength={8} maxLength={500} value={requestNotes[item.id]||''} onChange={e=>setRequestNotes(old=>({...old,[item.id]:e.target.value}))}/></label><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'approved',note:requestNotes[item.id].trim()}))}>Aprovar solicitação</button><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'rejected',note:requestNotes[item.id].trim()}))}>Recusar</button></article>)}</details>
  <details className="ti-cov-panel"><summary>Histórico de convites</summary>
- {(data?.proposals||[]).map(item=><article className="ti-cov-proposal" key={item.id}><div><strong>{item.name}</strong><span>{item.date} · {proposalLabels[item.status]||item.status}</span></div></article>)}
+ {(data?.proposals||[]).map(item=><article className="ti-cov-proposal" key={item.id}><div><strong>{item.name}</strong><span>{item.date} · {proposalLabels[item.status]||item.status}{!matchesCoverageRevision(item,data?.plans?.find(p=>p.id===item.planId))?' · Revisão anterior':''}</span></div></article>)}
  </details>
  </section>}
  <section hidden={screen!=='settings'} className="ti-cov-settings" aria-label="Configurações da cobertura">

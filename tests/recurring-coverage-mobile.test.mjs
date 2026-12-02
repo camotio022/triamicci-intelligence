@@ -70,6 +70,7 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await page.getByLabel('Qua',{exact:true}).check();
    await page.getByLabel('Qui',{exact:true}).check();
    await page.getByLabel('Cobertura remunerada').check();
+   await page.getByLabel('Modalidade').selectOption('smart');
    await page.getByLabel('Modalidade').selectOption('additional');
    await page.getByLabel('Modalidade').selectOption('move');
    await form.getByRole('button',{name:'Salvar regras operacionais'}).click();

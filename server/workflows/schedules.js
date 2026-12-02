@@ -1,4 +1,4 @@
-import {recurringJourneyIssues} from '../schedules/recurring-coverage.js';
+import {recurringJourneyIssues,verifiedRecurringReinforcements} from '../schedules/recurring-coverage.js';
 import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
 import {MANAGEMENT_ROLES,isManagement} from '../permissions/v31-policy.js';
@@ -35,6 +35,17 @@ async function neighbourSchedules(tx,unit,period,includeAdjacent=false){
   if(legacy.size>120)throw Error('HISTORY_LIMIT');
   return adjacentFiveTwoPlan(legacy.docs.map(doc=>doc.data()),boundary.period);
  }))).filter(Boolean);
+}
+
+async function reviewReinforcements(tx,unit,plan,people,policy,approvedLeaves){
+ if(!(policy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode)))return {reinforcements:[],proposals:[]};
+ const proposals=await tx.get(unit.collection('coverageProposals').where('planId','==',plan.id).limit(301));
+ if(proposals.size>300)throw Error('HISTORY_LIMIT');
+ const candidates=proposals.docs.map(d=>({...d.data(),id:d.id})).filter(p=>p.status==='approved'&&p.planRevision===plan.revision);
+ if(!candidates.some(p=>p.first))return {reinforcements:[],proposals:[]};
+ const plans=await neighbourSchedules(tx,unit,plan.period,true);
+ const reinforcements=verifiedRecurringReinforcements({plan,people,plans,policy,proposals:candidates,approvedLeaves});
+ return {reinforcements,proposals:candidates.filter(p=>reinforcements.some(r=>r.id===p.id))};
 }
 
 export default async function handler(req,res){
@@ -82,11 +93,28 @@ export default async function handler(req,res){
    for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
    return send(res,200,'Escalas carregadas.',{schedules:records.map(r=>({...r,entries:r.entries.map(e=>({...e,name:byId.get(e.uid)||'Colaborador da unidade'}))}))});
   }
+  if(action==='reviewReinforcements'){
+   if(!MANAGEMENT_ROLES.includes(m.role))return send(res,403,'Apenas gerência.');
+   const {id}=req.body||{};if(!idOk(id))return send(res,400,'Selecione a escala.');
+   const result=await db.runTransaction(async tx=>{
+    const [plan,staff,policy,member]=await Promise.all([tx.get(schedules.doc(id)),tx.get(unit.collection('staffRegistry').limit(201)),tx.get(unit.collection('configuration').doc('coverageRequirements')),tx.get(db.doc('memberships/'+actor.uid))]);
+    if(!member.exists||member.data().status!=='active'||member.data().unitId!==m.unitId||!MANAGEMENT_ROLES.includes(member.data().role))throw Error('FORBIDDEN');
+    if(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved'].includes(plan.data().status))throw Error('CONFLICT');
+    if(staff.size>200)throw Error('HISTORY_LIMIT');
+    const record={...plan.data(),id};
+    const leaves=await tx.get(leavesForPeriod(unit,record.period));
+    if(leaves.size>500)throw Error('HISTORY_LIMIT');
+    const approvedLeaves=leaves.docs.map(d=>d.data()).filter(r=>r.status==='approved');
+    const {reinforcements}=masterActive?await reviewReinforcements(tx,unit,record,staff.docs.map(alertStaff),policyForSchedule(record,policy.data()?.operationalPolicy),approvedLeaves):{reinforcements:[]};
+    return {id,revision:record.revision,reinforcements};
+   });
+   return send(res,200,'Reforços aprovados revalidados.',result);
+  }
   if(action==='mine'){
    const snap=await schedules.where('status','==','published').limit(100).get();
    const linked=masterActive?await unit.collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get():null;
    const myIds=new Set([actor.uid,...(linked?.docs.map(d=>d.id)||[])]);
-   return send(res,200,'Minha escala publicada.',{schedules:snap.docs.map(clean).map(({roster,...s})=>({...s,entries:(s.entries||[]).filter(e=>myIds.has(e.uid))})).filter(s=>s.entries.length)});
+   return send(res,200,'Minha escala publicada.',{schedules:snap.docs.map(clean).map(({roster,...s})=>({...s,coverageReinforcements:(s.coverageReinforcements||[]).filter(r=>myIds.has(r.staffId)),entries:(s.entries||[]).filter(e=>myIds.has(e.uid))})).filter(s=>s.entries.length)});
   }
   if(action==='leaveContext'){
    const {date}=req.body||{};if(!validDate(date))return send(res,400,'Data inválida.');
@@ -329,13 +357,13 @@ export default async function handler(req,res){
    if(issues.length)return send(res,409,'A escala contém conflitos de cobertura ou folgas.',{issues});
    const coveragePolicy=await unit.collection('configuration').doc('coverageRequirements').get();
    const requirements=coveragePolicy.data()?.requirements||[];
-   const critical=essentialCoverageIssues({period:snap.data().period,entries:snap.data().entries||[],people:masterActive?registryList:members,operatingExceptions:snap.data().operatingExceptions});
-   if(action==='publish'&&critical.length)return send(res,409,'Faltam profissionais indispensáveis.',{issues:critical.slice(0,20)});
+
    const states={submit:'in_review',approve:'approved',publish:'published'},now=new Date();
    const publicationNoticeId='schedule_'+id+'_'+now.getTime();
    const lockRef=unit.collection('schedulePublicationState').doc(snap.data().period);
    let coverageEvent=null;
    await db.runTransaction(async tx=>{
+    let coverageReinforcements=[];
     const [member,current,lock]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref),action==='publish'?tx.get(lockRef):Promise.resolve(null)]);
     const previousId=action==='publish'?lock?.data()?.activeId:null;
     const previousRef=previousId&&previousId!==id?schedules.doc(previousId):null;
@@ -348,7 +376,7 @@ export default async function handler(req,res){
     const latestRegistryConfig=await tx.get(config.ref);if((latestRegistryConfig.data()?.active===true)!==masterActive)throw Error('CONFLICT');
     const currentPeople=masterActive?livePeople.docs.map(d=>({uid:d.id,...d.data(),professional:{sector:d.data().sector,shift:d.data().shift,jobTitle:d.data().jobTitle,availability:d.data().availability||[],certifications:d.data().certifications||[]}})):members.map(p=>({...p,professional:livePeople.docs.find(d=>d.id===p.uid)?.data()?.profile||null}));
     if(planningIssues(current.data()||{},currentPeople.filter(p=>p.status==='active'),!masterActive).length)throw Error('CONFLICT');
-    if(action==='publish'&&essentialCoverageIssues({period:current.data().period,entries:current.data().entries||[],people:currentPeople,operatingExceptions:current.data().operatingExceptions}).length)throw Error('CONFLICT');
+
     if(!member.exists||member.data().status!=='active'||member.data().unitId!==m.unitId||!MANAGEMENT_ROLES.includes(member.data().role))throw Error('FORBIDDEN');
     if(['approve','publish'].includes(action)&&!isManagement(member.data().role))throw Error('FORBIDDEN');
     const expected={submit:'draft',approve:'in_review',publish:'approved'}[action];
@@ -359,6 +387,13 @@ export default async function handler(req,res){
      const requests=await tx.get(leavesForPeriod(unit,current.data().period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      if(requests.docs.some(d=>d.data().status==='pending'))throw Error('PENDING_LEAVE');
+     const approvedLeaves=requests.docs.map(d=>d.data()).filter(r=>r.status==='approved');
+     const record={...current.data(),id};
+     const publicationPolicy=policyForSchedule(record,latestPolicy.data()?.operationalPolicy);
+     const verified=masterActive?await reviewReinforcements(tx,unit,record,currentPeople,publicationPolicy,approvedLeaves):{reinforcements:[],proposals:[]};
+     coverageReinforcements=verified.reinforcements;
+     const critical=essentialCoverageIssues({period:record.period,entries:record.entries||[],people:currentPeople,operatingExceptions:record.operatingExceptions,reinforcements:coverageReinforcements});
+     if(critical.length)throw Object.assign(Error('ESSENTIAL_COVERAGE'),{issues:critical.slice(0,20)});
      if(current.data().roster){
       const plan=current.data();
       const hasRecurring=(plan.roster.journeys||[]).some(j=>j.recurringFor);
@@ -375,7 +410,7 @@ export default async function handler(req,res){
      coverageEvent=writeCoverageAlerts({tx,db,unit,unitId:m.unitId,planId:id,
       dates:[...new Set(current.data().entries.map(entry=>entry.date))].filter(date=>date>=unitDay()),
       entries:current.data().entries,people:masterActive?livePeople.docs.map(alertStaff):currentPeople,
-      requirements,policy:policyForSchedule(current.data(),latestPolicy.data()?.operationalPolicy),prior:priorAlerts,now,reference:publicationNoticeId});
+      requirements,policy:publicationPolicy,prior:priorAlerts,proposals:verified.proposals,now,reference:publicationNoticeId});
      for(const alert of previousAlerts?.docs||[])if(alert.data().status==='open')tx.update(alert.ref,{status:'resolved',updatedAt:now});
      if(previous?.exists&&previous.data().status==='published')tx.update(previousRef,{status:'superseded',supersededAt:now,supersededBy:id});
      tx.set(lockRef,{activeId:id,unitId:m.unitId,period:current.data().period,updatedAt:now});
@@ -385,7 +420,7 @@ export default async function handler(req,res){
       tx.create(noticeRef,{title:'Nova escala publicada',message:current.data().title+' · '+current.data().period,unitId:m.unitId,recipientUid:worker.accountUid||worker.uid,actorUid:actor.uid,read:false,at:now});
      }
     }
-    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid}:{})});
+    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid,coverageReinforcements}:{})});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.'+action,unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now,revision:current.data().revision});
    });
@@ -395,6 +430,7 @@ export default async function handler(req,res){
   return send(res,400,'Ação inválida.');
  }catch(e){
   const policyErrors={RECURRING_REVIEW:'Cobertura fixa mudou ou não respeita a jornada e o descanso. Revise o rascunho antes de continuar.',ROSTER_BOUNDARY:'A semana da virada mudou ou conflita com a escala vizinha publicada. Confira os domingos e salve o rascunho novamente.',ROSTER_FORMAT:'Crie um novo rascunho para trocar o modelo de escala.',PAST_LEAVE:'A data solicitada já passou. Encerre o pedido sem aprovação e registre a justificativa.',APPROVED_LEAVE_CONFLICT:'A proposta deve respeitar as folgas aprovadas antes de publicar.',MONTH_PUBLISHED:'A escala deste mês já é oficial. Use troca, cobertura ou solicite revisão gerencial.',DUPLICATE_LEAVE:'Já existe um pedido em análise nesta data.',PUBLICATION_WINDOW:'A publicação abre vinte dias antes do início do mês. Meses encerrados não podem ser publicados.',ACTIVE_SCHEDULE:'A escala oficial em vigor está protegida e não pode ir para a lixeira.',PENDING_LEAVE:'Analise os pedidos de folga pendentes antes de publicar.',HISTORY_LIMIT:'Histórico acima do limite seguro. Refine a consulta.'};
+  if(e.message==='ESSENTIAL_COVERAGE')return send(res,409,'Faltam profissionais indispensáveis.',{issues:e.issues||[]});
   if(policyErrors[e.message])return send(res,409,policyErrors[e.message]);
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login.');
   if(e.message==='FORBIDDEN')return send(res,403,'Permissão negada.');

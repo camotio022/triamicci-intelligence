@@ -1,4 +1,4 @@
-import {projectCoverage} from '../../src/coverage-board-state.js';
+import {projectCoverage,matchesCoverageRevision} from '../../src/coverage-board-state.js';
 import {evaluateOperationalDay} from './operational.js';
 import {policyForSchedule,shiftsOperatingOn} from '../schedules/operating-days.js';
 import {monthDates} from '../schedules/rules.js';
@@ -21,7 +21,7 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
   if(!entries?.length)return {date,sunday:sundays.has(date),closed,unplanned:!closed,attention:false,extra:0,recurringFees:0,recurringPendingFees:0,recurringUnknownFees:0,recurring:[],shifts:[]};
   const day=evaluateOperationalDay({date,people,requirements,policy:effectivePolicy,entries});
   const shifts=day.shifts.map(row=>{
-   const matches=proposals.filter(p=>p.operational&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
+   const matches=proposals.filter(p=>p.operational&&matchesCoverageRevision(p,plan)&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
    const intervals=day.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
     (!row.window||item.start<row.window.end&&item.end>row.window.start));
    const recurring=day.recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);

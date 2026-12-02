@@ -74,4 +74,53 @@ test('regras recorrentes persistem e jornadas são revalidadas no servidor isola
  await unit.collection('leaveRequests').doc('test-leave').set({uid:'cover',date:journeys[0].date,status:'approved'});
  await call(manager,'saveDraft',update,409);
  assert.equal((await ref.get()).data().revision,before.revision);
+
+ // A short, genuinely compatible additional shift goes through the existing
+ // invitation and independent approval workflow, then the publication gate.
+ const {unitDay}=await import('../server/schedules/temporal-policy.js');
+ const {monthDates}=await import('../server/schedules/rules.js');
+ const {generateMonthlyRoster,weekdayOf}=await import('../server/schedules/generator.js');
+ const reviewer=await signup('submanager');
+ let date=unitDay();
+ for(let i=0;i<14;i++){
+  date=new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+  const month=monthDates(date.slice(0,7));
+  if(date!==month[0]&&date!==month.at(-1)&&[1,2,3,4].includes(weekdayOf(date)))break;
+ }
+ const shortPeriod=date.slice(0,7),dates=monthDates(shortPeriod);
+ const morningShort={start:'08:00',breakStart:'10:00',breakEnd:'10:30',end:'12:00'},nightShort={start:'12:00',breakStart:'14:00',breakEnd:'14:30',end:'16:00'};
+ const shortTeam=people.map(p=>({...p,jobTitle:p.uid==='other'?'Gerente':p.jobTitle,sector:p.uid==='other'?'gestao':p.sector,
+  availability:p.availability.map(s=>({day:s.day,...(p.shift==='manha'?morningShort:nightShort)}))}));
+ for(const p of shortTeam)await unit.collection('staffRegistry').doc(p.uid).set(p);
+ const closed=[{start:dates[0],end:dates[dates.indexOf(date)-1],shifts:[]},{start:dates[dates.indexOf(date)+1],end:dates.at(-1),shifts:[]}];
+ const shortPolicy={...policy,recurring:[{absentId:'absent',coverId:'cover',paid:true,planning:true,mode:'smart'}],operatingHours:{weekdays:{manha:morningShort,noite:nightShort}},operatingExceptions:closed};
+ await call(manager,'operationalPolicy',{policy:shortPolicy},200,coverage);
+ const otherDay=[1,2,3,4].find(n=>n!==weekdayOf(date));
+ const shortEntries=generateMonthlyRoster({period:shortPeriod,members:shortTeam,fixedOffDays:{absent:weekdayOf(date),cover:otherDay,other:otherDay},autoSunday:true});
+ const shortId=randomUUID(),shortRef=unit.collection('schedules').doc(shortId);
+ await shortRef.set({title:'Reforço integral de teste',period:shortPeriod,status:'approved',revision:1,createdBy:'fixture-author',entries:shortEntries,operatingExceptions:closed});
+ const review=()=>call(manager,'reviewReinforcements',{module:'schedules',id:shortId});
+ const publish=code=>call(manager,'publish',{module:'schedules',id:shortId},code);
+ assert.equal((await review()).reinforcements.length,0);
+ await publish(409);
+ const invited=await call(manager,'inviteShift',{planId:shortId,date,sector:'cozinha',shift:'noite',staffId:'cover',reason:'Cobertura integral compatível para teste'},201,coverage);
+ const proposal=unit.collection('coverageProposals').doc(invited.id);
+ assert.deepEqual((await proposal.get()).data().second,nightShort);
+ assert.equal((await review()).reinforcements.length,0);
+ const decision={id:invited.id,decision:'approved',note:'Revisão independente de teste',legalChecked:true,consentVerified:true,consentEvidence:'Aceite presencial confirmado no teste'};
+ await call(manager,'decide',decision,403,coverage);
+ await call(reviewer,'decide',decision,200,coverage);
+ assert.equal((await review()).reinforcements.length,1);
+ await shortRef.update({revision:2});
+ assert.equal((await review()).reinforcements.length,0);
+ await publish(409);
+ await shortRef.update({revision:1}); // restore the isolated fixture, not an operational write
+ await publish(200);
+ const published=(await shortRef.get()).data();
+ assert.equal(published.status,'published');
+ assert.equal(published.coverageReinforcements.length,1);
+ assert.equal(published.coverageReinforcements[0].staffId,'cover');
+ assert.deepEqual(published.entries,shortEntries,'Não duplica jornada nem altera as folgas');
+ const official=await call(worker,'list',{module:'schedules'});
+ assert.equal(official.schedules.find(p=>p.id===shortId).coverageReinforcements.length,1);
 });
