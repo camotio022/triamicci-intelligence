@@ -4,6 +4,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useState} from 'react';
 import './coverage.css';
 import PageHeading from './ui/PageHeading.jsx';
+import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import OperationalCoverage,{CoverageSettlement} from './OperationalCoverage.jsx';
 import {CoveragePolicyForm,coverageSettingsSections} from './CoveragePolicyForm.jsx';
 import {Plus,X,Check} from 'lucide-react';
@@ -36,10 +37,11 @@ function BoardProposal({item,run,busy}){
   <CoverageSettlement proposal={item} busy={busy} run={run} request={request}/>
  </section>;
 }
-export default function CoverageConsole({membership,focus,userId}){
+export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [requestNotes,setRequestNotes]=useState({});
  const [screen,setScreen]=useState('board');
+ const [impactVersion,setImpactVersion]=useState(0);
  const [settingsTab,setSettingsTab]=useState('calendar'),[addingRequirement,setAddingRequirement]=useState(false);
 
  const [payrollDays,setPayrollDays]=useState('');
@@ -56,7 +58,7 @@ export default function CoverageConsole({membership,focus,userId}){
   {[['board','Quadro'],['history','Pendências e histórico'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
    <button type="button" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}>{label}</button>)}
  </nav>}/>
- <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy}
+ <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} showImpact={screen==='board'} impactVersion={impactVersion}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}
   preferenceKey={'ti:coverage-board:'+userId+':'+membership.unitId} renderProposal={item=><BoardProposal key={item.id} item={item} run={run} busy={busy}/>}/></div>
  {error&&<p role="alert" className="team-error">{error}</p>}{notice&&<p role="status" className="team-notice">{notice}</p>}
@@ -71,8 +73,9 @@ export default function CoverageConsole({membership,focus,userId}){
   <nav className="ti-settings-nav" aria-label="Seção das configurações">{coverageSettingsSections.map(({id,title,description,Icon})=><button key={id} type="button" aria-pressed={settingsTab===id} onClick={()=>setSettingsTab(id)}><Icon size={19}/><span><strong>{title}</strong><small>{description}</small></span></button>)}</nav>
   {!data?<p role="status">Carregando regras da unidade…</p>:<>
   <div className="ti-settings-content" hidden={settingsTab==='rates'}>
-   <CoveragePolicyForm initial={data.operationalPolicy} people={data.people} busy={busy} section={settingsTab} onSectionChange={setSettingsTab} save={policy=>run(()=>request('operationalPolicy',{policy}))}/>
+   <CoveragePolicyForm initial={data.operationalPolicy} people={data.people} busy={busy} section={settingsTab} onSectionChange={setSettingsTab} save={async policy=>{const result=await run(()=>request('operationalPolicy',{policy}));if(result)setImpactVersion(v=>v+1);return result;}}/>
   </div>
+  {screen==='settings'&&settingsTab==='recurring'&&<RecurringDraftImpact plans={data.plans} preferredId={focus?.planId} policy={data.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion}/>}
   {settingsTab==='team'&&<section className="ti-settings-block ti-settings-minimums">
    <header><div><h4>Mínimos por horário e habilidade</h4><p>Reforce a equipe em horários específicos. Salve esta lista separadamente das regras gerais.</p></div><span className="ti-settings-count">{requirements.length}</span></header>
    {requirements.length?<div className="ti-settings-list">{requirements.map((r,i)=><article className="ti-settings-requirement" key={i}><div><strong>{sectors[r.sector]} · {['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][r.weekday]}</strong><small>{r.start}–{r.end} · {r.skill||'Qualquer habilidade'}</small></div><span className="ti-settings-count">{r.minimum} pessoas</span><button type="button" className="ti-settings-action remove" disabled={busy} aria-label={'Remover mínimo '+(i+1)} onClick={()=>setRequirements(v=>v.filter((_,j)=>j!==i))}><X size={16}/></button></article>)}</div>:<p className="ti-settings-empty">Nenhuma regra adicional cadastrada.</p>}

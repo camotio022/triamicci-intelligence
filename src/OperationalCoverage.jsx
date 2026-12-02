@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
 import CoverageMonth from './CoverageMonth.jsx';
+import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage} from './coverage-board-state.js';
 import {monthDates} from '../server/schedules/rules.js';
 import {restaurantDay} from '../shared/operation-day.js';
@@ -133,7 +134,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  </dialog>;
 }
 
-export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence}){
+export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,showImpact=true,impactVersion=0}){
  const [planId,setPlanId]=useState(focus?.planId||'');
  const [chosenDate,setDate]=useState(focus?.date||'');
  const [preferences,setPreferences]=useState(()=>{
@@ -206,7 +207,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
  useEffect(()=>{
   if(activeId&&date)void evaluate(activeId,date);
   return ()=>{generation.current++;};
- },[activeId,date,evaluate]);
+ },[activeId,date,evaluate,plan?.revision,data?.operationalPolicy,data?.people]);
 
  function pointerDown(event){
   const grip=event.target.closest('[data-cov-drag]');
@@ -250,8 +251,9 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
      {activePlans.map(item=><option value={item.id} key={item.id}>{item.title} · {item.period}</option>)}</select></label>}
    </div>
   </div>
+  {showImpact&&onOpenDraft&&plan?.status==='draft'&&<RecurringDraftImpact plans={[plan]} preferredId={plan.id} policy={data?.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion} compact/>}
   <CoverageMonth shift={shift} sector={sector} plan={plan} request={request} today={today} selected={date} choose={chooseFromMonth}
-   alerts={data?.alerts} proposals={data?.proposals} onOpenAlert={item=>{alertFocus.current=item.sector+':'+item.shift;choose(item.date,item.shift,item.sector);if(current?.date===item.date){setOpened(alertFocus.current);alertFocus.current=null;}}}/>
+   alerts={data?.alerts} proposals={data?.proposals} policy={data?.operationalPolicy} onOpenAlert={item=>{alertFocus.current=item.sector+':'+item.shift;choose(item.date,item.shift,item.sector);if(current?.date===item.date){setOpened(alertFocus.current);alertFocus.current=null;}}}/>
   {!activeId&&<p className="panel ti-cov-feedback" role="status">{data?'Nenhuma escala disponível para avaliar.':'Carregando a escala…'}</p>}
   {loading&&<p className="panel ti-cov-feedback" role="status">Conferindo o turno…</p>}
   {error&&<p className="team-error" role="alert">{error} {activeId&&<button type="button" className="action quiet" onClick={()=>evaluate(activeId,date)}>Tentar novamente</button>}</p>}
