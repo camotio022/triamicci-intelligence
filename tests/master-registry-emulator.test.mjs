@@ -70,6 +70,12 @@ test('cadastro único: equipe ativa sem conta, rascunho, presença, vínculo, in
  const converted=await call(manager,'masterRegistryCreate',{legacyId,staff:{...legacy,status:'active',shift:'noite',fixedWeekday:3}},201);
  assert.equal((await legacyRef.get()).data().registryId,converted.id);
  assert.equal((await call(manager,'masterRegistryPreview')).legacyEntries.length,0);
+ const duplicateLegacyId=createHash('sha256').update('other@staff.test').digest('hex');
+ const duplicateLegacyRef=unit.collection('rosterEntries').doc(duplicateLegacyId);
+ await duplicateLegacyRef.set({...legacy,name:staff.name,email:'other@staff.test'});
+ await call(manager,'masterRegistryReconcileLegacy',{legacyId:duplicateLegacyId,id,confirm:true});
+ assert.equal((await duplicateLegacyRef.get()).data().registryId,id);
+ assert.equal((await unit.collection('staffRegistry').get()).size,3);
  await call(manager,'rosterCreate',{entry:legacy},409);
- assert.equal((await unit.collection('rosterEntries').get()).size,1);
+ assert.equal((await unit.collection('rosterEntries').get()).size,2);
 });
