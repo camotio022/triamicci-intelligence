@@ -392,13 +392,13 @@ export function CoveragePolicyForm({initial,people,save,busy}){
    return <div className="ti-cov-fields" key={i}>
     {[['absentId','Na folga fixa de'],['coverId','Pessoa que cobre']].map(([key,label])=><label key={key}>{label}<select value={rule[key]} required onChange={e=>change(key,e.target.value)}><option value="">Selecione</option>{people.filter(p=>p.status==='active').map(p=><option value={p.uid} key={p.uid}>{p.name}</option>)}</select></label>)}
     <label className="ti-cov-check"><input type="checkbox" checked={rule.planning===true} onChange={e=>change('planning',e.target.checked)}/>Prever automaticamente nas escalas (cozinheiros)</label>
-    <fieldset><legend>Quando a pessoa estiver de folga</legend><label className="ti-cov-check"><input type="checkbox" checked={rule.weekdays===undefined} onChange={e=>change('weekdays',e.target.checked?undefined:[3,4])}/>Qualquer dia</label>{rule.weekdays!==undefined&&['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((label,day)=><label key={day} className="ti-cov-check"><input type="checkbox" checked={rule.weekdays.includes(day)} onChange={e=>change('weekdays',e.target.checked?[...rule.weekdays,day]:rule.weekdays.filter(d=>d!==day))}/>{label}</label>)}</fieldset>
+    <fieldset><legend>Quando a pessoa estiver de folga</legend><label className="ti-cov-check"><input type="checkbox" checked={rule.weekdays===undefined} onChange={e=>change('weekdays',e.target.checked?undefined:[])}/>Qualquer dia</label>{rule.weekdays!==undefined&&['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((label,day)=><label key={day} className="ti-cov-check"><input type="checkbox" checked={rule.weekdays.includes(day)} onChange={e=>change('weekdays',e.target.checked?[...rule.weekdays,day]:rule.weekdays.filter(d=>d!==day))}/>{label}</label>)}</fieldset>
     <label className="ti-cov-check"><input type="checkbox" checked={rule.paid} onChange={e=>change('paid',e.target.checked)}/>Cobertura remunerada</label>
     <button type="button" onClick={()=>set('recurring',value.recurring.filter((_,index)=>i!==index))}>Remover cobertura fixa</button>
    </div>;
   })}
   <div className="ti-cov-actions"><button type="button" onClick={()=>set('recurring',[...value.recurring,{absentId:'',coverId:'',paid:false,planning:true}])}>Adicionar cobertura fixa</button>
-   <button type="submit" disabled={busy}>Salvar regras operacionais</button></div>
+   <button type="submit" disabled={busy||value.recurring.some(r=>r.weekdays?.length===0)}>Salvar regras operacionais</button></div>
  </form>;
 }
 

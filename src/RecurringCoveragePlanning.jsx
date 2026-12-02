@@ -4,13 +4,15 @@ import {restaurantDay} from '../server/schedules/restaurant-today.js';
 const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto'};
 const money=n=>n==null?'Taxa a definir':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile}){
- const [reviewed,setReviewed]=useState(false),[message,setMessage]=useState('');
+ const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState('');
  const input={period,people,plans,policy,rates,individualRates,today:restaurantDay()};
  const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries]);
  const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
  const costRows=rows.filter(r=>r.state==='ready'||r.state==='scheduled');
  const total=costRows.reduce((sum,r)=>sum+(r.estimate||0),0);
  const missing=costRows.filter(r=>r.estimate==null).length;
+ const reviewSignature=JSON.stringify([period,ready.map(r=>[r.journey,r.estimate]),entries]);
+ const reviewed=reviewKey===reviewSignature;
  if(!(policy.recurring||[]).some(r=>r.planning===true)&&!(roster.journeys||[]).some(j=>j.recurringFor))return null;
  const issues=recurringJourneyIssues({...input,roster,entries});
  const apply=()=>{
@@ -18,9 +20,9 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
   const candidates=recurringCoverageForecast({...input,entries:reconcile(roster).entries}).filter(r=>r.state==='ready');
   const next={...roster,journeys:[...(roster.journeys||[]),...candidates.map(r=>r.journey)]};
   const resolved=reconcile(next);
-  if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:next,entries:resolved.entries}).length){setReviewed(false);setMessage('As coberturas juntas criaram um conflito. Confira as jornadas e as regras antes de aplicar.');return;}
+  if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:next,entries:resolved.entries}).length){setReviewKey('');setMessage('As coberturas juntas criaram um conflito. Confira as jornadas e as regras antes de aplicar.');return;}
   if(candidates.length)updateRoster(next);
-  setReviewed(false);setMessage(candidates.length+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
+  setReviewKey('');setMessage(candidates.length+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
  };
  return <details className="ti-planning-card ti-roster-record">
   <summary>Coberturas fixas previstas · {rows.length}</summary>
@@ -30,9 +32,9 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
   {rows.length===0&&<p>Nenhuma ocorrência nas folgas deste mês. Confira as regras em Cobertura → Configurações.</p>}
   {issues.length>0&&<p role="alert">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
   <div>{rows.map((r,i)=><article className="ti-schedule-list-item" key={r.date+'|'+r.coverId+'|'+r.absentId+'|'+i}>
-   <div><strong>{r.date.split('-').reverse().join('/')} · {r.coverName}</strong><p>{r.absentName} de folga · {r.shift==='manha'?'Manhã':'Noite'}</p><small>{labels[r.state]} · {r.reason}</small>{r.journey&&<p>{r.journey.start}–{r.journey.end} · {money(r.estimate)}</p>}</div>
+   <div><strong>{r.date.split('-').reverse().join('/')} · {r.coverName}</strong><p>{r.absentName} de folga · {r.shift==='manha'?'Manhã':'Noite'}</p><small>{labels[r.state]} · {r.reason}</small>{r.journey&&<p>{r.journey.start}–{r.journey.end} · {money(r.estimate)}</p>}{r.state==='blocked'&&<p>{r.alternatives?.length?'Alternativas possíveis: '+r.alternatives.join(', ')+'.':'Sem alternativa automática; confira o quadro de Cobertura.'}</p>}</div>
   </article>)}</div>
-  {editable&&ready.length>0&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
+  {editable&&ready.length>0&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewKey(e.target.checked?reviewSignature:'')}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
   {message&&<p role="status">{message}</p>}
  </details>;
 }

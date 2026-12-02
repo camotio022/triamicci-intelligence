@@ -65,7 +65,7 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
  if(!validJourneyHours(target))return blocked('Confirme os horários e intervalos do turno de destino.');
  if(otherCooks.some(p=>covers(p,shift,target)))return {...info,state:'covered',reason:'Outro cozinheiro já cobre o turno.'};
  if(effectiveShift(cover,e)===shift&&contains(effectiveHours(cover,e,date,policy),target)){
-  return {...info,state:'scheduled',reason:'Jornada já prevista no turno de destino.'};
+  return {...info,state:e.journey?.recurringFor===absent.uid?'scheduled':'covered',reason:'Jornada já prevista no turno de destino.'};
  }
  if(e.journey)return blocked('Já existe uma jornada planejada diferente. Revise manualmente.');
  const origin=profile(cover).shift;
@@ -105,6 +105,12 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
    if(rest){row.state='blocked';row.reason=rest;delete row.journey;changed=true;}
   }
  }while(changed);
+ for(const row of result.filter(r=>r.state==='blocked')){
+  const original=(policy.recurring||[]).find(r=>r.absentId===row.absentId&&r.coverId===row.coverId&&r.planning===true&&recurringDayMatches(r,row.date));
+  row.alternatives=people.filter(p=>cook(p)&&p.uid!==row.absentId&&p.uid!==row.coverId).filter(p=>
+   assess({rule:{...original,coverId:p.uid},date:row.date,period,entries,people,plans,policy})?.state==='ready'
+  ).map(p=>p.name||p.uid);
+ }
  return result;
 }
 // Reevaluate each generated journey against current rules and all OTHER planned journeys.
