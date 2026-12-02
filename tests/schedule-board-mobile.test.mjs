@@ -18,7 +18,10 @@ function App(){
  const [roster,updateRoster]=React.useState({weekly:Object.fromEntries(weeks.map(week=>[week,{a:2}])),
   sundayPolicy:'replacement',sundayFixed:{a:1},sundays:{a:'2026-12-13'}});
  return React.createElement(RosterBoard,{period,currentMonth:period,members,roster,updateRoster,reconcile,
-  entries:reconcile(roster).entries,editable:true,requirements:[],lockedWeeks:['2026-11-30']});
+  entries:reconcile(roster).entries,editable:true,requirements:[],lockedWeeks:['2026-11-30'],reinforcements:[
+   {id:'ref-sunday',date:'2026-12-06',staffId:'a',absentId:'b',name:'Colaborador fictício',shift:'noite',second:{start:'17:30',end:'20:20'}},
+   {id:'ref-week',date:'2026-12-09',staffId:'a',absentId:'b',name:'Colaborador fictício',shift:'noite',second:{start:'19:30',end:'22:20'}},
+  ]});
 }
 createRoot(document.getElementById('root')).render(React.createElement(App));
 </script></html>`;
@@ -44,6 +47,14 @@ test('o quadro preserva a virada oficial e recalcula sete dias em sessões mobil
    const mobile=width===360;
    const page=await browser.newPage({viewport:{width,height:850},isMobile:mobile,hasTouch:mobile});
    await page.goto(new URL(route,vite.resolvedUrls.local[0]).href);
+   const sundayPreview=page.getByRole('group',{name:'Quem trabalha',exact:true});
+   assert.equal(await sundayPreview.getByText('Colaborador fictício · Noite · 17:30–20:20').count(),1);
+   await page.getByRole('button',{name:'Semana 5×2',exact:true}).click();
+   await page.getByLabel('Semana',{exact:true}).selectOption('2026-12-07');
+   await page.locator('[data-drop-pair="2"] .day-title:visible, .mobile-date[aria-label="Qua + Qui"]:visible').click();
+   const weekPreviews=page.getByRole('group',{name:'Quem trabalha',exact:true});
+   assert.equal(await weekPreviews.getByText('Colaborador fictício · Noite · 19:30–22:20').count(),1);
+   await page.getByRole('button',{name:'Domingos do mês',exact:true}).click();
    const card=page.locator('[data-drop-sunday="2026-12-06"]');
    await page.locator('.team [data-person="a"]:visible').click();
    await card.getByRole('button',{name:'Colocar Colaborador fictício'}).click();

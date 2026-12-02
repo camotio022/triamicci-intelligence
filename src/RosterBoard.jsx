@@ -18,7 +18,7 @@ const shifts = {manha:'Manhã', noite:'Noite', intermediario:'Intermediário', v
 const scheduleDays = ['dom','seg','ter','qua','qui','sex','sab'];
 const nameOrder = new Intl.Collator('pt-BR');
 
-function WorkingPreview({date, entries, people, holiday=false}){
+function WorkingPreview({date, entries, people, reinforcements, holiday=false}){
  const [selectedShift,setSelectedShift]=useState(null);
  const panelId=useId();
  const working=new Map(entries.filter(entry=>entry.type==='work').map(entry=>[entry.uid,entry]));
@@ -58,6 +58,10 @@ function WorkingPreview({date, entries, people, holiday=false}){
     </span>)}</span>
    </li>)}
   </ul>}</div>
+  {reinforcements.length>0&&<div className="weekly-label">
+   <strong>Reforços adicionais previstos</strong>
+   <ul>{reinforcements.map(item=><li key={item.id}>{item.name} · {shifts[item.shift]} · {item.second.start}–{item.second.end}</li>)}</ul>
+  </div>}
  </div>;
 }
 
@@ -94,7 +98,7 @@ function Badge({rows}){
  return rows.some(row=>row.deficit)?<span className="badge alert">Atenção</span>:<span className="badge">Cobertura OK</span>;
 }
 
-export default function RosterBoard({period, currentMonth, changePeriod, roster, reconcile, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, onOpenCoverage}){
+export default function RosterBoard({period, currentMonth, changePeriod, roster, reconcile, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, reinforcements=[], onOpenCoverage}){
  const formId=useId();
  const [view,setView]=useState('sundays');
  const [sundaySelected,setSunday]=useState('');
@@ -125,6 +129,8 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   return grouped;
  },[entries]);
  const evaluate=date=>evaluateOperationalDay({date,entries:days.get(date)||[],people,requirements,policy:coveragePolicy});
+ const reinforcementsOn=date=>reinforcements.filter(item=>item.date===date);
+ const otherRecurring=(date,items)=>items.filter(item=>!reinforcements.some(r=>r.date===date&&r.staffId===item.uid&&r.absentId===item.forUid&&r.shift===item.shift));
  const monthly=useMemo(()=>[...days].filter(([date])=>date.startsWith(period)).map(([date,entries])=>
   evaluateOperationalDay({date,entries,people,requirements,policy:coveragePolicy})),[days,period,people,requirements,coveragePolicy]);
  const monthOptions=useMemo(()=>{
@@ -321,12 +327,12 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
      {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div>{roster.sundayPolicy==='replacement'&&<label className="roster-mini-heading"><small>Folga fixa na semana do domingo</small><select disabled={!editable} value={roster.sundayFixed?.[previewPerson.uid]||''} onChange={e=>{const fixed={...roster.sundayFixed};if(e.target.value)fixed[previewPerson.uid]=Number(e.target.value);else delete fixed[previewPerson.uid];updateRoster({...roster,sundayFixed:fixed});}}><option value="">Definir</option>{['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((label,i)=><option key={i} value={i+1}>{label}</option>)}</select></label>}<div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
      {isSunday?<section className="panel detail">
       <div className="detail-intro"><div><h3>Domingo {shortDate(sunday)}</h3><p>Cobertura prevista com as folgas {editable?'deste rascunho':'desta escala'}.</p></div><Badge rows={coverage}/></div>
-      <WorkingPreview key={sunday} date={sunday} entries={entriesFor(sunday)} people={people}/>
+      <WorkingPreview key={sunday} date={sunday} entries={entriesFor(sunday)} people={people} reinforcements={reinforcementsOn(sunday)}/>
       {dayRisk.attention&&<details className="roster-operational"><summary>Avaliar cobertura do rascunho</summary>
        {dayRisk.shifts.filter(row=>row.shortage||row.uncertain).map(row=><section key={row.shift+row.sector}>
         <strong>{shifts[row.shift]} · {sectors[row.sector]}</strong><p>{row.reasons.join(' ')}</p>
        </section>)}
-       {dayRisk.recurring.map(item=><p key={item.uid+item.forUid}>{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
+       {otherRecurring(sunday,dayRisk.recurring).map(item=><p key={item.uid+item.forUid}>{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
       </details>}
       {onOpenCoverage&&<button type="button" className="action quiet" onClick={()=>onOpenCoverage(sunday)}>Abrir este dia na Cobertura</button>}
       <Coverage key={'coverage-'+sunday} rows={coverage}/>
@@ -349,9 +355,9 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
       const rows=rowsFor(date,override);
       return <section key={date} className="panel detail">
        <div className="detail-intro"><h3>{capitalize(formatDay.format(new Date(date+'T12:00:00Z')))} · {shortDate(date)}</h3><Badge rows={rows}/></div>
-       <WorkingPreview date={date} entries={entriesFor(date,override)} people={people} holiday={coveragePolicy.holidays?.includes(date)}/>
+       <WorkingPreview date={date} entries={entriesFor(date,override)} people={people} reinforcements={reinforcementsOn(date)} holiday={coveragePolicy.holidays?.includes(date)}/>
        <Coverage rows={rows}/>
-       {date.startsWith(period)&&monthly.find(item=>item.date===date)?.recurring.map(item=>
+       {otherRecurring(date,monthly.find(item=>item.date===date)?.recurring||[]).map(item=>
         <p key={item.uid+item.forUid} className="weekly-label">{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
        {onOpenCoverage&&date.startsWith(period)&&<button type="button" className="action quiet" onClick={()=>onOpenCoverage(date)}>Abrir na Cobertura</button>}
       </section>;
