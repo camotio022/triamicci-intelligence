@@ -43,7 +43,7 @@ export default function MasterRegistry({membership={}}){
   <div className="ti-master-directory-heading"><div><p className="ti-master-eyebrow">EQUIPE DA UNIDADE</p><h3>Colaboradores</h3><p>Consulte e edite as fichas da equipe.</p></div><button type="button" className="ti-master-primary" onClick={()=>openCreate()} disabled={busy||!data}>+ Novo colaborador</button></div>
   {data&&!data.activated&&<p role="status" className="ti-master-hint">O Cadastro Mestre ainda não foi ativado como fonte das escalas. Confira a ativação em Importação e vínculos.</p>}
   <div className="ti-master-directory-stats"><span><strong>{(data?.registry||[]).filter(p=>p.status==='active').length}</strong> ativos</span><span><strong>{data?.accounts?.length||0}</strong> contas da unidade</span><span><strong>{(data?.registry||[]).filter(p=>!p.accountUid).length}</strong> sem conta vinculada</span></div>
-  <div className="ti-master-filters"><label>Buscar na equipe<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nome, cargo, setor ou turno"/></label><label>Situação<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label></div>
+  <div className="ti-master-filters"><label>Buscar na equipe<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nome, cargo, setor ou turno"/></label><label>Situação<select aria-label="Filtrar por situação" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label></div>
   <p className="ti-master-result-count" role="status">{filteredRegistry.length} de {data?.registry?.length||0} colaboradores</p>
   {!data?.registry?.length&&<p>Nenhuma ficha cadastrada nesta unidade.</p>}
   <div className="ti-master-cards">
@@ -91,7 +91,7 @@ export default function MasterRegistry({membership={}}){
    <label>Observações profissionais <textarea maxLength={240} value={form.notes} onChange={e=>setForm(old=>({...old,notes:e.target.value}))}/></label>
    <fieldset><legend>Habilidades informadas</legend>{eligibleSkills(form.sector).map(skill=><label key={skill} className="ti-master-check"><input type="checkbox" checked={form.skills.includes(skill)} onChange={()=>toggleSkill(skill)}/>{skill}</label>)}</fieldset>
    <fieldset><legend>Certificações validadas</legend>{form.skills.map(skill=><label key={skill} className="ti-master-check"><input type="checkbox" checked={form.certifications.includes(skill)} onChange={()=>setForm(old=>({...old,certifications:old.certifications.includes(skill)?old.certifications.filter(x=>x!==skill):[...old.certifications,skill]}))}/>{skill}</label>)}</fieldset>
-   <label>Situação <select value={form.status} onChange={e=>setForm(old=>({...old,status:e.target.value}))}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></label>
+   <label>Situação <select aria-label="Situação" value={form.status} onChange={e=>setForm(old=>({...old,status:e.target.value}))}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></label>
    {editing==='new'&&<p>Sem conta vinculada. A situação escolhida define a disponibilidade para novas operações.</p>}
    {error&&<p role="alert">{error}</p>}
    <p>Não altera a conta de acesso nem as escalas já publicadas.</p>

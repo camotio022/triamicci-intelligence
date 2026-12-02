@@ -303,7 +303,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      await edit.getByLabel('Situação',{exact:true}).selectOption('active');
      await edit.getByRole('button',{name:'Salvar ficha',exact:true}).click();
      await edit.waitFor({state:'hidden'});
-     await page.getByLabel('Situação',{exact:true}).selectOption('active');
+     await page.getByLabel('Filtrar por situação',{exact:true}).selectOption('active');
      await page.getByText('Nova pessoa de teste',{exact:true}).waitFor();
      assert.equal(createdStaff.status,'active');
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
