@@ -97,7 +97,7 @@ export default async function attendanceWorkflow(req,res){
    }
    // Uma jornada comporta um único intervalo. Depois do retorno, o próximo passo é a saída.
    if(action==='break_start'&&(old.events||[]).some(e=>e.action==='break_start'))throw Error('BREAK_ALREADY_RECORDED');
-   if(action==='break_end'&&!(old.events||[]).some(e=>e.action==='break_start'))throw Error('INVALID_TRANSITION');
+   if(action==='break_end'&&!(old.events||[]).some(e=>e.action==='break_start'||e.action==='correct'&&e.status==='on_break'))throw Error('INVALID_TRANSITION');
    const status=attendanceTransition(old.status,action);
    if(!status)throw Error('INVALID_TRANSITION');
    const at=new Date(),extendedUntil=action==='continue_work'?new Date(at.getTime()+60*60*1000):null,event={action,requestId,at,by:user.uid,...(extendedUntil?{extendedUntil}:{})};
