@@ -5,7 +5,7 @@ import {restaurantDay} from '../../shared/operation-day.js';
 import {policyForSchedule} from '../../server/schedules/operating-days.js';
 import {evaluateOperationalDay,forecastPaymentDate,validOperationalPolicy,wholeTurnAssignment,reviewCoverageAssignment} from '../../server/coverage/operational.js';
 import {readCoverageContext} from '../../server/coverage/operational-context.js';
-import {projectCoverage} from '../../src/coverage-board-state.js';
+import {projectCoverage,matchesCoverageRevision} from '../../src/coverage-board-state.js';
 import {queuePush,tryDrainPush} from '../../server/push/delivery.js';
 import {MANAGEMENT_ROLES,isManagement} from '../../server/permissions/v31-policy.js';
 import {sendQuotaError} from '../../server/quota-error.js';
@@ -90,6 +90,8 @@ export default async function handler(req,res){
     const [m,p]=await Promise.all([tx.get(db.collection('memberships').doc(actor.uid)),tx.get(ref)]);
     if(!m.exists||m.data().status!=='active'||m.data().unitId!==member.unitId||!p.exists||p.data().status!=='pending_acceptance')throw Error('CONFLICT');
     if(pastProposal(p.data()))throw Error('EXPIRED');
+    const plan=p.data().operational?await tx.get(unit.collection('schedules').doc(p.data().planId)):null;
+    if(plan&&(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved','published'].includes(plan.data().status)||(plan.data().revision||null)!==p.data().planRevision))throw Error('PLAN_CHANGED');
     const person=await tx.get(unit.collection('staffRegistry').doc(p.data().staffId));
     if(!person.exists||person.data().status!=='active'||person.data().accountUid!==actor.uid||p.data().accountUid&&p.data().accountUid!==actor.uid)throw Error('FORBIDDEN');
     tx.update(ref,{status:decision==='accepted'?'pending_approval':'declined',...(decision==='accepted'?{acceptedAt:now}:{declinedAt:now}),updatedAt:now,respondedBy:actor.uid});
@@ -239,6 +241,7 @@ export default async function handler(req,res){
     if(partial&&coveredStart!==true)throw Error('SHIFT_START_REQUIRED');
     if(!(row.roleGap&&candidate.matchesRole||row.headcountGap&&candidate.countsForMinimum||row.skillGap&&candidate.skillConfirmed))throw Error('STAFF_NOT_AVAILABLE');
     if(existing.docs.some(doc=>doc.data().staffId===staffId&&!['rejected','declined','cancelled'].includes(doc.data().status)&&
+     (doc.data().planId!==planId||matchesCoverageRevision(doc.data(),plan.data())||['completed','paid'].includes(doc.data().status))&&
      (!doc.data().shift||doc.data().shift===shift||minutes(doc.data().second?.end)>minutes(assignment.second.start)&&minutes(doc.data().second?.start)<minutes(assignment.second.end))))throw Error('CONFLICT');
     const review=assignment.first?reviewCoverageAssignment(assignment):{state:'review',reasons:['Conferir descanso, intervalos e disponibilidade para o turno inteiro.']};
     if(review.state==='blocked')throw Error('SHIFT_REVIEW_BLOCKED');
@@ -381,7 +384,7 @@ export default async function handler(req,res){
        const original=p.data();
        if(original.second?.breakStart){const fixed=evaluation.recurring.find(r=>r.uid===original.staffId&&r.shift===original.shift&&r.sector===original.sector&&['additional','smart'].includes(r.mode));if(!fixed?.targetHours||['start','end','breakStart','breakEnd'].some(k=>fixed.targetHours[k]!==original.second[k]))throw Error('STAFF_NOT_AVAILABLE');}
        const onApprovedLeave=leaves.docs.some(doc=>doc.data().uid===original.staffId&&doc.data().status==='approved');
-       const otherMatches=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data()).filter(item=>item.operational&&item.planId===planId&&item.planRevision===(plan.data().revision||null)&&item.date===date&&item.shift===original.shift&&item.sector===original.sector);
+       const otherMatches=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data()).filter(item=>item.operational&&item.planId===planId&&matchesCoverageRevision(item,plan.data())&&item.date===date&&item.shift===original.shift&&item.sector===original.sector);
        const rowIntervals=target?evaluation.intervals.filter(item=>item.deficit&&(item.sector===target.sector||target.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&(!target.window||item.start<target.window.end&&item.end>target.window.start)):[];
        const rowRecurring=target?evaluation.recurring.filter(item=>item.sector===target.sector&&item.shift===target.shift):[];
        const impact=target?projectCoverage(target,otherMatches,rowIntervals,rowRecurring):null;
@@ -396,6 +399,7 @@ export default async function handler(req,res){
         (fresh.first&&reviewCoverageAssignment(fresh).state==='blocked'))throw Error('STAFF_NOT_AVAILABLE');
        if((original.skillGap? !candidate.skillConfirmed:false)||(original.roleGap? !candidate.matchesRole:false))throw Error('STAFF_NOT_AVAILABLE');
        if(sameDay.docs.some(doc=>doc.id!==id&&doc.data().staffId===original.staffId&&!['rejected','declined','cancelled'].includes(doc.data().status)&&
+        (doc.data().planId!==planId||matchesCoverageRevision(doc.data(),plan.data())||['completed','paid'].includes(doc.data().status))&&
         minutes(doc.data().second?.end)>minutes(fresh.second.start)&&minutes(doc.data().second?.start)<minutes(fresh.second.end)))throw Error('CONFLICT');
        if(plan.data().status==='published')alertContext={tx,db,unit,unitId:member.unitId,planId,dates:[date],
         entries,people:staff.docs.map(alertStaff),
