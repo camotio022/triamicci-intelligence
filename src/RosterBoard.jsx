@@ -6,6 +6,7 @@ import PageHeading from './ui/PageHeading.jsx';
 import './roster-board.css';
 import WeeklyMiniature from './WeeklyMiniature.jsx';
 
+const conflictKey = entry => JSON.stringify([entry.uid,entry.date,entry.type]);
 const shortDate = date => date.slice(8) + '/' + date.slice(5, 7);
 const formatMonth = new Intl.DateTimeFormat('pt-BR', {month:'long', year:'numeric', timeZone:'UTC'});
 const formatDay = new Intl.DateTimeFormat('pt-BR', {weekday:'long', timeZone:'UTC'});
@@ -155,6 +156,10 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
    .sort((a,b)=>b.deficit-a.deficit||a.start.localeCompare(b.start));
  }
 
+ const existingConflicts=useMemo(()=>new Set(reconcile(roster).conflicts.map(conflictKey)),[reconcile,roster]);
+ function introducesConflict(next){
+  return reconcile(next).conflicts.some(entry=>!existingConflicts.has(conflictKey(entry)));
+ }
  function assignSunday(uid,date){
   setComparison(null);
   if(!editable||roster.sundays[uid]===date)return;
@@ -162,7 +167,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   const target=people.find(p=>p.uid===uid);
   if(approvedLeaves.some(l=>l.date===date&&(l.uid===uid||l.uid===target?.accountUid))){setMessage('A pessoa tem uma ausência aprovada nesta data.');return;}
   const next=sundayRoster(uid,date);
-  if(reconcile(next).conflicts.length){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
+  if(introducesConflict(next)){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
   const risk=rowsFor(date,{uid,type:'monthly_sunday'}).find(row=>row.deficit);
   updateRoster(next);
   setSunday(date);
@@ -184,7 +189,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   const next={...roster.sundays};
   delete next[personId];
   const updated={...roster,sundays:next,lockedSundays:(roster.lockedSundays||[]).filter(uid=>uid!==personId)};
-  if(reconcile(updated).conflicts.length){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
+  if(introducesConflict(updated)){setMessage('Esta mudança conflita com uma semana publicada na virada do mês.');return;}
   updateRoster(updated);
   setPerson(null);
   setMessage(selectedName+' ficou sem domingo definido.');
@@ -234,7 +239,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
  const dates=isSunday?sundays:FIVE_TWO_PAIRS;
  const coverage=rowsFor(sunday);
  const dayRisk=monthly.find(item=>item.date===sunday)||evaluate(sunday);
- const candidates=isSunday&&editable?people.filter(item=>roster.sundays[item.uid]!==sunday&&!reconcile(sundayRoster(item.uid,sunday)).conflicts.length).map(item=>{
+ const candidates=isSunday&&editable?people.filter(item=>roster.sundays[item.uid]!==sunday&&!introducesConflict(sundayRoster(item.uid,sunday))).map(item=>{
   const rows=rowsFor(sunday,{uid:item.uid,type:'monthly_sunday'});
   return {person:item,issue:rows.find(row=>row.deficit),evaluated:rows.length>0};
  }).sort((a,b)=>Number(Boolean(a.issue))-Number(Boolean(b.issue))||Number(Boolean(roster.sundays[a.person.uid]))-Number(Boolean(roster.sundays[b.person.uid]))):[];
@@ -318,6 +323,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
        </article>;
       })}
      </div>
+     <div role="status" aria-live="polite">{message&&<p className="live">{message}</p>}</div>
      {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div>{roster.sundayPolicy==='replacement'&&<label className="roster-mini-heading"><small>Folga fixa na semana do domingo</small><select disabled={!editable} value={roster.sundayFixed?.[previewPerson.uid]||''} onChange={e=>{const fixed={...roster.sundayFixed};if(e.target.value)fixed[previewPerson.uid]=Number(e.target.value);else delete fixed[previewPerson.uid];updateRoster({...roster,sundayFixed:fixed});}}><option value="">Definir</option>{['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((label,i)=><option key={i} value={i+1}>{label}</option>)}</select></label>}<div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
      {isSunday?<section className="panel detail">
       <div className="detail-intro"><div><h3>Domingo {shortDate(sunday)}</h3><p>Cobertura prevista com as folgas {editable?'deste rascunho':'desta escala'}.</p></div><Badge rows={coverage}/></div>
@@ -358,7 +364,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
      })}
     </section>
    </div>
-   <p className="live" role="status">{message}</p>
+
   </>}
  </section>;
 }
