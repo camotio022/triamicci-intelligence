@@ -75,7 +75,7 @@ function assessMode({rule,date,period,entries,people,plans,policy,skipRest=false
   if(effectiveShift(cover,entry)===shift)return blocked('Substituto já está no turno de destino; confira a falta no quadro.');
   // Only propose a non-overlapping extension. Never credit both overlapping turns.
   const second=first.end>=target.start&&first.end<target.end&&first.start<=target.start?{start:first.end,end:target.end}:
-   first.end<target.start||first.start>=target.end?{start:target.start,end:target.end}:null;
+   first.start===target.end?{start:target.start,end:target.end}:null;
   if(!second)return blocked('Não há extensão compatível com os dois turnos.');
   const whole=second.start===target.start&&second.end===target.end;
   const habitualMinutes=minutes(first.end)-minutes(first.start)-(minutes(first.breakEnd)-minutes(first.breakStart));
@@ -169,4 +169,53 @@ export function recurringJourneyIssues({period,roster,entries,people,plans,polic
   if(row?.state!=='ready'||!['shift','start','breakStart','breakEnd','end'].every(k=>row.journey[k]===j[k]))issues.push(j.date+' · Cobertura fixa precisa ser revista.');
  }
  return issues;
+}
+
+// A published reinforcement is a snapshot of an independently approved proposal.
+// Only whole, non-overlapping destination shifts may satisfy the essential staffing gate.
+export function verifiedRecurringReinforcements({plan,people=[],plans=[],policy={},proposals=[],approvedLeaves=[]}){
+ if(!plan?.id||!Number.isInteger(plan.revision))return [];
+ const entries=[...(plan.entries||[]),...approvedLeaves.map(r=>({uid:r.uid,date:r.date,type:'leave'}))];
+ const all=proposals.filter(p=>p.operational&&p.status==='approved'&&p.planId===plan.id&&p.planRevision===plan.revision);
+ const candidates=[];
+ for(const p of all){
+  if(!p.first||!p.second||p.sector!=='cozinha'||!p.legalReviewConfirmed||!p.consentVerified||!p.decidedBy||p.decidedBy===p.createdBy||(!p.acceptedAt&&(!p.consentPending||String(p.consentEvidence||'').trim().length<10)))continue;
+  const cover=people.find(person=>person.uid===p.staffId);
+  if(!cover||!cook(cover)||(cover.accountUid||null)!==(p.accountUid||null))continue;
+  if(all.filter(other=>other.staffId===p.staffId&&other.date===p.date).length!==1)continue;
+  if(entries.some(e=>e.date===p.date&&e.type==='leave'&&(e.uid===cover.uid||e.uid===cover.accountUid)))continue;
+  const rules=(policy.recurring||[]).filter(rule=>rule.planning===true&&['additional','smart'].includes(rule.mode)&&rule.coverId===p.staffId&&recurringDayMatches(rule,p.date));
+  for(const rule of rules){
+   const absent=people.find(person=>person.uid===rule.absentId);
+   if(!absent||!cook(absent)||profile(absent).shift!==p.shift)continue;
+   const row=assessMode({rule:{...rule,mode:'additional'},date:p.date,period:plan.period,entries,people,plans,policy});
+   if(row?.state!=='extra_review'||row.extra.coveredStartRequired||row.extra.second.start!==row.extra.target.start||row.extra.second.end!==row.extra.target.end)continue;
+   if(!['start','end'].every(key=>row.extra.first[key]===p.first[key]&&row.extra.second[key]===p.second[key]))continue;
+   const target=shiftHours(absent,p.date,policy);
+   candidates.push({id:p.id,date:p.date,staffId:p.staffId,name:cover.name||cover.uid,absentId:absent.uid,shift:p.shift,
+    sector:p.sector,first:row.extra.first,second:{...row.extra.second,breakStart:target.breakStart,breakEnd:target.breakEnd}});
+   break;
+  }
+ }
+ // Compare the adjacent day's full span, including other approved additional work.
+ // An unresolved adjacent approval is treated conservatively, not ignored.
+ return candidates.filter(r=>{
+  const cover=people.find(p=>p.uid===r.staffId);
+  const start=[r.first.start,r.second.start].sort()[0],end=[r.first.end,r.second.end].sort().at(-1);
+  for(const offset of [-1,1]){
+   const other=nextDate(r.date,offset);
+   const neighbouring=other.startsWith(plan.period)?plan:plans.find(p=>p.period===other.slice(0,7)&&p.status==='published'&&!p.archivedAt);
+   const base=entryFor(neighbouring===plan?entries:neighbouring?.entries||[],cover,other);
+   if(!base)return false;
+   if(away(base))continue;
+   const hours=effectiveHours(cover,base,other,policy);
+   if(!validJourneyHours(hours))return false;
+   const additions=neighbouring===plan?all.filter(p=>p.staffId===r.staffId&&p.date===other): (neighbouring?.coverageReinforcements||[]).filter(p=>p.staffId===r.staffId&&p.date===other);
+   const starts=[hours.start,...additions.map(p=>p.second?.start)],ends=[hours.end,...additions.map(p=>p.second?.end)];
+   if([...starts,...ends].some(v=>minutes(v)===null))return false;
+   const otherStart=starts.sort()[0],otherEnd=ends.sort().at(-1);
+   if((offset<0?1440-minutes(otherEnd)+minutes(start):1440-minutes(end)+minutes(otherStart))<660)return false;
+  }
+  return true;
+ });
 }
