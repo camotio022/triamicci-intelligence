@@ -244,6 +244,8 @@ export default async function handler(req,res){
     if(review.state==='blocked')throw Error('SHIFT_REVIEW_BLOCKED');
     const rates=rateSnap.data()?.rates;
     const fixed=evaluation.recurring.find(item=>item.uid===staffId&&item.sector===sector&&item.shift===shift);
+    const targetHours=fixed?.targetHours;
+    const plannedBreak=assignment.first&&['additional','smart'].includes(fixed?.mode)&&targetHours&&assignment.second.start===targetHours.start&&assignment.second.end===targetHours.end?{breakStart:targetHours.breakStart,breakEnd:targetHours.breakEnd}:{};
     const rateRole=rateRoleFor(person),override=rateSnap.data()?.individualRates?.[staffId];
     const resolves={
      roleGap: Boolean(row.roleGap&&candidate.matchesRole),
@@ -252,7 +254,7 @@ export default async function handler(req,res){
      skill: row.skill||null
     };
     tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid||null,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
-     window:row.window,...assignment,coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
+     window:row.window,...assignment,second:{...assignment.second,...plannedBreak},coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
      ...(fixed?{fixedFeePolicy:fixed.paid}:{}),
      ...resolves,
      practicePayment:fixed?.paid===false?0:fixed?.paid===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
@@ -377,8 +379,9 @@ export default async function handler(req,res){
        const candidate=target?.candidates.find(item=>item.uid===p.data().staffId);
        const fresh=wholeTurnAssignment(target,candidate);
        const original=p.data();
+       if(original.second?.breakStart){const fixed=evaluation.recurring.find(r=>r.uid===original.staffId&&r.shift===original.shift&&r.sector===original.sector&&['additional','smart'].includes(r.mode));if(!fixed?.targetHours||['start','end','breakStart','breakEnd'].some(k=>fixed.targetHours[k]!==original.second[k]))throw Error('STAFF_NOT_AVAILABLE');}
        const onApprovedLeave=leaves.docs.some(doc=>doc.data().uid===original.staffId&&doc.data().status==='approved');
-       const otherMatches=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data()).filter(item=>item.operational&&item.planId===planId&&item.date===date&&item.shift===original.shift&&item.sector===original.sector);
+       const otherMatches=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data()).filter(item=>item.operational&&item.planId===planId&&item.planRevision===(plan.data().revision||null)&&item.date===date&&item.shift===original.shift&&item.sector===original.sector);
        const rowIntervals=target?evaluation.intervals.filter(item=>item.deficit&&(item.sector===target.sector||target.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&(!target.window||item.start<target.window.end&&item.end>target.window.start)):[];
        const rowRecurring=target?evaluation.recurring.filter(item=>item.sector===target.sector&&item.shift===target.shift):[];
        const impact=target?projectCoverage(target,otherMatches,rowIntervals,rowRecurring):null;
