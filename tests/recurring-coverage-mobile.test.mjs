@@ -42,7 +42,7 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    const form=page.locator('.ti-settings-policy');
    const calendar=form.getByRole('button',{name:'Calendário operacional',exact:true});
    await form.getByLabel('Feriados — nova data').fill('2099-03-08');
-   await form.locator('.ti-settings-block').filter({has:form.getByRole('heading',{name:'Feriados',exact:true})}).getByRole('button',{name:'Adicionar',exact:true}).click();
+   await form.locator('.ti-settings-block').filter({has:page.getByRole('heading',{name:'Feriados',exact:true})}).getByRole('button',{name:'Adicionar',exact:true}).click();
    await form.getByText('08/03/2099',{exact:true}).waitFor();
    await form.getByRole('button',{name:'Adicionar período',exact:true}).click();
    await form.getByLabel('Início',{exact:true}).fill('2099-03-10');
