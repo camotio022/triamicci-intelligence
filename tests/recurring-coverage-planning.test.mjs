@@ -68,3 +68,33 @@ test('projeção sem jornada confirmada não credita automaticamente cobertura',
  assert.equal(evaluation.shifts.find(r=>r.shift==='noite'&&r.sector==='cozinha').roleGap,1);
  assert.equal(evaluation.recurring.find(r=>r.uid==='cover').available,false);
 });
+
+test('modo adicional conserva turno original e bloqueia extensão excessiva',()=>{
+ const additional={...policy,recurring:[{...policy.recurring[0],mode:'additional'}]};
+ const rows=forecast({policy:additional});
+ assert.deepEqual(rows.map(r=>r.state),['blocked','blocked']);
+ assert.match(rows[0].reason,/limite conservador/);
+ assert.equal(rows.some(r=>r.journey),false);
+ assert.equal(validRecurringOptions({mode:'additional'}),true);
+ assert.equal(validRecurringOptions({mode:'automatic_double'}),false);
+ const evaluation=evaluateOperationalDay({date:'2026-12-02',entries,people,policy:additional});
+ assert.equal(evaluation.shifts.find(r=>r.shift==='noite'&&r.sector==='cozinha').roleGap,1);
+});
+test('reforço curto vira previsão revisável, nunca remanejamento ou aprovação',()=>{
+ const shortMorning={start:'08:00',breakStart:'10:00',breakEnd:'10:30',end:'13:00'};
+ const shortNight={start:'12:00',breakStart:'14:00',breakEnd:'15:00',end:'17:00'};
+ const shortPeople=people.map(p=>({...p,availability:p.availability.map(s=>({day:s.day,...(p.shift==='manha'?shortMorning:shortNight)}))}));
+ const additional={...policy,operatingHours:{weekdays:{manha:shortMorning,noite:shortNight}},recurring:[{...policy.recurring[0],mode:'additional'}]};
+ const rows=forecast({people:shortPeople,policy:additional});
+ assert.deepEqual(rows.map(r=>r.state),['extra_review','extra_review']);
+ assert.deepEqual(rows[0].extra.second,{start:'13:00',end:'17:00'});
+ assert.equal(rows[0].extra.coveredStartRequired,true);
+ assert.equal(rows[0].journey,undefined);
+ assert.equal(planned(rows).journeys.length,0);
+});
+test('horário de destino ausente informa a origem do cadastro e não inventa horário',()=>{
+ const incomplete=people.map(p=>p.uid==='absent'?{...p,availability:p.availability.filter(s=>s.day!=='qua')}:p);
+ const rows=forecast({people:incomplete,policy:{...policy,operatingHours:{}}});
+ assert.match(rows[0].reason,/Ficha de absent.*horário não cadastrado/);
+ assert.equal(rows[0].state,'blocked');
+});

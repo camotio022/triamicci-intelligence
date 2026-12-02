@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {restaurantDay} from '../shared/operation-day.js';
-const states={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada aplicada',covered:'Turno já coberto'};
+const states={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada aplicada',covered:'Turno já coberto',extra_review:'Reforço adicional a revisar'};
 const dateLabel=d=>d.split('-').reverse().join('/');
 export default function RecurringDraftImpact({plans=[],preferredId,policy,request,onOpenDraft,refreshKey='',compact=false}){
  const [selected,setSelected]=useState(''),[result,setResult]=useState(null),[error,setError]=useState(''),[attempt,retry]=useState(0);
@@ -26,12 +26,13 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
    <p><strong>{chosen.title}</strong> · {chosen.period.split('-').reverse().join('/')}</p>
    {error?<p role="alert">{error}</p>:!impact?<p role="status">{message||'Analisando folgas e jornadas atuais…'}</p>:<>
     <div className="ti-recurring-metrics">{[['Elegíveis',impact.counts.eligible],['A revisar',impact.counts.blocked],['Aplicadas',impact.counts.scheduled],['Já cobertas',impact.counts.covered]].map(([label,count])=><div key={label}><strong>{count}</strong><small>{label}</small></div>)}</div>
+    {impact.counts.extraReview>0&&<p>{impact.counts.extraReview} reforço(s) adicional(is) a revisar no quadro. Não incluídos nas pendências resolvidas pela simulação.</p>}
     <p>Estimativa de pendências essenciais: <strong>{impact.essential.before} → {impact.essential.after}</strong>. Não inclui todas as vagas extras ou habilidades exigidas.</p>
     {!impact.canApply&&<p role="alert">Há conflitos que impedem aplicar o conjunto automaticamente.</p>}
     {impact.diagnostics.map((d,i)=><p key={i}>{d}</p>)}
     {impact.issues.map((d,i)=><p role="alert" key={i}>{d}</p>)}
     {impact.rows.length>0&&<details open={!compact&&impact.counts.eligible===0||undefined}><summary>Ver datas e motivos ({impact.rows.length})</summary><div className="ti-recurring-dates">{impact.rows.map((row,i)=><article key={row.date+'|'+row.coverId+'|'+i}><strong>{dateLabel(row.date)} · {row.coverName}</strong><small>{row.absentName} de folga · {row.shift==='manha'?'Manhã':'Noite'}</small><p>{states[row.state]} — {row.reason}</p>{row.alternatives?.length>0&&<small>Alternativas: {row.alternatives.join(', ')}</small>}</article>)}</div></details>}
-    <p>Remanejamento troca o turno habitual; dobra é trabalho adicional. Dobra integral não é aplicada por esta automação.</p>
+    <p>Remanejamento troca o turno habitual; reforço adicional mantém o turno original. Propostas de reforço precisam de validação e aceite no quadro de Cobertura.</p>
    </>}
    <div className="ti-recurring-actions"><button type="button" className="ti-settings-primary" onClick={()=>onOpenDraft?.(id)} disabled={!onOpenDraft}>Revisar e aplicar ao rascunho existente</button><button className="ti-settings-action" type="button" onClick={()=>retry(v=>v+1)}>Recalcular impacto</button></div>
   </>}

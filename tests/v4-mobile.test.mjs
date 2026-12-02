@@ -30,6 +30,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      base.registry.push({id:'frente-noite',name:'Atendimento de teste',status:'active',sector:'frente',shift:'noite',
       availability:[{day:'dom',start:'12:00',end:'20:20'}]});
     }
+    if(b.action==='planningRules'&&activeScreen==='Escalas')base.operationalPolicy={recurring:[{absentId:'frente-noite',coverId:'qa-user',paid:true,planning:true}]};
     if(b.module==='schedules'){
      if(activeScreen==='Escalas'&&b.action==='list'&&rejectRosterLoad){
       rejectRosterLoad=false;
@@ -76,6 +77,8 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
      }
+     await page.getByText('Coberturas fixas previstas · 0',{exact:true}).waitFor();
+     assert.equal(await page.locator('.roster-board:visible').count(),1,'Não duplica o quadro quando carrega as regras');
      const month=board.locator('.month-control select');
      assert.equal(await month.inputValue(),'2026-11','O mês inicial segue a data da unidade, inclusive na virada UTC');
      const availableMonths=()=>board.locator('.month-control select option').evaluateAll(options=>options.map(option=>option.value));
@@ -136,6 +139,8 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      const save=page.waitForResponse(response=>response.request().postDataJSON()?.action==='saveDraft');
      await board.getByRole('button',{name:width<=720?'Salvar':'Salvar rascunho',exact:true}).click();
      await save;
+     assert.equal(await page.locator('.roster-board:visible').count(),1,'Salvar mantém um único quadro');
+     assert.equal(await page.getByLabel('Rascunho em edição').inputValue(),'roster-draft');
      assert.equal(savedRoster.roster.sundays['qa-user'],'2027-01-31');
      assert.equal(savedRoster.roster.weekly['2027-01-04']['qa-user'],1);
      assert.deepEqual(savedRoster.entries.filter(entry=>entry.type==='off').map(entry=>entry.date),[
