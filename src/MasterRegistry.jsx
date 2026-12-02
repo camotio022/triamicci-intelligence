@@ -34,7 +34,7 @@ export default function MasterRegistry({membership={}}){
  const openCreate=()=>{setEditing('new');setForm({name:'',jobTitle:'',sector:'cozinha',shift:'manha',fixedWeekday:1,sundayFixedWeekday:null,status:'active',skills:[],certifications:[]});setError('');setNotice('');};
  const openEdit=p=>{setEditing(p.id);setForm({jobTitle:p.jobTitle||'',sector:p.sector||'cozinha',shift:p.shift||'manha',fixedWeekday:p.fixedWeekday||1,sundayFixedWeekday:sundayFixedWeekday(p)??null,status:p.status||'active',skills:p.skills||[],certifications:p.certifications||[]});setError('');};
  const toggleSkill=(skill)=>setForm(old=>{const skills=old.skills.includes(skill)?old.skills.filter(s=>s!==skill):[...old.skills,skill];return {...old,skills,certifications:old.certifications.filter(s=>skills.includes(s))}});
- const saveEdit=async e=>{e.preventDefault();setBusy(true);setError('');try{const creating=editing==='new';const r=creating?await api('masterRegistryCreate',{staff:form}):await api('masterRegistryUpdate',{id:editing,changes:form});setNotice(r.message);setEditing(null);if(creating){setQuery('');setStatusFilter('active');}await refresh()}catch(err){setError(err.message)}finally{setBusy(false)}};
+ const saveEdit=async e=>{e.preventDefault();setBusy(true);setError('');try{const creating=editing==='new';const r=creating?await api('masterRegistryCreate',{staff:form}):await api('masterRegistryUpdate',{id:editing,changes:form});setNotice(r.message);setEditing(null);if(creating){setQuery('');setStatusFilter(form.status);}await refresh()}catch(err){setError(err.message)}finally{setBusy(false)}};
  return <section className="ti-planning-card ti-master">
   <div className="ti-master-hero"><p className="ti-master-eyebrow">PESSOAS · GESTÃO</p><h2>Cadastro Mestre</h2><p>Uma única base de colaboradores. Contas de acesso e fichas profissionais são independentes.</p></div>
   <div className="ti-master-directory-heading"><div><p className="ti-master-eyebrow">EQUIPE DA UNIDADE</p><h3>Colaboradores</h3><p>Consulte e edite as fichas da equipe.</p></div><button type="button" className="ti-master-primary" onClick={openCreate} disabled={busy||!data}>+ Novo colaborador</button></div>
@@ -81,11 +81,10 @@ export default function MasterRegistry({membership={}}){
      {days.slice(1).map((day,index)=><option key={day} value={index+1}>{day}</option>)}
     </select>
    </label>
-   {editing!=='new'&&<><fieldset><legend>Habilidades confirmadas</legend>{(skillOptions[form.sector]||[]).map(skill=><label key={skill} className="ti-master-check"><input type="checkbox" checked={form.skills.includes(skill)} onChange={()=>toggleSkill(skill)}/>{skill}</label>)}</fieldset>
+   <fieldset><legend>Habilidades confirmadas</legend>{(skillOptions[form.sector]||[]).map(skill=><label key={skill} className="ti-master-check"><input type="checkbox" checked={form.skills.includes(skill)} onChange={()=>toggleSkill(skill)}/>{skill}</label>)}</fieldset>
    <fieldset><legend>Certificações validadas</legend>{form.skills.map(skill=><label key={skill} className="ti-master-check"><input type="checkbox" checked={form.certifications.includes(skill)} onChange={()=>setForm(old=>({...old,certifications:old.certifications.includes(skill)?old.certifications.filter(x=>x!==skill):[...old.certifications,skill]}))}/>{skill}</label>)}</fieldset>
-   <label>Situação <select value={form.status} onChange={e=>setForm(old=>({...old,status:e.target.value}))}><option value="active">Ativo</option><option value="inactive">Desligado</option></select></label>
-   </>}
-   {editing==='new'&&<p>Ficha ativa, sem conta vinculada. Habilidades podem ser preenchidas depois.</p>}
+   <label>Situação <select value={form.status} onChange={e=>setForm(old=>({...old,status:e.target.value}))}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></label>
+   {editing==='new'&&<p>Sem conta vinculada. A situação escolhida define a disponibilidade para novas operações.</p>}
    {error&&<p role="alert">{error}</p>}
    <p>Não altera a conta de acesso nem as escalas já publicadas.</p>
    <button type="submit" className="ti-master-primary" disabled={busy}>{editing==='new'?'Cadastrar colaborador':'Salvar ficha'}</button>
