@@ -3,7 +3,7 @@ import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/o
 import './roster-board.css';
 import CoverageMonth from './CoverageMonth.jsx';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
-import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage} from './coverage-board-state.js';
+import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage,matchesCoverageRevision} from './coverage-board-state.js';
 import {monthDates} from '../server/schedules/rules.js';
 import {restaurantDay} from '../shared/operation-day.js';
 
@@ -155,7 +155,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
  const date=chosenDate.startsWith(period+'-')?chosenDate:'';
  const current=result?.planId===plan?.id&&result?.date===date?result:null;
  const cards=(current?.evaluation.shifts||[]).map(row=>{
-  const matches=data.proposals.filter(p=>p.operational&&p.planId===plan.id&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
+  const matches=data.proposals.filter(p=>p.operational&&p.planId===plan.id&&matchesCoverageRevision(p,plan)&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
   const recurring=current.evaluation.recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);
   const intervals=current.evaluation.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
    (!row.window||item.start<row.window.end&&item.end>row.window.start));
