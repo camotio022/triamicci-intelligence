@@ -4,6 +4,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useState} from 'react';
 import './coverage.css';
 import PageHeading from './ui/PageHeading.jsx';
+import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import OperationalCoverage,{CoverageSettlement} from './OperationalCoverage.jsx';
 import {CoveragePolicyForm,coverageSettingsSections} from './CoveragePolicyForm.jsx';
 import {Plus,X,Check} from 'lucide-react';
@@ -36,17 +37,18 @@ function BoardProposal({item,run,busy}){
   <CoverageSettlement proposal={item} busy={busy} run={run} request={request}/>
  </section>;
 }
-export default function CoverageConsole({membership,focus,userId}){
+export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [requestNotes,setRequestNotes]=useState({});
  const [screen,setScreen]=useState('board');
+ const [impactVersion,setImpactVersion]=useState(0);
  const [settingsTab,setSettingsTab]=useState('calendar'),[addingRequirement,setAddingRequirement]=useState(false);
 
  const [payrollDays,setPayrollDays]=useState('');
  const [individual,setIndividual]=useState({});
  const [individualId,setIndividualId]=useState('');
  const [ratesEdit,setRatesEdit]=useState(null),[requirements,setRequirements]=useState([]),[newRequirement,setNewRequirement]=useState({sector:'cozinha',weekday:6,start:'12:00',end:'14:00',minimum:4,skill:''});
- const load=useCallback(async(silent=false)=>{try{const result=await request('dashboard');setData(result);if(!silent){setRatesEdit(result.rates);setIndividual(result.individualRates||{});setPayrollDays(result.payroll?.daysAfter??'');setRequirements(result.requirements||[]);}setError('')}catch(e){setError(e.message)}},[]);
+ const load=useCallback(async(silent=false)=>{try{const result=await request('dashboard');setData(result);setImpactVersion(v=>v+1);if(!silent){setRatesEdit(result.rates);setIndividual(result.individualRates||{});setPayrollDays(result.payroll?.daysAfter??'');setRequirements(result.requirements||[]);}setError('')}catch(e){setError(e.message)}},[]);
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['coverage','team','schedules'],refreshKey:membership.role});
 
  const run=async(fn)=>{setBusy(true);setError('');setNotice('');try{const d=await fn();setNotice(d.message);await load(true);return d}catch(e){setError(e.message)}finally{setBusy(false)}};
@@ -56,7 +58,7 @@ export default function CoverageConsole({membership,focus,userId}){
   {[['board','Quadro'],['history','Pendências e histórico'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
    <button type="button" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}>{label}</button>)}
  </nav>}/>
- <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy}
+ <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} showImpact={screen==='board'} impactVersion={impactVersion}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}
   preferenceKey={'ti:coverage-board:'+userId+':'+membership.unitId} renderProposal={item=><BoardProposal key={item.id} item={item} run={run} busy={busy}/>}/></div>
  {error&&<p role="alert" className="team-error">{error}</p>}{notice&&<p role="status" className="team-notice">{notice}</p>}
@@ -73,6 +75,7 @@ export default function CoverageConsole({membership,focus,userId}){
   <div className="ti-settings-content" hidden={settingsTab==='rates'}>
    <CoveragePolicyForm initial={data.operationalPolicy} people={data.people} busy={busy} section={settingsTab} onSectionChange={setSettingsTab} save={policy=>run(()=>request('operationalPolicy',{policy}))}/>
   </div>
+  {screen==='settings'&&settingsTab==='recurring'&&<RecurringDraftImpact plans={data.plans} preferredId={focus?.planId} policy={data.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion}/>}
   {settingsTab==='team'&&<section className="ti-settings-block ti-settings-minimums">
    <header><div><h4>Mínimos por horário e habilidade</h4><p>Reforce a equipe em horários específicos. Salve esta lista separadamente das regras gerais.</p></div><span className="ti-settings-count">{requirements.length}</span></header>
    {requirements.length?<div className="ti-settings-list">{requirements.map((r,i)=><article className="ti-settings-requirement" key={i}><div><strong>{sectors[r.sector]} · {['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][r.weekday]}</strong><small>{r.start}–{r.end} · {r.skill||'Qualquer habilidade'}</small></div><span className="ti-settings-count">{r.minimum} pessoas</span><button type="button" className="ti-settings-action remove" disabled={busy} aria-label={'Remover mínimo '+(i+1)} onClick={()=>setRequirements(v=>v.filter((_,j)=>j!==i))}><X size={16}/></button></article>)}</div>:<p className="ti-settings-empty">Nenhuma regra adicional cadastrada.</p>}
