@@ -89,3 +89,5 @@
  .ti-master-person-secondary small{font-size:11px!important}
  .ti-master-directory-heading h3{font-size:19px}
 }
+
+.ti-master-journey{border:1px solid var(--ti-line);border-radius:12px;padding:12px;min-width:0}.ti-master-journey summary{cursor:pointer;font-weight:700}.ti-master-journey>div{padding:8px 0;border-bottom:1px solid var(--ti-line)}.ti-master-time-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ti-master-time-grid input{width:100%;min-width:0}
