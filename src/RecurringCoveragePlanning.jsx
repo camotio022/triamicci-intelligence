@@ -1,14 +1,16 @@
 import React,{useMemo,useState} from 'react';
 import {recurringCoverageForecast,recurringJourneyIssues} from '../server/schedules/recurring-coverage.js';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
-const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto'};
+const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto',extra_review:'Reforço adicional a revisar'};
 const money=n=>n==null?'Taxa a definir':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile,initialOpen=false,onSave,hasUnsaved=false,canSave=true}){
- const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState('');
+export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile,initialOpen=false,onSave,hasUnsaved=false,canSave=true,onReviewExtra}){
+ const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState(''),[filter,setFilter]=useState('all');
  const today=restaurantDay();
  const input={period,people,plans,policy,rates,individualRates,today};
  const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries,today]);
  const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
+ const extra=rows.filter(r=>r.state==='extra_review');
+ const visible=rows.filter(r=>filter==='all'||r.state===filter);
  const costRows=rows.filter(r=>r.state==='ready'||r.state==='scheduled');
  const total=costRows.reduce((sum,r)=>sum+(r.estimate||0),0);
  const missing=costRows.filter(r=>r.estimate==null).length;
@@ -25,18 +27,20 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
   if(candidates.length)updateRoster(next);
   setReviewKey('');setMessage(candidates.length+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
  };
- return <details className="ti-planning-card ti-roster-record" open={initialOpen||undefined}>
+ return <details className="ti-planning-card ti-roster-record ti-recurring-review" open={initialOpen||undefined}>
   <summary>Coberturas fixas previstas · {rows.length}</summary>
-  <p>A previsão acompanha as folgas reais. Remanejar não significa dobrar o turno: só é permitido quando outro cozinheiro mantém o turno de origem. Não confirma presença nem pagamento.</p>
+  <p>A previsão acompanha as folgas reais. Remanejamento troca o turno; reforço adicional mantém a jornada habitual e exige revisão no quadro de Cobertura. Não confirma presença nem pagamento.</p>
   <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong>{rows.some(r=>r.state==='scheduled')&&<span> · {rows.filter(r=>r.state==='scheduled').length} aplicada(s)</span>}</p>
   <p>Taxas estimadas das jornadas previstas/elegíveis: {money(total)}{missing?' + '+missing+' sem valor definido':''}. Não gera cobrança automaticamente.</p>
   {rows.length===0&&<p>Nenhuma ocorrência nas folgas deste mês. Confira as regras em Cobertura → Configurações.</p>}
   {issues.length>0&&<p role="alert">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
-  <div>{rows.map((r,i)=><article className="ti-schedule-list-item" key={r.date+'|'+r.coverId+'|'+r.absentId+'|'+i}>
-   <div><strong>{r.date.split('-').reverse().join('/')} · {r.coverName}</strong><p>{r.absentName} de folga · {r.shift==='manha'?'Manhã':'Noite'}</p><small>{labels[r.state]} · {r.reason}</small>{r.journey&&<p>{r.journey.start}–{r.journey.end} · {money(r.estimate)}</p>}{r.state==='blocked'&&<p>{r.alternatives?.length?'Alternativas possíveis: '+r.alternatives.join(', ')+'.':'Sem alternativa automática; confira o quadro de Cobertura.'}</p>}</div>
+  {extra.length>0&&<p>{extra.length} reforço(s) adicional(is) a revisar no quadro.</p>}
+  {rows.length>0&&<nav className="ti-recurring-filters" aria-label="Filtrar coberturas previstas">{[['all','Todas'],['ready','Elegíveis'],['blocked','Bloqueadas'],['extra_review','Reforços'],['scheduled','Aplicadas']].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</nav>}
+  <div className="ti-recurring-review-list">{visible.map((r,i)=><article className="ti-schedule-list-item" key={r.date+'|'+r.coverId+'|'+r.absentId+'|'+i}>
+   <div><strong>{r.date.split('-').reverse().join('/')} · {r.coverName}</strong><small>{r.absentName} de folga · {r.shift==='manha'?'Manhã':'Noite'}</small><span className="ti-recurring-state" data-state={r.state}>{labels[r.state]}</span><small>{r.reason}</small>{r.extra&&<p>Habitual {r.extra.first.start}–{r.extra.first.end} · Reforço {r.extra.second.start}–{r.extra.second.end}{r.extra.coveredStartRequired?' · Confirme a cobertura do início do turno':''}</p>}{r.state==='extra_review'&&<><button type="button" disabled={!onReviewExtra} onClick={()=>onReviewExtra(r)}>Revisar reforço no quadro</button>{!onReviewExtra&&<small>Salve o rascunho para abrir a análise.</small>}</>}{r.journey&&<p>{r.journey.start}–{r.journey.end} · {money(r.estimate)}</p>}{r.state==='blocked'&&<p>{r.alternatives?.length?'Alternativas possíveis: '+r.alternatives.join(', ')+'.':'Sem alternativa automática; confira o quadro de Cobertura.'}</p>}</div>
   </article>)}</div>
-  {editable&&ready.length===0&&<p role="status">Nenhum remanejamento elegível agora. Confira os motivos acima; uma dobra integral precisa de análise separada.</p>}
-  {editable&&<><label><input type="checkbox" checked={reviewed} disabled={!ready.length||issues.length>0} onChange={e=>setReviewKey(e.target.checked?reviewSignature:'')}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!ready.length||!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
+  {editable&&ready.length===0&&<p role="status">Nenhum remanejamento elegível agora. {extra.length?'Revise os reforços adicionais no quadro.':'Confira os motivos acima.'}</p>}
+  {editable&&<><label className="ti-recurring-confirm"><input type="checkbox" checked={reviewed} disabled={!ready.length||issues.length>0} onChange={e=>setReviewKey(e.target.checked?reviewSignature:'')}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!ready.length||!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
   {message&&<p role="status">{message}</p>}
   {editable&&hasUnsaved&&onSave&&<><p>As alterações ainda não foram salvas. O quadro de cobertura usa a última versão gravada.</p><button type="button" disabled={!canSave||issues.length>0} onClick={onSave}>Salvar rascunho com coberturas</button></>}
  </details>;
