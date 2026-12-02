@@ -119,11 +119,12 @@ export default async function handler(req,res) {
       const legacyRef=legacyId?unit.collection('rosterEntries').doc(legacyId):null;
       let conflict=false,limit=false,legacyConflict=false;
       await db.runTransaction(async tx=>{
-        const [actorDoc,all,legacy]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(registry.limit(200)),legacyRef?tx.get(legacyRef):Promise.resolve(null)]);
+        const [actorDoc,all,legacy,accounts]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(registry.limit(200)),legacyRef?tx.get(legacyRef):Promise.resolve(null),staff.email?tx.get(db.collection('memberships').where('unitId','==',actingMember.unitId).limit(201)):Promise.resolve(null)]);
         if(!actorDoc.exists||actorDoc.data().status!=='active'||actorDoc.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(actorDoc.data().role))throw Error('FORBIDDEN');
-        conflict=all.docs.some(d=>d.id===id)||staffIdentityConflict(all.docs.map(d=>d.data()),staff);
+        const accountIds=new Set(accounts?.docs.filter(d=>normalizeStaffEmail(d.data().email||'')===staff.email).map(d=>d.id)||[]);
+        conflict=all.docs.some(d=>d.id===id||accountIds.has(d.data().accountUid))||staffIdentityConflict(all.docs.map(d=>d.data()),staff);
         legacyConflict=Boolean(legacyRef&&(!legacy?.exists||legacy.data().registryId||normalizeStaffName(legacy.data().name)!==staff.normalizedName||normalizeStaffEmail(legacy.data().email||'')!==staff.email));
-        limit=all.size>=199;
+        limit=all.size>=199||(accounts?.size||0)>200;
         if(conflict||limit||legacyConflict)return;
         tx.create(ref,{...staff,createdBy:actor.uid,createdAt:now,updatedAt:now,...(legacyId?{legacyRosterId:legacyId}:{})});
         if(legacyRef)tx.update(legacyRef,{registryId:id,convertedAt:now,convertedBy:actor.uid});
@@ -134,6 +135,26 @@ export default async function handler(req,res) {
       if(legacyConflict)return send(res,409,'Pré-cadastro alterado ou já convertido. Atualize a lista.');
       if(limit)return send(res,409,'Limite de fichas atingido.');
       return send(res,201,'Colaborador cadastrado sem vínculo de conta.',{id});
+    }
+    if(action==='masterRegistryReconcileLegacy'){
+      if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência concilia pré-cadastros.');
+      const {id,legacyId,confirm}=req.body||{};
+      if(confirm!==true||typeof id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||typeof legacyId!=='string'||!/^[a-f0-9]{64}$/.test(legacyId))return send(res,400,'Confira a ficha e confirme a identidade.');
+      const unit=db.collection('units').doc(actingMember.unitId),legacyRef=unit.collection('rosterEntries').doc(legacyId),staffRef=unit.collection('staffRegistry').doc(id),now=new Date();
+      let reconciled=false;
+      await db.runTransaction(async tx=>{
+        const [manager,legacy,staff]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(legacyRef),tx.get(staffRef)]);
+        if(!manager.exists||manager.data().status!=='active'||manager.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(manager.data().role))throw Error('FORBIDDEN');
+        reconciled=false;
+        if(!legacy.exists||!staff.exists||legacy.data().registryId)return;
+        const old=legacy.data(),person=staff.data();
+        if(normalizeStaffName(old.name)!==normalizeStaffName(person.name)&&(!old.email||normalizeStaffEmail(old.email)!==normalizeStaffEmail(person.email||'')))return;
+        tx.update(legacyRef,{registryId:id,convertedAt:now,convertedBy:actor.uid});
+        tx.create(db.collection('auditLogs').doc(),{event:'staff.legacy_reconciled',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,legacyId,at:now});
+        signalUnitChange(tx,db,actingMember.unitId,['team','profile']);
+        reconciled=true;
+      });
+      return reconciled?send(res,200,'Pré-cadastro conciliado sem criar outra ficha.'):send(res,409,'Não foi possível confirmar a correspondência. Confira os dados e atualize a lista.');
     }
     if(action==='masterRegistryUpdate'){
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência edita fichas.');
