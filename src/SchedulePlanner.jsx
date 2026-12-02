@@ -114,7 +114,17 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  };
  const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
  const effectivePolicy=chosen&&chosen.status!=='draft'?policyForSchedule(chosen,coveragePolicy):coveragePolicy;
- const critical=essentialCoverageIssues({period,entries:boardEntries,people,operatingExceptions:effectivePolicy.operatingExceptions});
+ const [reinforcementReview,setReinforcementReview]=useState(null);
+ const [reinforcementError,setReinforcementError]=useState('');
+ const reviewEnabled=Boolean(chosen&&!chosen.archivedAt&&['draft','in_review','approved'].includes(chosen.status)&&!hasUnsaved&&(coveragePolicy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode)));
+ useEffect(()=>{
+  let active=true;setReinforcementReview(null);setReinforcementError('');
+  if(reviewEnabled)call('reviewReinforcements',{id:chosen.id}).then(result=>{if(active)setReinforcementReview(result)}).catch(e=>{if(active)setReinforcementError(e.message)});
+  return()=>{active=false};
+ },[reviewEnabled,chosen?.id,chosen?.revision,plans,coveragePolicy]);
+ const reinforcements=chosen?.status==='published'?chosen.coverageReinforcements||[]:
+  reviewEnabled&&reinforcementReview?.id===chosen.id&&reinforcementReview?.revision===chosen.revision?reinforcementReview.reinforcements||[]:[];
+ const critical=essentialCoverageIssues({period,entries:boardEntries,people,operatingExceptions:effectivePolicy.operatingExceptions,reinforcements});
  const revise=async p=>{if(!p.roster)return;if(hasUnsaved&&!await askConfirmation('Descartar alterações do rascunho atual?'))return;reset(p.period);setTitle(p.title);setRoster(p.roster);setRosterDirty(true);setTitleDirty(true);setScheduleView('active');};
  const archivedPlans=plans.filter(p=>p.archivedAt);
  const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
@@ -135,7 +145,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
-  {chosen?.status==='approved'&&<button disabled={busy||critical.length>0} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
+  {chosen?.status==='approved'&&<button disabled={busy||critical.length>0||(reviewEnabled&&!reinforcementReview&&!reinforcementError)} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
   {['in_review','approved'].includes(chosen?.status)&&<button disabled={busy} type="button" onClick={()=>transition('returnDraft')}>Devolver ao rascunho</button>}
   {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
@@ -151,6 +161,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
+ {reinforcementError&&reviewEnabled&&<p role="status">Não foi possível revalidar os reforços. Nenhuma previsão adicional foi creditada. {reinforcementError}</p>}
+ {reinforcements.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Reforços integrais {chosen?.status==='published'?'publicados':'aprovados'} · {reinforcements.length}</summary><p>O turno habitual continua na escala. Somente reforços integrais revalidados entram no cálculo essencial; presença e pagamento permanecem separados.</p>{reinforcements.map(r=><article key={r.id} className="ti-schedule-list-item"><strong>{r.date.split('-').reverse().join('/')} · {r.name}</strong><small>{r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</small></article>)}</details>}
  {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
   entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
