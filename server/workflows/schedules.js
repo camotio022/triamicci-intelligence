@@ -38,10 +38,11 @@ async function neighbourSchedules(tx,unit,period,includeAdjacent=false){
 }
 
 async function reviewReinforcements(tx,unit,plan,people,policy,approvedLeaves){
+ if(!(policy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode)))return {reinforcements:[],proposals:[]};
  const proposals=await tx.get(unit.collection('coverageProposals').where('planId','==',plan.id).limit(301));
  if(proposals.size>300)throw Error('HISTORY_LIMIT');
- const candidates=proposals.docs.map(d=>({...d.data(),id:d.id})).filter(p=>p.status==='approved'&&p.first&&p.planRevision===plan.revision);
- if(!candidates.length)return {reinforcements:[],proposals:[]};
+ const candidates=proposals.docs.map(d=>({...d.data(),id:d.id})).filter(p=>p.status==='approved'&&p.planRevision===plan.revision);
+ if(!candidates.some(p=>p.first))return {reinforcements:[],proposals:[]};
  const plans=await neighbourSchedules(tx,unit,plan.period,true);
  const reinforcements=verifiedRecurringReinforcements({plan,people,plans,policy,proposals:candidates,approvedLeaves});
  return {reinforcements,proposals:candidates.filter(p=>reinforcements.some(r=>r.id===p.id))};
