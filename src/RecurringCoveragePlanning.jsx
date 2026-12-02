@@ -5,8 +5,9 @@ const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',sch
 const money=n=>n==null?'Taxa a definir':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile}){
  const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState('');
- const input={period,people,plans,policy,rates,individualRates,today:restaurantDay()};
- const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries]);
+ const today=restaurantDay();
+ const input={period,people,plans,policy,rates,individualRates,today};
+ const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries,today]);
  const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
  const costRows=rows.filter(r=>r.state==='ready'||r.state==='scheduled');
  const total=costRows.reduce((sum,r)=>sum+(r.estimate||0),0);

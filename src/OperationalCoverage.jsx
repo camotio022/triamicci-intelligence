@@ -397,7 +397,7 @@ export function CoveragePolicyForm({initial,people,save,busy}){
     <button type="button" onClick={()=>set('recurring',value.recurring.filter((_,index)=>i!==index))}>Remover cobertura fixa</button>
    </div>;
   })}
-  <div className="ti-cov-actions"><button type="button" onClick={()=>set('recurring',[...value.recurring,{absentId:'',coverId:'',paid:false,planning:true}])}>Adicionar cobertura fixa</button>
+  <div className="ti-cov-actions"><button type="button" onClick={()=>set('recurring',[...value.recurring,{absentId:'',coverId:'',paid:false,planning:false}])}>Adicionar cobertura fixa</button>
    <button type="submit" disabled={busy||value.recurring.some(r=>r.weekdays?.length===0)}>Salvar regras operacionais</button></div>
  </form>;
 }
