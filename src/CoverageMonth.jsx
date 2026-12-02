@@ -3,7 +3,7 @@ import React,{useEffect,useState} from 'react';
 const labels={cozinha:'Cozinha',frente:'Frente',manha:'Manhã',noite:'Noite'};
 const short=date=>date.slice(8,10)+'/'+date.slice(5,7);
 
-export default function CoverageMonth({plan,request,selected,choose,today,alerts,onOpenAlert,proposals,shift='todos',sector='todos'}){
+export default function CoverageMonth({plan,request,selected,choose,today,alerts,onOpenAlert,proposals,policy,shift='todos',sector='todos'}){
  const [state,setState]=useState(null),[error,setError]=useState(''),[mode,setMode]=useState('sundays'),[attempt,retry]=useState(0);
  const id=plan?.id,version=plan?.updatedAt;
  useEffect(()=>{
@@ -13,7 +13,7 @@ export default function CoverageMonth({plan,request,selected,choose,today,alerts
   request('assessMonth',{planId:id}).then(result=>{if(active)setState({id,month:result.month});})
    .catch(e=>{if(active)setError(e.message);});
   return ()=>{active=false;};
- },[id,version,request,attempt,alerts,proposals]);
+ },[id,version,request,attempt,alerts,proposals,policy]);
  if(!plan)return null;
  const month=state&&state.id===id?state.month:null;
  const matchesScope=item=>(shift==='todos'||item.shift===shift)&&(sector==='todos'||item.sector===sector);
@@ -68,6 +68,7 @@ export default function CoverageMonth({plan,request,selected,choose,today,alerts
        <strong>{day.sunday?'Dom. ':day.holiday?'Feriado · ':''}{short(day.date)}</strong>{status&&<span className="count" data-confirmed={Boolean(risk?.confirmedDeficit)}>{status}</span>}
       </button>
       <div className="day-body"><small>{day.date<today?'Histórico · ':''}{day.closed?'Unidade fechada':day.unplanned?'Sem lançamentos':risk?labels[risk.sector]+' · '+labels[risk.shift]:'Cobertura prevista'}</small>
+       {risk&&<small>{[risk.roleGap?'Falta profissional indispensável':null,risk.headcountGap?risk.headcountGap+' vaga(s) de equipe':null,risk.skillGap?'Habilidade insuficiente':null,risk.intervalGap?'Horários a reforçar':null].filter(Boolean).join(' · ')}</small>}
        {day.recurringFees>0&&<small>{day.recurringFees} fixa(s) com taxa</small>}</div>
      </article>;
     })}</div>
