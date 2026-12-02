@@ -21,7 +21,7 @@ function options(row,person){
  const assignment=wholeTurnAssignment(row,person);
  const blocked=assignment?.first&&reviewCoverageAssignment(assignment).state==='blocked';
  const helps=row.roleGap&&person.matchesRole||row.headcountGap&&person.countsForMinimum||row.skillGap&&person.skillConfirmed;
- const reason=!helps?'Não cobre a função ou vaga que falta':!assignment?'Sem horário compatível com o turno':blocked?'A jornada somada ultrapassa o limite de revisão':!person.hasAccount?'Conta ainda não vinculada à ficha':'';
+ const reason=!helps?'Não cobre a função ou vaga que falta':!assignment?'Sem horário compatível com o turno':blocked?'A jornada somada ultrapassa o limite de revisão':'';
  return {assignment,available:!reason,reason};
 }
 const problems=(row,impact)=>[
@@ -120,12 +120,13 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
     {assignment.first&&<p>Jornada habitual · {hours(assignment.first)}</p>}
     <p>{assignment.first&&estimate!==0?'Período previsto da taxa':'Horário do reforço'} · {hours(assignment.second)} · {estimate===0?'Sem taxa':feeMoney(estimate)}</p>
     {partial&&<label className="ti-cov-check"><input type="checkbox" checked={coveredStart} onChange={event=>setCoveredStart(event.target.checked)}/>Confirmei quem cobre {row.window.start}–{assignment.second.start}</label>}
-    <label>Motivo do convite<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
+    {!person.hasAccount&&<p>Sem conta vinculada: registre a proposta e confirme o aceite diretamente com o colaborador antes da aprovação.</p>}
+    <label>Motivo da cobertura<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
     <button type="button" disabled={busy||note.trim().length<10||partial&&!coveredStart} onClick={async()=>{
      const response=await run(()=>request('inviteShift',{planId:plan.id,date,sector:row.sector,shift:row.shift,staffId:person.uid,reason:note,coveredStart}));
      setFailure(!response);
      if(response){setSelected('');setCoveredStart(false);}
-    }}>Enviar convite</button>
+    }}>{person.hasAccount?'Enviar convite':'Registrar proposta'}</button>
 
    </div>}
   </section>}
