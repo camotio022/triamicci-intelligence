@@ -6,7 +6,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
-import {carryFiveTwoRoster,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
+import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
@@ -22,7 +22,11 @@ async function coverageApi(){
  return requestJson('/api/coverage/manage',{action:'planningRules'},{sessionMessage:'Faça login novamente.',formatError:data=>data.message});
 }
 async function membersApi(){
- const token=await auth.currentUser?.getIdToken();const r=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'profiles'})});const d=await r.json();if(!r.ok)throw Error(d.message);const staff=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'masterRegistryPreview'})});const sd=await staff.json();if(!staff.ok)throw Error(sd.message||'Cadastro Mestre indisponível.');return {activated:!!sd.activated,registeredCount:(sd.registry||[]).filter(p=>p.status==='active').length,people:sd.activated?(sd.registry||[]).filter(p=>p.status==='active').map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,sundayFixedWeekday:p.sundayFixedWeekday,registry:true})):d.members||[]};
+ const call=action=>requestJson('/api/members/manage',{action},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Cadastro Mestre indisponível.'});
+ const sd=await call('masterRegistryPreview');
+ const registry=(sd.registry||[]).filter(p=>p.status==='active');
+ const people=sd.activated?registry.map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,sundayFixedWeekday:p.sundayFixedWeekday,registry:true})):(await call('profiles')).members||[];
+ return {activated:!!sd.activated,registeredCount:registry.length,people};
 }
 const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
 export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId}){
@@ -50,9 +54,9 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const rawRoster=!selected&&!rosterDirty?inherited:roster;
  const boundary=useMemo(()=>inheritBoundaryPairs({period,roster:rawRoster,plans,members:people}),[period,rawRoster,plans,people]);
  const {lockedWeeks}=boundary;
- const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:{
+ const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:reconcileDraftStaff({
   ...boundary.roster,sundayPolicy:'replacement',sundayFixed:{...inherited.sundayFixed,...rawRoster.sundayFixed},
- },[rawRoster,inherited,plans,selected,boundary]);
+ },people),[rawRoster,inherited,plans,selected,boundary,people]);
  const chosen=plans.find(x=>x.id===selected);
  const validMonth=monthDates(period).length>0;
  const reconcile=useCallback(next=>{

@@ -6,7 +6,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
   for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4179/qa/v4-mobile.html')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({headless:true});
   for(const width of [320,390,768,1280]){
-   const page=await browser.newPage({viewport:{width,height:width>720?1200:900}}),errors=[],counts=[],reads=[],finishes=[];let savedRoster, activeScreen, rejectRosterLoad=width===390;page.on('pageerror',e=>errors.push(e.message));
+   const page=await browser.newPage({viewport:{width,height:width>720?1200:900}}),errors=[],counts=[],reads=[],finishes=[];let savedRoster, createdStaff, activeScreen, rejectRosterLoad=width===390;page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',route=>{const b=route.request().postDataJSON()||{};reads.push({path:new URL(route.request().url()).pathname,action:b.action});const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());const a='c'.repeat(40),out='d'.repeat(40);const product={id:a,name:'Frango grelhado',status:'active',unit:'un',physicalUnit:'un',physicalBalance:{reserve:50,rotation:0,total:50,unit:'un',at:new Date().toISOString()}};
     const base={message:'Consulta de teste',shipments:[],people:[],accounts:[],claims:[],notifications:[],members:[],orders:[],signals:[],products:[product,{...product,id:out,name:'Parmegiana',physicalBalance:{reserve:0,rotation:0,total:0,unit:'un'}}],catalog:[],registry:[{id:'qa-user',accountUid:'qa-user',name:'Pessoa de teste',status:'active',sector:'cozinha',shift:'manha'}],schedules:[{id:'official',period:today.slice(0,7),status:'published',entries:[{uid:'qa-user',date:today,type:'work',name:'Pessoa de teste'}]}],presence:[],tasks:[{id:'abcdefghijklmnopqrst',recipeId:'parmegiana',recipeName:'Parmegiana de frango',day:previousProductionDay(today),plannedQuantity:30,status:'pending'}],recipes:[{id:'parmegiana',name:'Parmegiana de frango',yieldQuantity:1,outputProductId:out,version:1,lines:[{productId:a,quantity:1,substitutes:[]}]}],runs:[{id:'qa-today',recipeName:'Produção de hoje',portions:1,at:new Date().toISOString(),items:[]},{id:'qa-old',recipeName:'Produção da semana passada',portions:1,at:new Date(Date.now()-7*86400000).toISOString(),items:[]}],items:[{id:'notice',title:'Conferência das entregas',body:'Conferir itens e validade antes de encaminhar para aprovação.',priority:'important',publishedByName:'Gestão da unidade',publishedAt:new Date().toISOString()}],requests:[],closures:[],investigations:[],professional:{name:'Pessoa de teste',skills:[],certifications:[],availability:[]},personal:{},recognition:{},proposals:[],record:null,day:today,complete:true,entry:null,nextOff:null,pending:false,official:false,report:null};
     if(b.action==='list'&&route.request().url().includes('/api/production/manage')){
@@ -14,6 +14,15 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      base.blockedRecipes=[{id:'blocked',name:'Preparação bloqueada',errors:['Matéria-prima desativada no catálogo.']}];
     }
     if(b.action==='list'&&(route.request().url().includes('/api/products/manage')||b.includeProducts&&route.request().url().includes('/api/production/manage')))base.products.push({id:'e'.repeat(40),name:'Tilápia em kg',unit:'kg',physicalUnit:'kg',status:'active'},{id:'f'.repeat(40),name:'Isca pronta',unit:'un',physicalUnit:'un',status:'active',lotTrackingMode:'per_lot'});
+    if(b.action==='masterRegistryPreview'&&activeScreen==='Cadastro'){
+     base.activated=true;
+     if(createdStaff)base.registry.push(createdStaff);
+    }
+    if(b.action==='masterRegistryCreate'){
+     createdStaff={...b.staff,id:'new-staff-qa',accountUid:null};
+     Object.assign(base,{id:createdStaff.id,message:'Colaborador cadastrado'});
+    }
+    if(b.action==='masterRegistryUpdate'&&createdStaff?.id===b.id){createdStaff={...createdStaff,...b.changes};}
     if(b.action==='masterRegistryPreview'&&activeScreen==='Escalas'){
      base.activated=true;
      base.registry[0].sundayFixedWeekday=2;
@@ -277,6 +286,27 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);
      await page.keyboard.press('Shift+Tab');assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);
      await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);
+     await page.getByRole('button',{name:'+ Novo colaborador',exact:true}).click();
+     const create=page.getByRole('dialog',{name:'Novo colaborador'});
+     await create.getByLabel('Nome completo').fill('Nova pessoa de teste');
+     await create.getByLabel('Cargo',{exact:true}).fill('Cozinheiro');
+     assert.equal(await create.getByLabel('Situação',{exact:true}).inputValue(),'active');
+     assert.equal(await create.getByLabel('E-mail (opcional)').inputValue(),'');
+     await create.getByLabel('Situação',{exact:true}).selectOption('inactive');
+     await create.getByRole('button',{name:'Cadastrar colaborador',exact:true}).click();
+     await page.getByText('Nova pessoa de teste',{exact:true}).waitFor();
+     assert.equal(createdStaff.status,'inactive');
+     assert.equal(createdStaff.accountUid,null);
+     const card=page.locator('.ti-master-person').filter({hasText:'Nova pessoa de teste'});
+     await card.getByRole('button',{name:'Abrir ficha',exact:true}).click();
+     const edit=page.getByRole('dialog',{name:'Editar ficha do Cadastro Mestre'});
+     await edit.getByLabel('Situação',{exact:true}).selectOption('active');
+     await edit.getByRole('button',{name:'Salvar ficha',exact:true}).click();
+     await edit.waitFor({state:'hidden'});
+     await page.getByLabel('Filtrar por situação',{exact:true}).selectOption('active');
+     await page.getByText('Nova pessoa de teste',{exact:true}).waitFor();
+     assert.equal(createdStaff.status,'active');
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     }
     if(screen==='Navegação'){
      assert.equal(await page.getByRole('navigation',{name:'Atalhos rápidos'}).count(),0);

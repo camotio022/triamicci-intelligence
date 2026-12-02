@@ -8,13 +8,12 @@ import {attachProfileAvatars} from '../../server/team/profile-avatar.js';
 import checklistsWorkflow from '../../server/checklists/handler.js';
 import {sendQuotaError} from '../../server/quota-error.js';
 import {signalUnitChange} from '../../server/live-signal.js';
-import {staffSeed,reconcileStaff,normalizeStaffName,defaultStaffAvailability} from '../../server/team/master-registry.js';
+import {staffSeed,reconcileStaff,normalizeStaffName,defaultStaffAvailability,validateManualStaff,normalizeStaffEmail,staffIdentityConflict} from '../../server/team/master-registry.js';
 import schedulesWorkflow from '../../server/workflows/schedules.js';
 import attendanceWorkflow from '../../server/workflows/attendance-v31.js';
 import muralWorkflow from '../../server/workflows/mural.js';
 import labelsWorkflow from '../../server/workflows/labels.js';
 import {createHash,randomUUID} from 'node:crypto';
-import {validateRosterEntry} from '../../server/team/roster-rules.js';
 import {validatePersonalProfile,earnedRecognition} from '../../server/team/personal-rules.js';
 import {profileChanges,professionalNotice} from '../../server/team/ux-rules.js';
 import {validateProfessionalProfile,canManageProfessionalProfile,invalidNewSectorSkills,eligibleSkills} from '../../server/team/profile-rules.js';
@@ -109,16 +108,65 @@ export default async function handler(req,res) {
       const snap=await db.collection('units').doc(actingMember.unitId).collection('staffRegistryClaims').limit(200).get();
       return send(res,200,'Solicitações de vínculo carregadas.',{claims:snap.docs.filter(d=>d.data().status==='pending').map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString?.()||null}))});
     }
+    if(action==='masterRegistryCreate'){
+      if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência cadastra colaboradores.');
+      const staff=validateManualStaff(req.body?.staff);
+      if(!staff)return send(res,400,'Informe nome, cargo, setor, turno e folgas válidos.');
+      const unit=db.collection('units').doc(actingMember.unitId),registry=unit.collection('staffRegistry');
+      const id='staff_'+createHash('sha256').update(staff.normalizedName).digest('hex').slice(0,40);
+      const ref=registry.doc(id),now=new Date(),legacyId=req.body?.legacyId;
+      if(legacyId!==undefined&&(typeof legacyId!=='string'||!/^[a-f0-9]{64}$/.test(legacyId)))return send(res,400,'Pré-cadastro inválido.');
+      const legacyRef=legacyId?unit.collection('rosterEntries').doc(legacyId):null;
+      let conflict=false,limit=false,legacyConflict=false;
+      await db.runTransaction(async tx=>{
+        const [actorDoc,all,legacy,accounts]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(registry.limit(200)),legacyRef?tx.get(legacyRef):Promise.resolve(null),staff.email?tx.get(db.collection('memberships').where('unitId','==',actingMember.unitId).limit(201)):Promise.resolve(null)]);
+        if(!actorDoc.exists||actorDoc.data().status!=='active'||actorDoc.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(actorDoc.data().role))throw Error('FORBIDDEN');
+        const accountIds=new Set(accounts?.docs.filter(d=>normalizeStaffEmail(d.data().email||'')===staff.email).map(d=>d.id)||[]);
+        conflict=all.docs.some(d=>d.id===id||accountIds.has(d.data().accountUid))||staffIdentityConflict(all.docs.map(d=>d.data()),staff);
+        legacyConflict=Boolean(legacyRef&&(!legacy?.exists||legacy.data().registryId||normalizeStaffName(legacy.data().name)!==staff.normalizedName||normalizeStaffEmail(legacy.data().email||'')!==staff.email));
+        limit=all.size>=199||(accounts?.size||0)>200;
+        if(conflict||limit||legacyConflict)return;
+        tx.create(ref,{...staff,createdBy:actor.uid,createdAt:now,updatedAt:now,...(legacyId?{legacyRosterId:legacyId}:{})});
+        if(legacyRef)tx.update(legacyRef,{registryId:id,convertedAt:now,convertedBy:actor.uid});
+        signalUnitChange(tx,db,actingMember.unitId,['team','profile','schedules','coverage','notifications']);
+        tx.create(db.collection('auditLogs').doc(),{event:'staff.registry_created',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,at:now});
+      });
+      if(conflict)return send(res,409,'Já existe uma ficha com esse nome ou e-mail. Confira também as fichas inativas.');
+      if(legacyConflict)return send(res,409,'Pré-cadastro alterado ou já convertido. Atualize a lista.');
+      if(limit)return send(res,409,'Limite de fichas atingido.');
+      return send(res,201,'Colaborador cadastrado sem vínculo de conta.',{id});
+    }
+    if(action==='masterRegistryReconcileLegacy'){
+      if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência concilia pré-cadastros.');
+      const {id,legacyId,confirm}=req.body||{};
+      if(confirm!==true||typeof id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||typeof legacyId!=='string'||!/^[a-f0-9]{64}$/.test(legacyId))return send(res,400,'Confira a ficha e confirme a identidade.');
+      const unit=db.collection('units').doc(actingMember.unitId),legacyRef=unit.collection('rosterEntries').doc(legacyId),staffRef=unit.collection('staffRegistry').doc(id),now=new Date();
+      let reconciled=false;
+      await db.runTransaction(async tx=>{
+        const [manager,legacy,staff]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(legacyRef),tx.get(staffRef)]);
+        if(!manager.exists||manager.data().status!=='active'||manager.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(manager.data().role))throw Error('FORBIDDEN');
+        reconciled=false;
+        if(!legacy.exists||!staff.exists||legacy.data().registryId)return;
+        const old=legacy.data(),person=staff.data();
+        if(normalizeStaffName(old.name)!==normalizeStaffName(person.name)&&(!old.email||normalizeStaffEmail(old.email)!==normalizeStaffEmail(person.email||'')))return;
+        tx.update(legacyRef,{registryId:id,convertedAt:now,convertedBy:actor.uid});
+        tx.create(db.collection('auditLogs').doc(),{event:'staff.legacy_reconciled',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,legacyId,at:now});
+        signalUnitChange(tx,db,actingMember.unitId,['team','profile']);
+        reconciled=true;
+      });
+      return reconciled?send(res,200,'Pré-cadastro conciliado sem criar outra ficha.'):send(res,409,'Não foi possível confirmar a correspondência. Confira os dados e atualize a lista.');
+    }
     if(action==='masterRegistryUpdate'){
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência edita fichas.');
       const {id,changes}=req.body||{};
       if(typeof id!=='string'||!(/^[A-Za-z0-9_-]{1,128}$/).test(id)||!changes||typeof changes!=='object'||Array.isArray(changes))return send(res,400,'Dados inválidos.');
-      const allowed=['jobTitle','sector','shift','fixedWeekday','sundayFixedWeekday','status','skills','certifications','availability','notes'];
+      const allowed=['email','jobTitle','sector','shift','fixedWeekday','sundayFixedWeekday','status','skills','certifications','availability','notes'];
       if(!Object.keys(changes).length||Object.keys(changes).some(k=>!allowed.includes(k)))return send(res,400,'Somente cargo, setor, turno, folga e situação podem ser alterados.');
+      if(changes.email!==undefined){const email=normalizeStaffEmail(changes.email);if(email===null)return send(res,400,'E-mail inválido.');changes.email=email;}
       if(changes.jobTitle!==undefined&&(typeof changes.jobTitle!=='string'||!changes.jobTitle.trim()||changes.jobTitle.length>80))return send(res,400,'Cargo inválido.');
       if(changes.sector!==undefined&&!['cozinha','frente','caixa','apoio','gestao'].includes(changes.sector))return send(res,400,'Setor inválido.');
       if(changes.shift!==undefined&&!['manha','noite','intermediario','variavel'].includes(changes.shift))return send(res,400,'Turno inválido.');
-      if(changes.fixedWeekday!==undefined&&(!Number.isInteger(changes.fixedWeekday)||changes.fixedWeekday<1||changes.fixedWeekday>4))return send(res,400,'Folga inválida.');
+      if(changes.fixedWeekday!==undefined&&(!Number.isInteger(changes.fixedWeekday)||changes.fixedWeekday<1||changes.fixedWeekday>6))return send(res,400,'Folga inválida.');
       if(changes.sundayFixedWeekday!==undefined&&changes.sundayFixedWeekday!==null&&(!Number.isInteger(changes.sundayFixedWeekday)||changes.sundayFixedWeekday<1||changes.sundayFixedWeekday>6))return send(res,400,'Folga da semana do domingo inválida.');
       if(changes.status!==undefined&&!['active','inactive'].includes(changes.status))return send(res,400,'Situação inválida.');
       if(changes.skills!==undefined&&(!Array.isArray(changes.skills)||changes.skills.length>11||changes.skills.some(s=>!['preparo','montagem','chapa','vitrine','vendas','ifood','caixa','recebimento','estoque','lideranca','etiquetagem'].includes(s))||new Set(changes.skills).size!==changes.skills.length))return send(res,400,'Habilidades inválidas.');
@@ -126,9 +174,12 @@ export default async function handler(req,res) {
       if(changes.notes!==undefined&&(typeof changes.notes!=='string'||changes.notes.length>240))return send(res,400,'Observações inválidas.');
       if(changes.availability!==undefined&&(!Array.isArray(changes.availability)||changes.availability.length>7))return send(res,400,'Horários inválidos.');
       const ref=db.collection('units').doc(actingMember.unitId).collection('staffRegistry').doc(id),now=new Date();
-      let found=false;
+      let found=false,emailConflict=false;
       await db.runTransaction(async tx=>{
-        const snap=await tx.get(ref);
+        const [snap,manager,others]=await Promise.all([tx.get(ref),tx.get(db.doc('memberships/'+actor.uid)),changes.email?tx.get(ref.parent.limit(200)):Promise.resolve(null)]);
+        if(!manager.exists||manager.data().status!=='active'||manager.data().unitId!==actingMember.unitId||!MANAGEMENT_ROLES.includes(manager.data().role))throw Error('FORBIDDEN');
+        emailConflict=Boolean(changes.email&&others.docs.some(d=>d.id!==id&&normalizeStaffEmail(d.data().email||'')===changes.email));
+        if(emailConflict)return;
         if(!snap.exists)return;
         found=true;
         const before=snap.data();
@@ -139,18 +190,19 @@ export default async function handler(req,res) {
         signalUnitChange(tx,db,actingMember.unitId,['team', 'profile', 'schedules', 'notifications']);
         tx.create(db.collection('auditLogs').doc(),{event:'staff.registry_updated',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,before:Object.fromEntries(Object.keys(changes).map(k=>[k,before[k]??null])),changes,at:now});
       });
+      if(emailConflict)return send(res,409,'E-mail já associado a outra ficha.');
       return found?send(res,200,'Ficha atualizada sem modificar conta de acesso.'):send(res,404,'Ficha não encontrada.');
     }
     if(action==='masterRegistryPreview'||action==='masterRegistryImport'){
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Apenas gerência pode revisar colaboradores.');
       const unit=db.collection('units').doc(actingMember.unitId),registryRef=unit.collection('staffRegistry');
-      const [staff,accounts]=await Promise.all([registryRef.limit(200).get(),db.collection('memberships').where('unitId','==',actingMember.unitId).limit(201).get()]);
+      const [staff,accounts,legacy]=await Promise.all([registryRef.limit(200).get(),db.collection('memberships').where('unitId','==',actingMember.unitId).limit(201).get(),unit.collection('rosterEntries').limit(200).get()]);
       if(staff.size>=200||accounts.size>200)return send(res,409,'Limite de conferência atingido; importação bloqueada.');
       const registry=staff.docs.map(d=>({id:d.id,...d.data()}));
       const existingAccounts=accounts.docs.map(d=>({uid:d.id,name:d.data().name||'',status:d.data().status||''}));
       const config=await unit.collection('configuration').doc('staffRegistry').get();
       const preview=reconcileStaff(staffSeed,registry,existingAccounts).map(p=>({...p,seedId:'staff_'+createHash('sha256').update(normalizeStaffName(p.name)).digest('hex').slice(0,40)}));
-      if(action==='masterRegistryPreview')return send(res,200,'Prévia carregada; nenhuma conta será vinculada automaticamente.',{people:preview,registry,accounts:existingAccounts,activated:config.data()?.active===true});
+      if(action==='masterRegistryPreview')return send(res,200,'Prévia carregada; nenhuma conta será vinculada automaticamente.',{people:preview,registry,accounts:existingAccounts,legacyEntries:legacy.docs.filter(d=>!d.data().registryId).map(d=>({id:d.id,name:d.data().name||'',email:d.data().email||'',jobTitle:d.data().jobTitle||'',sector:d.data().sector||''})),activated:config.data()?.active===true});
       if(req.body?.confirm!==true)return send(res,400,'Confirme a importação após revisar a prévia.');
       const selected=req.body?.names;
       if(!Array.isArray(selected)||selected.length<1||selected.length>12||new Set(selected).size!==selected.length||selected.some(x=>typeof x!=='string'))return send(res,400,'Selecione nomes válidos na prévia.');
@@ -177,18 +229,7 @@ export default async function handler(req,res) {
     }
     if(action==='rosterCreate'){
       if(!MANAGEMENT_ROLES.includes(actingMember.role))return send(res,403,'Sem permissão.');
-      const entry=validateRosterEntry(req.body?.entry,actingMember.role);
-      if(!entry)return send(res,400,'Confira nome, e-mail, cargo, setor e permissões.');
-      if(!entry.email)return send(res,400,'Informe o e-mail para evitar cadastros duplicados e vincular o futuro convite.');
-      const id=createHash('sha256').update(entry.email).digest('hex');
-      const ref=db.collection('units').doc(actingMember.unitId).collection('rosterEntries').doc(id);
-      const existing=await ref.get();
-      if(existing.exists)return send(res,409,'Colaborador já pré-cadastrado com esse e-mail.');
-      const memberships=await db.collection('memberships').where('unitId','==',actingMember.unitId).limit(201).get();
-      if(memberships.size>200)return send(res,409,'Equipe acima do limite de consulta para pré-cadastro.');
-      if(memberships.docs.some(m=>String(m.data().email||'').trim().toLowerCase()===entry.email))return send(res,409,'Esse e-mail já possui acesso nesta unidade. Use a ficha profissional existente.');
-      await ref.create({...entry,status:'pending_invite',createdAt:new Date(),createdBy:actor.uid,unitId:actingMember.unitId});
-      return send(res,201,'Colaborador pré-cadastrado. Envie o convite quando necessário.');
+      return send(res,409,'O cadastro foi unificado. Atualize o aplicativo e utilize Pessoas → Colaboradores.');
     }
     if(action==='avatarSave'){
       const avatar=req.body?.avatar;
@@ -279,7 +320,8 @@ export default async function handler(req,res) {
       const profileRef=db.collection('units').doc(actingMember.unitId).collection('staffProfiles').doc(uid);
       const profileNoticeId='profile_'+randomUUID();
       await db.runTransaction(async tx=>{
-       const [a,target,existing]=await Promise.all([tx.get(actorRef),tx.get(memberRef),tx.get(profileRef)]);
+       const [a,target,existing,config,linked]=await Promise.all([tx.get(actorRef),tx.get(memberRef),tx.get(profileRef),tx.get(db.collection('units').doc(actingMember.unitId).collection('configuration').doc('staffRegistry')),tx.get(db.collection('units').doc(actingMember.unitId).collection('staffRegistry').where('accountUid','==',uid).limit(1))]);
+       if(config.data()?.active===true||!linked.empty)throw Error('MASTER_PROFILE_REQUIRED');
        if(!target.exists||target.data().unitId!==actingMember.unitId)throw Error('NOT_FOUND');
        if(!a.exists||!canManageProfessionalProfile(a.data(),target.data()))throw Error('FORBIDDEN');
        const previousExceptions=existing.data()?.profile?.sectorExceptions||[];
@@ -384,6 +426,7 @@ export default async function handler(req,res) {
     await tryDrainPush(actingMember.unitId,accessNoticeId);
     return send(res,200,'Colaborador atualizado.');
   } catch(error) {
+    if(error.message==='MASTER_PROFILE_REQUIRED')return send(res,409,'Edite a ficha profissional em Pessoas → Colaboradores.');
     if (error.message === 'UNAUTHENTICATED') return send(res,401,'Faça login.');
     if (error.message === 'FORBIDDEN') return send(res,403,'Sem permissão para esta alteração.');
     if (error.message === 'NOT_FOUND') return send(res,404,'Colaborador não encontrado nesta unidade.');
