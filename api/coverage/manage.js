@@ -37,8 +37,8 @@ export default async function handler(req,res){
   const proposals=unit.collection('coverageProposals'),staffRequests=unit.collection('coverageRequestsV31'),settings=unit.collection('configuration').doc('coverageRates'),policyRef=unit.collection('configuration').doc('coverageRequirements');
   if(action==='planningRules'){
    if(!manager)return send(res,403,'Apenas gerência.');
-   const policy=await policyRef.get();
-   return send(res,200,'Regras carregadas.',{requirements:policy.data()?.requirements||[],operationalPolicy:policy.data()?.operationalPolicy||{}});
+   const [policy,rateSnap]=await Promise.all([policyRef.get(),settings.get()]);
+   return send(res,200,'Regras carregadas.',{requirements:policy.data()?.requirements||[],operationalPolicy:policy.data()?.operationalPolicy||{},configuredRates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}});
   }
   if(action==='dashboard'){
    if(!manager)return send(res,403,'Apenas gerência.');
@@ -167,7 +167,7 @@ export default async function handler(req,res){
     const hours=operatingHours===undefined?{}:{operatingHours:Object.fromEntries(
      Object.entries(operatingHours).map(([day,slots])=>[day,Object.fromEntries(Object.entries(slots).map(
       ([shift,{start,breakStart,breakEnd,end}])=>[shift,{start,breakStart,breakEnd,end}]))]))};
-    tx.set(policyRef,{operationalPolicy:{...(priorPolicy.data()?.operationalPolicy||{}),...hours,holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid})=>({absentId,coverId,paid}))},updatedAt:new Date(),updatedBy:actor.uid},{mergeFields:['operationalPolicy','updatedAt','updatedBy']});
+    tx.set(policyRef,{operationalPolicy:{...(priorPolicy.data()?.operationalPolicy||{}),...hours,holidays,strongPeaks,peakPeriods:peakPeriods.map(({start,end})=>({start,end})),countManagement,frontWeekdayMinimum,managementPaid,...(operatingExceptions===undefined?{}:{operatingExceptions:operatingExceptions.map(({start,end,shifts})=>({start,end,shifts}))}),...(timeOffExceptions===undefined?{}:{timeOffExceptions:timeOffExceptions.map(({start,end,target,value})=>({start,end,target,value}))}),recurring:recurring.map(({absentId,coverId,paid,planning,weekdays})=>({absentId,coverId,paid,...(planning===undefined?{}:{planning}),...(weekdays===undefined?{}:{weekdays})}))},updatedAt:new Date(),updatedBy:actor.uid},{mergeFields:['operationalPolicy','updatedAt','updatedBy']});
     signalUnitChange(tx,db,member.unitId,['coverage','schedules']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.operational_policy_updated',unitId:member.unitId,actorUid:actor.uid,at:new Date()});
    });

@@ -1,3 +1,4 @@
+import {recurringJourneyIssues} from '../schedules/recurring-coverage.js';
 import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
 import {MANAGEMENT_ROLES,isManagement} from '../permissions/v31-policy.js';
@@ -23,9 +24,11 @@ function leavesForPeriod(unit,period){
  return unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501);
 }
 
-async function neighbourSchedules(tx,unit,period){
+async function neighbourSchedules(tx,unit,period,includeAdjacent=false){
  const schedules=unit.collection('schedules');
- return (await Promise.all(sharedFiveTwoWeeks(period).map(async boundary=>{
+ const boundaries=sharedFiveTwoWeeks(period);
+ if(includeAdjacent){for(const delta of [-1,1]){const d=new Date(period+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);const other=d.toISOString().slice(0,7);if(!boundaries.some(b=>b.period===other))boundaries.push({period:other});}}
+ return (await Promise.all(boundaries.map(async boundary=>{
   const lock=await tx.get(unit.collection('schedulePublicationState').doc(boundary.period));
   if(lock.data()?.activeId)return (await tx.get(schedules.doc(lock.data().activeId))).data();
   const legacy=await tx.get(schedules.where('period','==',boundary.period).limit(121));
@@ -256,7 +259,7 @@ export default async function handler(req,res){
    if(membersSnap.size>200)return send(res,409,'Equipe acima do limite de planejamento.');
    const staffSnap=await unit.collection('staffRegistry').limit(200).get();
    const activeMembers=(masterActive?staffSnap:membersSnap).docs.filter(d=>d.data().status==='active').map(d=>({
-    uid:d.id,name:d.data().name,accountUid:d.data().accountUid,shift:d.data().shift,
+    ...d.data(),uid:d.id,name:d.data().name,accountUid:d.data().accountUid,shift:d.data().shift,
    }));
    const active=new Set(activeMembers.map(member=>member.uid));
    if(roster!==undefined){
@@ -278,19 +281,25 @@ export default async function handler(req,res){
      const requests=await tx.get(leavesForPeriod(unit,period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
-     const plans=await neighbourSchedules(tx,unit,period);
+     const hasRecurring=(roster.journeys||[]).some(j=>j.recurringFor);
+     const plans=await neighbourSchedules(tx,unit,period,hasRecurring);
      const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
      operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
      timeOffExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.timeOffExceptions);
-     const profiles=!masterActive&&timeOffExceptions.some(rule=>rule.target==='shift')?
+     const profiles=!masterActive&&(hasRecurring||timeOffExceptions.some(rule=>rule.target==='shift'))?
       await tx.get(unit.collection('staffProfiles').limit(201)):null;
      if(profiles?.size>200)throw Error('HISTORY_LIMIT');
      const profilesById=new Map(profiles?.docs.map(doc=>[doc.id,doc.data().profile]));
-     const people=activeMembers.map(person=>({...person,professional:profilesById.get(person.uid)}));
+     const freshStaff=hasRecurring&&masterActive?await tx.get(unit.collection('staffRegistry').limit(201)):null;
+     if(freshStaff?.size>200)throw Error('HISTORY_LIMIT');
+     const source=freshStaff?freshStaff.docs.filter(d=>d.data().status==='active').map(d=>({...d.data(),uid:d.id})):activeMembers;
+     const people=source.map(person=>({...person,professional:profilesById.get(person.uid)}));
+     if(hasRecurring&&validateFiveTwoRoster({period,roster,members:people}).length)throw Error('RECURRING_REVIEW');
      storedRoster=inheritBoundaryPairs({period,roster,plans,members:people}).roster;
      const result=reconcileFiveTwo({period,members:people,roster:storedRoster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
+     if(hasRecurring&&recurringJourneyIssues({period,roster:storedRoster,entries:storedEntries,people,plans,policy:policy.data()?.operationalPolicy||{}}).length)throw Error('RECURRING_REVIEW');
     }
     revision=(old.data()?.revision||0)+1;
     tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster:storedRoster,operatingExceptions,timeOffExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
@@ -352,10 +361,12 @@ export default async function handler(req,res){
      if(requests.docs.some(d=>d.data().status==='pending'))throw Error('PENDING_LEAVE');
      if(current.data().roster){
       const plan=current.data();
-      const plans=await neighbourSchedules(tx,unit,plan.period);
+      const hasRecurring=(plan.roster.journeys||[]).some(j=>j.recurringFor);
+      const plans=await neighbourSchedules(tx,unit,plan.period,hasRecurring);
       const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
       const result=reconcileFiveTwo({...plan,members:currentPeople.filter(p=>p.status==='active'),approvedLeaves,plans});
-      const signature=entry=>[entry.type,...['shift','start','breakStart','breakEnd','end'].map(key=>entry.journey?.[key]||'')].join('|');
+      if(hasRecurring&&recurringJourneyIssues({period:plan.period,roster:plan.roster,entries:result.entries,people:currentPeople.filter(p=>p.status==='active'),plans,policy:latestPolicy.data()?.operationalPolicy||{}}).length)throw Error('RECURRING_REVIEW');
+      const signature=entry=>[entry.type,...['shift','start','breakStart','breakEnd','end','recurringFor'].map(key=>entry.journey?.[key]||'')].join('|');
       const saved=new Map(plan.entries.map(entry=>[entry.uid+'|'+entry.date,signature(entry)]));
       if(result.conflicts.length || saved.size!==result.entries.length ||
        result.entries.some(entry=>saved.get(entry.uid+'|'+entry.date)!==signature(entry)))throw Error('ROSTER_BOUNDARY');
@@ -383,7 +394,7 @@ export default async function handler(req,res){
   }
   return send(res,400,'Ação inválida.');
  }catch(e){
-  const policyErrors={ROSTER_BOUNDARY:'A semana da virada mudou ou conflita com a escala vizinha publicada. Confira os domingos e salve o rascunho novamente.',ROSTER_FORMAT:'Crie um novo rascunho para trocar o modelo de escala.',PAST_LEAVE:'A data solicitada já passou. Encerre o pedido sem aprovação e registre a justificativa.',APPROVED_LEAVE_CONFLICT:'A proposta deve respeitar as folgas aprovadas antes de publicar.',MONTH_PUBLISHED:'A escala deste mês já é oficial. Use troca, cobertura ou solicite revisão gerencial.',DUPLICATE_LEAVE:'Já existe um pedido em análise nesta data.',PUBLICATION_WINDOW:'A publicação abre vinte dias antes do início do mês. Meses encerrados não podem ser publicados.',ACTIVE_SCHEDULE:'A escala oficial em vigor está protegida e não pode ir para a lixeira.',PENDING_LEAVE:'Analise os pedidos de folga pendentes antes de publicar.',HISTORY_LIMIT:'Histórico acima do limite seguro. Refine a consulta.'};
+  const policyErrors={RECURRING_REVIEW:'Cobertura fixa mudou ou não respeita a jornada e o descanso. Revise o rascunho antes de continuar.',ROSTER_BOUNDARY:'A semana da virada mudou ou conflita com a escala vizinha publicada. Confira os domingos e salve o rascunho novamente.',ROSTER_FORMAT:'Crie um novo rascunho para trocar o modelo de escala.',PAST_LEAVE:'A data solicitada já passou. Encerre o pedido sem aprovação e registre a justificativa.',APPROVED_LEAVE_CONFLICT:'A proposta deve respeitar as folgas aprovadas antes de publicar.',MONTH_PUBLISHED:'A escala deste mês já é oficial. Use troca, cobertura ou solicite revisão gerencial.',DUPLICATE_LEAVE:'Já existe um pedido em análise nesta data.',PUBLICATION_WINDOW:'A publicação abre vinte dias antes do início do mês. Meses encerrados não podem ser publicados.',ACTIVE_SCHEDULE:'A escala oficial em vigor está protegida e não pode ir para a lixeira.',PENDING_LEAVE:'Analise os pedidos de folga pendentes antes de publicar.',HISTORY_LIMIT:'Histórico acima do limite seguro. Refine a consulta.'};
   if(policyErrors[e.message])return send(res,409,policyErrors[e.message]);
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login.');
   if(e.message==='FORBIDDEN')return send(res,403,'Permissão negada.');

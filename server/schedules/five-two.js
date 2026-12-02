@@ -43,7 +43,7 @@ export function fiveTwoEntries({period, members, roster, approvedLeaves = [], ti
    const journey=type==='work'?journeys.get(member.uid+'|'+date):null;
    if(!journey)return {uid:member.uid,date,type};
    const {shift,start,breakStart,breakEnd,end}=journey;
-   return {uid:member.uid,date,type,journey:{shift,start,breakStart,breakEnd,end}};
+   return {uid:member.uid,date,type,journey:{shift,start,breakStart,breakEnd,end,...(journey.recurringFor?{recurringFor:journey.recurringFor}:{})}};
   });
  });
 }
@@ -193,5 +193,5 @@ export function reconcileDraftStaff(roster,members){
  const active=new Set(members.map(p=>p.uid));
  const keep=entries=>Object.fromEntries(Object.entries(entries||{}).filter(([uid])=>active.has(uid)));
  const sundays=keep(roster.sundays);
- return {...roster,weekly:Object.fromEntries(Object.entries(roster.weekly||{}).map(([week,pairs])=>[week,keep(pairs)])),sundays,sundayFixed:keep(roster.sundayFixed),lockedSundays:(roster.lockedSundays||[]).filter(uid=>active.has(uid)&&sundays[uid]),journeys:(roster.journeys||[]).filter(j=>active.has(j.uid))};
+ return {...roster,weekly:Object.fromEntries(Object.entries(roster.weekly||{}).map(([week,pairs])=>[week,keep(pairs)])),sundays,sundayFixed:keep(roster.sundayFixed),lockedSundays:(roster.lockedSundays||[]).filter(uid=>active.has(uid)&&sundays[uid]),journeys:(roster.journeys||[]).filter(j=>active.has(j.uid)&&(!j.recurringFor||active.has(j.recurringFor)))};
 }

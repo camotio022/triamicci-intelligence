@@ -61,7 +61,7 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
   const start=/^([01]\d|2[0-3]):[0-5]\d$/.test(habitual?.start||'')?habitual.start:null;
   const attendance=presence[employee?.accountUid||entry.uid]||presence[employee?.id]||presence[entry.uid]||null;
   const live=liveShiftState({day:today,clock,employee:employee||{},attendance,entry});
-  return {uid:entry.uid,name:employee?.name||entry.name||'Funcionário',shift,area,start:live.start,status:live.label,source:live.source,badge:live.badge,declared:live.declared,active:live.active,scheduledNow:live.due,ongoing:live.active,upcoming:live.upcoming};
+  return {uid:entry.uid,name:employee?.name||entry.name||'Funcionário',shift,area:area+(entry.journey?.recurringFor?' · Cobertura fixa':''),start:live.start,status:live.label,source:live.source,badge:live.badge,declared:live.declared,active:live.active,scheduledNow:live.due,ongoing:live.active,upcoming:live.upcoming};
 
  }),[current,today,staff,presence,clock]);
  const nowTeam=roster.filter(x=>x.ongoing);
