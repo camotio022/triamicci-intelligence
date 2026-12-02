@@ -108,7 +108,7 @@ test('regras recorrentes persistem e jornadas são revalidadas no servidor isola
  assert.deepEqual((await proposal.get()).data().second,nightShort);
  assert.equal((await review()).reinforcements.length,0);
  const decision={id:invited.id,decision:'approved',note:'Revisão independente de teste',legalChecked:true,consentVerified:true,consentEvidence:'Aceite presencial confirmado no teste'};
- await call(manager,'decide',decision,409,coverage);
+ await call(manager,'decide',decision,403,coverage);
  await call(reviewer,'decide',decision,200,coverage);
  assert.equal((await review()).reinforcements.length,1);
  await shortRef.update({revision:2});
