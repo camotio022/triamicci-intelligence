@@ -10,7 +10,7 @@ const away=e=>['off','monthly_sunday','leave'].includes(e?.type);
 const nextDate=(date,offset)=>new Date(Date.parse(date+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const recurringDayMatches=(rule,date)=>rule.weekdays===undefined||rule.weekdays.includes(weekday(date));
 export function validRecurringOptions(rule){
- return (rule.mode===undefined||['move','additional'].includes(rule.mode))&& (rule.planning===undefined||typeof rule.planning==='boolean')&&
+ return (rule.mode===undefined||['move','additional','smart'].includes(rule.mode))&& (rule.planning===undefined||typeof rule.planning==='boolean')&&
  (rule.weekdays===undefined||Array.isArray(rule.weekdays)&&rule.weekdays.length>0&&rule.weekdays.length<=7&&new Set(rule.weekdays).size===rule.weekdays.length&&rule.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6));
 }
 function entryFor(entries,p,date){
@@ -53,7 +53,7 @@ function checkRest({cover,date,hours,entries,plans,policy,period}){
  }
  return null;
 }
-function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
+function assessMode({rule,date,period,entries,people,plans,policy,skipRest=false}){
  const absent=people.find(p=>p.uid===rule.absentId),cover=people.find(p=>p.uid===rule.coverId);
  if(!absent||absent.status!=='active'||!away(entryFor(entries,absent,date))||!recurringDayMatches(rule,date))return null;
  const shift=profile(absent).shift;
@@ -75,13 +75,18 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
   if(effectiveShift(cover,entry)===shift)return blocked('Substituto já está no turno de destino; confira a falta no quadro.');
   // Only propose a non-overlapping extension. Never credit both overlapping turns.
   const second=first.end>=target.start&&first.end<target.end&&first.start<=target.start?{start:first.end,end:target.end}:
-   first.start===target.end?{start:target.start,end:target.end}:null;
-  if(!second)return blocked('Não há extensão contínua compatível com os dois turnos.');
+   first.end<target.start||first.start>=target.end?{start:target.start,end:target.end}:null;
+  if(!second)return blocked('Não há extensão compatível com os dois turnos.');
+  const whole=second.start===target.start&&second.end===target.end;
+  const habitualMinutes=minutes(first.end)-minutes(first.start)-(minutes(first.breakEnd)-minutes(first.breakStart));
+  const extraMinutes=minutes(second.end)-minutes(second.start)-(whole?minutes(target.breakEnd)-minutes(target.breakStart):0);
+  const extra={first:{start:first.start,end:first.end},second,coveredStartRequired:second.start>target.start,
+   target:{start:target.start,end:target.end},habitualMinutes,extraMinutes,totalMinutes:habitualMinutes+extraMinutes};
   const review=first.start<second.start?checkDoubleShift({first,second}):checkDoubleShift({first:second,second:first});
-  if(review.state==='blocked')return blocked(review.reasons[0]+'. Jornada habitual '+first.start+'–'+first.end+'; reforço '+second.start+'–'+second.end+'.');
+  if(review.state==='blocked')return {...blocked(review.reasons[0]+'. Jornada habitual '+first.start+'–'+first.end+'; reforço '+second.start+'–'+second.end+'.'),extra};
   const rest=checkRest({cover,date,hours:{start:second.start<first.start?second.start:first.start,end:second.end>first.end?second.end:first.end},entries,plans,policy,period});
-  if(rest)return blocked(rest);
-  return {...info,state:'extra_review',reason:'Reforço adicional a revisar no quadro. Não altera a jornada habitual nem confirma a cobertura automaticamente.',extra:{first:{start:first.start,end:first.end},second,coveredStartRequired:second.start>target.start}};
+  if(rest)return {...blocked(rest),extra};
+  return {...info,state:'extra_review',reason:'Reforço adicional a revisar no quadro. Não altera a jornada habitual nem confirma a cobertura automaticamente.',extra};
  }
  if(!cook(absent)||!cook(cover))return blocked('Revisão manual: o remanejamento automático está restrito a cozinheiros ativos.');
  const e=entryFor(entries,cover,date);
@@ -105,6 +110,16 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
  if(rest)return blocked(rest);
  return {...info,state:'ready',reason:'Remanejamento possível, sem dupla contagem de jornada.',journey:{uid:cover.uid,date,shift,start:target.start,breakStart:target.breakStart,breakEnd:target.breakEnd,end:target.end,reviewed:true,recurringFor:absent.uid}};
 }
+function assess(input){
+ if(input.rule.mode!=='smart')return assessMode(input);
+ const move=assessMode({...input,rule:{...input.rule,mode:'move'}});
+ if(!move)return null;
+ if(move.state!=='blocked')return {...move,mode:'smart',selectedMode:'move'};
+ const extra=assessMode({...input,rule:{...input.rule,mode:'additional'}});
+ if(extra?.state==='extra_review')return {...extra,mode:'smart',selectedMode:'additional',moveReason:move.reason};
+ return {...move,mode:'smart',selectedMode:null,moveReason:move.reason,additionalReason:extra?.reason||'Reforço não disponível.',...(extra?.extra?{extra:extra.extra}:{})};
+}
+
 export function recurringCoverageForecast({period,entries=[],people=[],plans=[],policy={},rates={},individualRates={},today=''}){
  const result=[];
  const dates=[...new Set(entries.filter(e=>e.date.startsWith(period)&&e.date>=today).map(e=>e.date))].sort();
@@ -131,7 +146,7 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
   for(const row of result.filter(r=>r.state==='ready')){
    const cover=people.find(p=>p.uid===row.coverId);
    const rest=checkRest({cover,date:row.date,hours:row.journey,entries:projected,plans,policy,period});
-   if(rest){row.state='blocked';row.reason=rest;delete row.journey;changed=true;}
+   if(rest){const rule=(policy.recurring||[]).find(r=>r.planning===true&&r.mode==='smart'&&r.coverId===row.coverId&&r.absentId===row.absentId&&recurringDayMatches(r,row.date));const alternative=rule&&assessMode({rule:{...rule,mode:'additional'},date:row.date,period,entries:projected,people,plans,policy});row.state=alternative?.state==='extra_review'?'extra_review':'blocked';row.reason=row.state==='extra_review'?alternative.reason:rest;row.moveReason=rest;if(alternative){row.additionalReason=alternative.reason;if(alternative.extra)row.extra=alternative.extra;}delete row.journey;changed=true;}
   }
  }while(changed);
  for(const row of result.filter(r=>r.state==='blocked')){
@@ -139,6 +154,7 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
   row.alternatives=people.filter(p=>cook(p)&&p.uid!==row.absentId&&p.uid!==row.coverId).filter(p=>
    ['ready','extra_review'].includes(assess({rule:{...original,coverId:p.uid},date:row.date,period,entries,people,plans,policy})?.state)
   ).map(p=>p.name||p.uid);
+  row.offDayAlternatives=people.filter(p=>cook(p)&&p.uid!==row.absentId&&p.uid!==row.coverId&&['off','monthly_sunday'].includes(entryFor(entries,p,row.date)?.type)).map(p=>p.name||p.uid);
  }
  return result;
 }
