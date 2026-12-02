@@ -22,9 +22,10 @@ function App(){
  const [policy,setPolicy]=React.useState({holidays:[],strongPeaks:[],peakPeriods:[],countManagement:null,managementPaid:null,frontWeekdayMinimum:null,recurring:[],operatingHours:{weekdays:{manha:morning,noite:night}}});
  const [roster,setRoster]=React.useState({journeys:[]});
  return React.createElement('main',{style:{padding:12,maxWidth:900,margin:'auto'}},
-  React.createElement(CoveragePolicyForm,{initial:policy,people,save:setPolicy,busy:false}),
+  React.createElement(CoveragePolicyForm,{initial:policy,people,save:next=>{setPolicy(next);return true},busy:false}),
   React.createElement(RecurringCoveragePlanning,{period,people,entries:reconcile(roster).entries,plans:[],policy,rates:{cook:120},individualRates:{},roster,editable:true,updateRoster:setRoster,reconcile}),
-  React.createElement('output',{'aria-label':'Jornadas gravadas'},roster.journeys.length));
+  React.createElement('output',{'aria-label':'Jornadas gravadas'},roster.journeys.length),
+  React.createElement('output',{'aria-label':'Política gravada',hidden:true},JSON.stringify(policy)));
 }
 createRoot(document.getElementById('root')).render(React.createElement(App));
 </script></html>`;
@@ -34,11 +35,28 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
  let browser;
  try{
   await vite.listen();browser=await chromium.launch({headless:true});
-  for(const width of [360,1440]){
+  for(const width of [320,390,768,1440]){
    const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(new URL(route,vite.resolvedUrls.local[0]).href);
-   await page.getByRole('button',{name:'Adicionar cobertura fixa'}).click();
+   const form=page.locator('.ti-settings-policy');
+   const calendar=form.getByRole('button',{name:'Calendário operacional',exact:true});
+   await form.getByLabel('Feriados — nova data').fill('2099-03-08');
+   await form.locator('.ti-settings-block').filter({has:form.getByRole('heading',{name:'Feriados',exact:true})}).getByRole('button',{name:'Adicionar',exact:true}).click();
+   await form.getByText('08/03/2099',{exact:true}).waitFor();
+   await form.getByRole('button',{name:'Adicionar período',exact:true}).click();
+   await form.getByLabel('Início',{exact:true}).fill('2099-03-10');
+   await form.getByLabel('Fim',{exact:true}).fill('2099-03-12');
+   await form.getByRole('button',{name:'Equipe mínima',exact:true}).click();
+   await form.getByLabel('Mínimo da frente em dia comum').fill('3');
+   await form.getByLabel('Gestão conta para o mínimo da frente?').selectOption('false');
+   await form.getByRole('button',{name:'Funcionamento',exact:true}).click();
+   await form.getByRole('button',{name:'Adicionar período especial',exact:true}).click();
+   await form.getByLabel('Início',{exact:true}).fill('2099-03-13');
+   await form.getByLabel('Fim',{exact:true}).fill('2099-03-13');
+   await form.getByLabel('Noite aberta',{exact:true}).uncheck();
+   await form.getByRole('button',{name:'Coberturas fixas',exact:true}).click();
+   await form.getByRole('button',{name:'Adicionar cobertura fixa'}).click();
    await page.getByLabel('Na folga fixa de').selectOption('a');
    await page.getByLabel('Pessoa que cobre').selectOption('b');
    await page.getByLabel('Prever automaticamente nas escalas (cozinheiros)').check();
@@ -46,7 +64,18 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await page.getByLabel('Qua',{exact:true}).check();
    await page.getByLabel('Qui',{exact:true}).check();
    await page.getByLabel('Cobertura remunerada').check();
-   await page.getByRole('button',{name:'Salvar regras operacionais'}).click();
+   await form.getByRole('button',{name:'Salvar regras operacionais'}).click();
+   const stored=JSON.parse(await page.getByLabel('Política gravada').textContent());
+   assert.deepEqual(stored.holidays,['2099-03-08']);
+   assert.deepEqual(stored.peakPeriods,[{start:'2099-03-10',end:'2099-03-12'}]);
+   assert.equal(stored.frontWeekdayMinimum,3);assert.equal(stored.countManagement,false);
+   assert.deepEqual(stored.operatingExceptions,[{start:'2099-03-13',end:'2099-03-13',shifts:['manha']}]);
+   assert.deepEqual(stored.recurring,[{absentId:'a',coverId:'b',paid:true,planning:true,weekdays:[3,4]}]);
+   assert.equal(await form.getByRole('button',{name:'Salvar regras operacionais'}).isEnabled(),false);
+   await calendar.click();await form.getByText('08/03/2099',{exact:true}).waitFor();
+   await form.getByRole('button',{name:'Remover Feriados 08/03/2099'}).click();
+   await form.getByRole('button',{name:'Descartar alterações'}).click();
+   await form.getByText('08/03/2099',{exact:true}).waitFor();
    await page.getByText('Coberturas fixas previstas · 2',{exact:true}).click();
    await page.getByText('2 possível(is) · 0 para revisão',{exact:true}).waitFor();
    const apply=page.getByRole('button',{name:'Aplicar remanejamentos elegíveis'});
