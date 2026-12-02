@@ -21,16 +21,17 @@ export default function PlannedJourneys({period,people,roster,entries,updateRost
   if(!selected||selected.type!=='work'){setMessage('Escolha um colaborador escalado para trabalhar nessa data.');return;}
   if(!validJourneyHours(form)||!form.reviewed){setMessage('Confira a ordem dos horários, o intervalo e o descanso nas datas vizinhas.');return;}
   const next=journeys.filter(item=>item.uid!==form.uid||item.date!==form.date);
-  updateRoster({...roster,journeys:[...next,form]});
+  const {recurringFor,...manual}=form;
+  updateRoster({...roster,journeys:[...next,manual]});
   setForm(reset);
   setMessage('Jornada registrada no rascunho.');
  }
  return <details className="ti-planning-card ti-roster-record">
   <summary>Jornadas planejadas · {journeys.length}</summary>
   {journeys.map(item=><div className="ti-schedule-list-item" key={item.uid+'|'+item.date}>
-   <button disabled={!editable} className="ti-planning-row" type="button" onClick={()=>patch(item)}>
+   <button disabled={!editable} className="ti-planning-row" type="button" onClick={()=>{setForm({...reset,...item,reviewed:false});setMessage('');}}>
     <strong>{people.find(person=>person.uid===item.uid)?.name||'Colaborador'}</strong>
-    <span>{item.date.split('-').reverse().join('/')} · {shifts[item.shift]} · {item.start}–{item.end}</span>
+    <span>{item.date.split('-').reverse().join('/')} · {shifts[item.shift]} · {item.start}–{item.end}{item.recurringFor?' · Cobertura fixa':''}</span>
    </button>
    {editable&&<button type="button" className="ti-schedule-recycle-action" onClick={()=>{
     updateRoster({...roster,journeys:journeys.filter(value=>value!==item)});

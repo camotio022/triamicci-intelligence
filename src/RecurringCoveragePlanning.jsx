@@ -1,0 +1,45 @@
+import React,{useMemo,useState} from 'react';
+import {recurringCoverageForecast,recurringJourneyIssues} from '../server/schedules/recurring-coverage.js';
+import {restaurantDay} from '../server/schedules/restaurant-today.js';
+const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto'};
+const money=n=>n==null?'Taxa a definir':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile}){
+ const [reviewed,setReviewed]=useState(false),[message,setMessage]=useState('');
+ const input={period,people,plans,policy,rates,individualRates,today:restaurantDay()};
+ const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries]);
+ const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
+ const costRows=rows.filter(r=>r.state==='ready'||r.state==='scheduled');
+ const total=costRows.reduce((sum,r)=>sum+(r.estimate||0),0);
+ const missing=costRows.filter(r=>r.estimate==null).length;
+ if(!(policy.recurring||[]).some(r=>r.planning===true)&&!(roster.journeys||[]).some(j=>j.recurringFor))return null;
+ const issues=recurringJourneyIssues({...input,roster,entries});
+ const apply=()=>{
+  if(!editable||!reviewed)return;
+  let next=roster;let count=0;
+  // Re-evaluate after each change: consecutive days and competing rules may conflict.
+  for(const row of ready){
+   const current=reconcile(next).entries;
+   const candidate=recurringCoverageForecast({...input,entries:current}).find(r=>r.date===row.date&&r.absentId===row.absentId&&r.coverId===row.coverId&&r.state==='ready');
+   if(!candidate)continue;
+   const proposed={...next,journeys:[...(next.journeys||[]),candidate.journey]};
+   const resolved=reconcile(proposed);
+   if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:proposed,entries:resolved.entries}).length)continue;
+   next=proposed;count++;
+  }
+  if(count)updateRoster(next);
+  setReviewed(false);setMessage(count+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
+ };
+ return <details className="ti-planning-card ti-roster-record" open={blocked.length>0||undefined}>
+  <summary>Coberturas fixas previstas · {rows.length}</summary>
+  <p>A previsão acompanha as folgas reais. Remanejar não significa dobrar o turno: só é permitido quando outro cozinheiro mantém o turno de origem. Não confirma presença nem pagamento.</p>
+  <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong></p>
+  <p>Taxas estimadas das jornadas previstas/elegíveis: {money(total)}{missing?' + '+missing+' sem valor definido':''}. Não gera cobrança automaticamente.</p>
+  {rows.length===0&&<p>Nenhuma ocorrência nas folgas deste mês. Confira as regras em Cobertura → Configurações.</p>}
+  {issues.length>0&&<p role="alert">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
+  <div>{rows.map((r,i)=><article className="ti-schedule-list-item" key={r.date+'|'+r.coverId+'|'+r.absentId+'|'+i}>
+   <div><strong>{r.date.split('-').reverse().join('/')} · {r.coverName}</strong><p>{r.absentName} de folga · {r.shift==='manha'?'Manhã':'Noite'}</p><small>{labels[r.state]} · {r.reason}</small>{r.journey&&<p>{r.journey.start}–{r.journey.end} · {money(r.estimate)}</p>}</div>
+  </article>)}</div>
+  {editable&&ready.length>0&&<><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
+  {message&&<p role="status">{message}</p>}
+ </details>;
+}
