@@ -118,6 +118,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
      {impact.skillGap>preview.skillGap?' Reforça a montagem.':''}
      {preview.headcountGap===1?' Ainda fica 1 vaga.':preview.headcountGap>1?` Ainda ficam ${preview.headcountGap} vagas.`:''}</p>
     {assignment.first&&<p>Jornada habitual · {hours(assignment.first)}</p>}
+    {assignment.first&&['additional','smart'].includes(fixed?.mode)&&fixed.targetHours&&assignment.second.start===fixed.targetHours.start&&assignment.second.end===fixed.targetHours.end&&<p>Intervalo do reforço integral · {fixed.targetHours.breakStart}–{fixed.targetHours.breakEnd}. Após aceite e aprovação, poderá ser revalidado para a escala.</p>}
     <p>{assignment.first&&estimate!==0?'Período previsto da taxa':'Horário do reforço'} · {hours(assignment.second)} · {estimate===0?'Sem taxa':feeMoney(estimate)}</p>
     {partial&&<label className="ti-cov-check"><input type="checkbox" checked={coveredStart} onChange={event=>setCoveredStart(event.target.checked)}/>Confirmei quem cobre {row.window.start}–{assignment.second.start}</label>}
     {!person.hasAccount&&<p>Sem conta vinculada: registre a proposta e confirme o aceite diretamente com o colaborador antes da aprovação.</p>}
