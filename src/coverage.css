@@ -143,3 +143,82 @@
 .ti-cov-context-grid h3{margin:0 0 4px;font-size:.95rem}
 .ti-cov-context-grid p,.ti-cov-context-grid small,.ti-cov-context-grid li{color:#536378;line-height:1.45}
 .ti-cov-context-grid ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+
+/* Settings workspace: dense, predictable, quiet; scoped away from coverage board. */
+.ti-cov-settings[hidden],.ti-settings-content[hidden]{display:none!important}
+.ti-cov-settings,.ti-settings-policy{--settings-ink:#172b3d;--settings-muted:#64748b;--settings-line:#e1e6eb;--settings-green:#08683b;--settings-soft:#f5f8fa;color:var(--settings-ink);font-size:13px;min-width:0}
+.ti-cov-settings{display:grid;gap:12px}
+.ti-settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ti-settings-heading h2{font-size:18px;letter-spacing:-.025em;margin:0 0 3px}
+.ti-settings-heading p,.ti-settings-block p{margin:0;color:var(--settings-muted);font-size:12px;line-height:1.45}
+.ti-settings-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;min-width:0}
+.ti-settings-nav button{display:flex;align-items:center;gap:8px;min-width:0;text-align:left;padding:10px;border:1px solid var(--settings-line);border-radius:10px;background:#fff;color:var(--settings-ink);font:inherit;cursor:pointer}
+.ti-settings-nav button svg{flex:none;color:var(--settings-muted)}
+.ti-settings-nav button span{display:grid;gap:3px;min-width:0}
+.ti-settings-nav strong{font-size:12px;line-height:1.25}
+.ti-settings-nav small{font-size:11px;line-height:1.3;color:var(--settings-muted)}
+.ti-settings-nav button[aria-pressed=true]{border-color:#91bd9f;background:#edf7f0;color:var(--settings-green)}
+.ti-settings-nav button[aria-pressed=true] svg{color:var(--settings-green)}
+.ti-settings-policy{margin:0;gap:10px}
+.ti-settings-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+.ti-settings-block{display:grid;align-content:start;gap:10px;min-width:0;padding:13px;background:#fff;border:1px solid var(--settings-line);border-radius:12px}
+.ti-settings-block header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.ti-settings-block h4{font-size:14px;letter-spacing:-.01em;margin:0 0 3px;font-weight:700}
+.ti-settings-block h5{margin:2px 0;font-size:12px;color:var(--settings-muted)}
+.ti-settings-count{font-size:11px;font-weight:650;white-space:nowrap;color:#526477;background:#eef2f5;border-radius:6px;padding:3px 6px}
+.ti-settings-block label{display:grid;gap:4px;min-width:0;color:var(--settings-ink);font-size:12px;font-weight:600}
+.ti-settings-block :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--settings-ink);background:#fff;border:1px solid #cbd5df;border-radius:7px;min-height:36px;padding:6px 9px}
+.ti-settings-block :is(input[type=checkbox],input[type=radio]){min-height:0;width:16px!important;height:16px;padding:0;margin:0;accent-color:var(--settings-green)}
+.ti-settings-block fieldset{border:0;padding:0;margin:0;min-width:0}
+.ti-settings-block legend{font-weight:650;font-size:12px}
+.ti-settings-block .ti-cov-check{margin:0;min-height:28px}
+.ti-settings-block .ti-cov-fields{gap:8px}
+.ti-settings-action,.ti-settings-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 10px;border-radius:7px;font:inherit;font-weight:650;cursor:pointer;white-space:normal}
+.ti-settings-action{background:#fff;color:var(--settings-ink);border:1px solid var(--settings-line);justify-self:start}
+.ti-settings-primary{background:var(--settings-green);color:#fff;border:1px solid var(--settings-green)}
+.ti-settings-action:disabled,.ti-settings-primary:disabled{opacity:.45;cursor:not-allowed}
+.ti-settings-action.remove{color:#a03632;border-color:transparent;background:transparent;padding:5px;min-width:34px}
+.ti-settings-action.remove:hover:not(:disabled){background:#fff1f0}
+.ti-cov-settings button:focus-visible,.ti-settings-policy button:focus-visible,.ti-settings-block :is(input,select):focus-visible{outline:2px solid #177a50;outline-offset:2px}
+.ti-settings-date-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.ti-settings-date-add button{height:36px}
+.ti-settings-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.ti-settings-chips{display:flex;flex-wrap:wrap;gap:5px}
+.ti-settings-chips>span{display:inline-flex;align-items:center;gap:3px;font-size:12px;background:var(--settings-soft);border:1px solid var(--settings-line);border-radius:7px;padding:0 2px 0 8px}
+.ti-settings-chips .remove{min-height:28px;min-width:28px}
+.ti-settings-empty{padding:8px 9px;border-radius:7px;background:var(--settings-soft)}
+.ti-settings-list,.ti-settings-recurring,.ti-settings-hours-group{display:grid;gap:6px;min-width:0}
+.ti-settings-rule{border:1px solid var(--settings-line);border-radius:9px;min-width:0;background:#fff}
+.ti-settings-rule-head{display:flex;align-items:center;gap:4px;padding:2px 5px;min-width:0}
+.ti-settings-rule-toggle{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1;min-width:0;background:none;border:0;padding:8px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.ti-settings-rule-toggle>svg{flex:none;color:var(--settings-muted)}
+.ti-settings-rule-toggle[aria-expanded=true]>svg{transform:rotate(180deg)}
+.ti-settings-rule-toggle strong,.ti-settings-requirement strong{overflow-wrap:anywhere}
+.ti-settings-rule-toggle small,.ti-settings-requirement small{display:block;margin-top:3px;font-size:11px;color:var(--settings-muted)}
+.ti-settings-rule-body{display:grid;gap:9px;padding:10px;border-top:1px solid var(--settings-line);min-width:0}
+.ti-settings-cover-summary{min-width:0}
+.ti-settings-cover-names{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ti-settings-cover-names svg{color:var(--settings-green);flex:none}
+.ti-settings-management{grid-template-columns:minmax(0,1fr) minmax(100px,180px);align-items:center}
+.ti-settings-days{display:flex;gap:5px;flex-wrap:wrap;padding-top:5px}
+.ti-settings-days label{position:relative;display:flex;align-items:center;gap:4px;padding:5px 7px;background:#f5f8fa;border:1px solid var(--settings-line);border-radius:6px;cursor:pointer}
+.ti-settings-days label:has(input:checked){color:var(--settings-green);border-color:#91bd9f;background:#edf7f0}
+.ti-settings-hour-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:9px 11px;list-style:none}
+.ti-settings-hour-summary small{color:var(--settings-muted)}
+.ti-settings-hour-summary:after{content:'+';color:var(--settings-muted)}
+.ti-settings-rule[open]>.ti-settings-hour-summary:after{content:'−'}
+.ti-settings-hour-summary::-webkit-details-marker{display:none}
+.ti-settings-switches{display:flex;flex-wrap:wrap;gap:8px 16px}
+.ti-settings-save{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border:1px solid var(--settings-line);background:#fff;border-radius:10px;min-width:0}
+.ti-settings-save>span{font-size:11px;color:var(--settings-muted)}
+.ti-settings-save>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ti-settings-feedback,.ti-settings-conflict{display:flex;align-items:center;gap:6px;font-size:12px;padding:8px 10px;border-radius:8px;background:#f2f7f3;color:var(--settings-green)}
+.ti-settings-conflict{background:#fff6e8;color:#8a4b12}
+.ti-settings-requirement{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;padding:7px 8px;border:1px solid var(--settings-line);border-radius:8px}
+.ti-settings-rate-list{display:grid;gap:5px}
+.ti-settings-rate-list>label{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,125px);align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--settings-line)}
+.ti-settings-money{display:flex;align-items:center;gap:6px;color:var(--settings-muted)}
+.ti-settings-full{grid-column:1/-1}
+@media(max-width:1100px){.ti-settings-nav button{padding:9px 8px;gap:5px}.ti-settings-nav small{display:none}}
+@media(max-width:760px){.ti-settings-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.ti-settings-nav button{min-height:43px}.ti-settings-columns{grid-template-columns:minmax(0,1fr)}.ti-settings-block .ti-cov-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ti-settings-block{padding:11px}.ti-settings-block :is(input,select){font-size:16px;min-height:40px}.ti-settings-date-add button{height:40px}.ti-settings-action,.ti-settings-primary{min-height:40px}.ti-settings-save{flex-wrap:wrap}.ti-settings-save>div{justify-content:flex-start}}
+@media(max-width:390px){.ti-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.ti-settings-management{grid-template-columns:minmax(0,1fr)}.ti-settings-block .ti-cov-fields{grid-template-columns:minmax(0,1fr)}.ti-settings-rule-toggle{padding:7px 4px}.ti-settings-save>div{width:100%}.ti-settings-save>div>button{flex:1}.ti-settings-save>.ti-settings-primary{width:100%}}
