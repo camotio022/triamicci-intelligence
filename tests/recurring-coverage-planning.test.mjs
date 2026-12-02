@@ -98,3 +98,22 @@ test('horário de destino ausente informa a origem do cadastro e não inventa ho
  assert.match(rows[0].reason,/Ficha de absent.*horário não cadastrado/);
  assert.equal(rows[0].state,'blocked');
 });
+
+test('modo inteligente tenta remanejamento e mantém diagnóstico da dobra excessiva',()=>{
+ const smart={...policy,recurring:[{...policy.recurring[0],mode:'smart'}]};
+ assert.equal(validOperationalPolicy(smart),true);
+ assert.deepEqual(forecast({policy:smart}).map(r=>r.state),['ready','ready']);
+ const altered=entries.map(e=>e.uid==='other'&&e.date==='2026-12-02'?{...e,type:'off'}:e);
+ const row=forecast({policy:smart,entries:altered})[0];
+ assert.equal(row.state,'blocked');assert.match(row.moveReason,/turno de origem/);assert.match(row.additionalReason,/limite conservador/);
+ assert.equal(row.extra.habitualMinutes,504);assert.equal(row.extra.extraMinutes,296);assert.equal(row.extra.totalMinutes,800);
+ assert.deepEqual(row.offDayAlternatives,['other']);
+ assert.equal(row.journey,undefined);
+ assert.equal(essentialCoverageIssues({period,entries:altered,people}).includes('2026-12-02 · Cozinha noite · Falta cozinheiro'),true);
+});
+test('modo inteligente preserva jornada aplicada e rejeita modo desconhecido',()=>{
+ const smart={...policy,recurring:[{...policy.recurring[0],mode:'smart'}]};
+ const roster=planned(forecast({policy:smart}));
+ assert.deepEqual(recurringJourneyIssues({period,roster,entries:withJourneys(entries,roster),people,plans:[],policy:smart}),[]);
+ assert.equal(validRecurringOptions({mode:'force'}),false);
+});
