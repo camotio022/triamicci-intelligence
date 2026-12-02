@@ -1,7 +1,7 @@
 import {recurringDayMatches,validRecurringOptions} from '../schedules/recurring-coverage.js';
 import {checkDoubleShift,minutes,rateRoleFor} from './engine.js';
 import {coverageTimeline} from '../schedules/coverage-timeline.js';
-import {journeyOnDate,validOperatingHours} from '../schedules/planned-journey.js';
+import {journeyOnDate,validOperatingHours,validJourneyHours} from '../schedules/planned-journey.js';
 import {shiftsOperatingOn,validOperatingExceptions,validTimeOffExceptions} from '../schedules/operating-days.js';
 import {fiveTwoSundays,fiveTwoEntries,shiftScheduleDate} from '../schedules/five-two.js';
 
@@ -177,7 +177,7 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
  const recurring = (policy.recurring || []).flatMap(rule=>{
   const absent=active.find(person=>person.uid===rule.absentId), cover=active.find(person=>person.uid===rule.coverId);
   if(!recurringDayMatches(rule,date)||!absent||!isAway(typeOf(absent))||!openShifts.includes(profile(absent).shift))return [];
-  const expectedSector = front.has(profile(absent).sector)?'frente':profile(absent).sector; const row = shifts.find(r=>r.shift===profile(absent).shift&&r.sector===expectedSector); const win = row?.coverageWindow||row?.window; if(rule.planning===true&&row?.roleGap===0&&(dated.get(rule.coverId)?.journey?.recurringFor!==rule.absentId))return []; const av = Boolean(cover&&(rule.planning!==true||(dated.get(cover.uid)||dated.get(cover.accountUid))?.journey?.recurringFor===rule.absentId)&&typeOf(cover)==='work'&&inSector(cover,expectedSector)&&covering(available(cover,day),win)); return [{uid:rule.coverId,forUid:rule.absentId,paid:rule.paid??null,available:av,name:cover?name(cover):'Pessoa indisponível',sector:expectedSector,shift:profile(absent).shift}];
+  const expectedSector = front.has(profile(absent).sector)?'frente':profile(absent).sector; const row = shifts.find(r=>r.shift===profile(absent).shift&&r.sector===expectedSector); const win = row?.coverageWindow||row?.window; if(rule.planning===true&&row?.roleGap===0&&(dated.get(rule.coverId)?.journey?.recurringFor!==rule.absentId))return []; const av = Boolean(cover&&(rule.planning!==true||(dated.get(cover.uid)||dated.get(cover.accountUid))?.journey?.recurringFor===rule.absentId)&&typeOf(cover)==='work'&&inSector(cover,expectedSector)&&covering(available(cover,day),win)); return [{uid:rule.coverId,forUid:rule.absentId,paid:rule.paid??null,available:av,name:cover?name(cover):'Pessoa indisponível',sector:expectedSector,shift:profile(absent).shift,mode:rule.mode||'move',targetHours:validJourneyHours(policy.operatingHours?.[holiday||weekday===0?'sunday':'weekdays']?.[profile(absent).shift]||available(absent,day))?(policy.operatingHours?.[holiday||weekday===0?'sunday':'weekdays']?.[profile(absent).shift]||available(absent,day)):null}];
  });
  const managers=active.filter(management);
  const manager=managers.filter(person=>title(person)==='manager'), deputy=managers.filter(person=>title(person)==='submanager');
