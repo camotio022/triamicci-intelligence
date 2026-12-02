@@ -45,7 +45,7 @@ export function validateManualStaff(input){
  if(!Array.isArray(skills)||!Array.isArray(certifications)||new Set(skills).size!==skills.length||new Set(certifications).size!==certifications.length||!skills.every(s=>validSkills.includes(s))||!certifications.every(s=>skills.includes(s)))return null;
  const normalizedEmail=normalizeStaffEmail(email);
  if(normalizedEmail===null)return null;
- const professional=validateProfessionalProfile({sector,jobTitle,shift,skills,certifications,availability:input.availability??defaultStaffAvailability(shift,fixedWeekday),notes});
+ const professional=validateProfessionalProfile({sector,jobTitle,shift,skills,certifications,availability:input.availability??defaultStaffAvailability(shift,null),notes});
  if(!professional)return null;
  const {sectorExceptions,...profile}=professional;
  return {name:name.trim().replace(/\s+/g,' '),normalizedName:normalizeStaffName(name),...profile,fixedWeekday,sundayFixedWeekday,email:normalizedEmail,status,accountUid:null,source:'manual'};
