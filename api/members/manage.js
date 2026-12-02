@@ -299,7 +299,8 @@ export default async function handler(req,res) {
       const profileRef=db.collection('units').doc(actingMember.unitId).collection('staffProfiles').doc(uid);
       const profileNoticeId='profile_'+randomUUID();
       await db.runTransaction(async tx=>{
-       const [a,target,existing]=await Promise.all([tx.get(actorRef),tx.get(memberRef),tx.get(profileRef)]);
+       const [a,target,existing,config,linked]=await Promise.all([tx.get(actorRef),tx.get(memberRef),tx.get(profileRef),tx.get(db.collection('units').doc(actingMember.unitId).collection('configuration').doc('staffRegistry')),tx.get(db.collection('units').doc(actingMember.unitId).collection('staffRegistry').where('accountUid','==',uid).limit(1))]);
+       if(config.data()?.active===true||!linked.empty)throw Error('MASTER_PROFILE_REQUIRED');
        if(!target.exists||target.data().unitId!==actingMember.unitId)throw Error('NOT_FOUND');
        if(!a.exists||!canManageProfessionalProfile(a.data(),target.data()))throw Error('FORBIDDEN');
        const previousExceptions=existing.data()?.profile?.sectorExceptions||[];
@@ -404,6 +405,7 @@ export default async function handler(req,res) {
     await tryDrainPush(actingMember.unitId,accessNoticeId);
     return send(res,200,'Colaborador atualizado.');
   } catch(error) {
+    if(error.message==='MASTER_PROFILE_REQUIRED')return send(res,409,'Edite a ficha profissional em Pessoas → Colaboradores.');
     if (error.message === 'UNAUTHENTICATED') return send(res,401,'Faça login.');
     if (error.message === 'FORBIDDEN') return send(res,403,'Sem permissão para esta alteração.');
     if (error.message === 'NOT_FOUND') return send(res,404,'Colaborador não encontrado nesta unidade.');
