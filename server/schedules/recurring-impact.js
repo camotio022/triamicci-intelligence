@@ -32,6 +32,6 @@ export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],pol
  if(!canApply&&eligible.length)diagnostics.push('Revise as jornadas já planejadas ou os conflitos entre regras antes de aplicar o conjunto.');
  const essential=entries=>essentialCoverageIssues({period,entries,people:active,operatingExceptions:policy.operatingExceptions}).filter(i=>i.slice(0,10)>=today);
  const before=essential(resolved.entries),after=canApply?essential(projected.entries):before;
- return {rows,issues,diagnostics,canApply,counts:{eligible:eligible.length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
+ return {rows,issues,diagnostics,canApply,counts:{eligible:eligible.length,extraReview:rows.filter(r=>r.state==='extra_review').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
   essential:{before:before.length,after:after.length,resolved:before.filter(i=>!after.includes(i)),newIssues:after.filter(i=>!before.includes(i))}};
 }

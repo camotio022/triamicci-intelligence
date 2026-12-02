@@ -31,6 +31,7 @@ test('regras recorrentes persistem e jornadas são revalidadas no servidor isola
  const policy={holidays:[],strongPeaks:[],peakPeriods:[],countManagement:null,managementPaid:null,frontWeekdayMinimum:null,recurring:[{absentId:'absent',coverId:'cover',paid:true,planning:true,weekdays:[3,4]}],operatingHours:{weekdays:{manha:morning,noite:night}}};
  await call(worker,'operationalPolicy',{policy},403,coverage);
  await call(manager,'operationalPolicy',{policy:{...policy,recurring:[{...policy.recurring[0],weekdays:[9]}]}},400,coverage);
+ await call(manager,'operationalPolicy',{policy:{...policy,recurring:[{...policy.recurring[0],mode:'invalid'}]}},400,coverage);
  const loaded=await call(manager,'planningRules',{},200,coverage);
  assert.deepEqual(loaded.operationalPolicy.recurring||[],[]);
  const period='2099-03',roster={weekly:Object.fromEntries(fiveTwoWeeks(period).map(w=>[w,{absent:2,cover:4,other:0}])),sundays:{},sundayPolicy:'replacement'};
@@ -44,6 +45,12 @@ test('regras recorrentes persistem e jornadas são revalidadas no servidor isola
  await call(worker,'recurringImpact',{planId:original.id},403,coverage);
  const empty=await call(manager,'recurringImpact',{planId:original.id},200,coverage);
  assert.equal(empty.impact.counts.eligible,0);
+ await call(manager,'operationalPolicy',{policy},200,coverage);
+ await call(manager,'operationalPolicy',{policy:{...policy,recurring:[{...policy.recurring[0],mode:'additional'}]}},200,coverage);
+ const extraPolicy=await call(manager,'planningRules',{},200,coverage);
+ assert.equal(extraPolicy.operationalPolicy.recurring[0].mode,'additional');
+ const extraImpact=await call(manager,'recurringImpact',{planId:original.id},200,coverage);
+ assert.equal(extraImpact.impact.counts.eligible,0);assert.ok(extraImpact.impact.counts.blocked>0);
  await call(manager,'operationalPolicy',{policy},200,coverage);
  const impact=await call(manager,'recurringImpact',{planId:original.id},200,coverage);
  assert.ok(impact.impact.counts.eligible>=2);assert.equal(impact.impact.canApply,true);
