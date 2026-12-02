@@ -6,7 +6,7 @@ import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
-import {carryFiveTwoRoster,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
+import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
@@ -50,9 +50,9 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const rawRoster=!selected&&!rosterDirty?inherited:roster;
  const boundary=useMemo(()=>inheritBoundaryPairs({period,roster:rawRoster,plans,members:people}),[period,rawRoster,plans,people]);
  const {lockedWeeks}=boundary;
- const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:{
+ const boardRoster=useMemo(()=>chosenImmutable(plans,selected)?rawRoster:reconcileDraftStaff({
   ...boundary.roster,sundayPolicy:'replacement',sundayFixed:{...inherited.sundayFixed,...rawRoster.sundayFixed},
- },[rawRoster,inherited,plans,selected,boundary]);
+ },people),[rawRoster,inherited,plans,selected,boundary,people]);
  const chosen=plans.find(x=>x.id===selected);
  const validMonth=monthDates(period).length>0;
  const reconcile=useCallback(next=>{
