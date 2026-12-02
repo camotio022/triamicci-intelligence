@@ -48,7 +48,7 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  const [individual,setIndividual]=useState({});
  const [individualId,setIndividualId]=useState('');
  const [ratesEdit,setRatesEdit]=useState(null),[requirements,setRequirements]=useState([]),[newRequirement,setNewRequirement]=useState({sector:'cozinha',weekday:6,start:'12:00',end:'14:00',minimum:4,skill:''});
- const load=useCallback(async(silent=false)=>{try{const result=await request('dashboard');setData(result);if(!silent){setRatesEdit(result.rates);setIndividual(result.individualRates||{});setPayrollDays(result.payroll?.daysAfter??'');setRequirements(result.requirements||[]);}setError('')}catch(e){setError(e.message)}},[]);
+ const load=useCallback(async(silent=false)=>{try{const result=await request('dashboard');setData(result);setImpactVersion(v=>v+1);if(!silent){setRatesEdit(result.rates);setIndividual(result.individualRates||{});setPayrollDays(result.payroll?.daysAfter??'');setRequirements(result.requirements||[]);}setError('')}catch(e){setError(e.message)}},[]);
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['coverage','team','schedules'],refreshKey:membership.role});
 
  const run=async(fn)=>{setBusy(true);setError('');setNotice('');try{const d=await fn();setNotice(d.message);await load(true);return d}catch(e){setError(e.message)}finally{setBusy(false)}};
@@ -73,7 +73,7 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
   <nav className="ti-settings-nav" aria-label="Seção das configurações">{coverageSettingsSections.map(({id,title,description,Icon})=><button key={id} type="button" aria-pressed={settingsTab===id} onClick={()=>setSettingsTab(id)}><Icon size={19}/><span><strong>{title}</strong><small>{description}</small></span></button>)}</nav>
   {!data?<p role="status">Carregando regras da unidade…</p>:<>
   <div className="ti-settings-content" hidden={settingsTab==='rates'}>
-   <CoveragePolicyForm initial={data.operationalPolicy} people={data.people} busy={busy} section={settingsTab} onSectionChange={setSettingsTab} save={async policy=>{const result=await run(()=>request('operationalPolicy',{policy}));if(result)setImpactVersion(v=>v+1);return result;}}/>
+   <CoveragePolicyForm initial={data.operationalPolicy} people={data.people} busy={busy} section={settingsTab} onSectionChange={setSettingsTab} save={policy=>run(()=>request('operationalPolicy',{policy}))}/>
   </div>
   {screen==='settings'&&settingsTab==='recurring'&&<RecurringDraftImpact plans={data.plans} preferredId={focus?.planId} policy={data.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion}/>}
   {settingsTab==='team'&&<section className="ti-settings-block ti-settings-minimums">

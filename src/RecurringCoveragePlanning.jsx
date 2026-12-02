@@ -3,7 +3,7 @@ import {recurringCoverageForecast,recurringJourneyIssues} from '../server/schedu
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto'};
 const money=n=>n==null?'Taxa a definir':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile,initialOpen=false,onSave,hasUnsaved=false,savedRevision}){
+export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile,initialOpen=false,onSave,hasUnsaved=false,canSave=true}){
  const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState('');
  const today=restaurantDay();
  const input={period,people,plans,policy,rates,individualRates,today};
@@ -28,7 +28,7 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  return <details className="ti-planning-card ti-roster-record" open={initialOpen||undefined}>
   <summary>Coberturas fixas previstas · {rows.length}</summary>
   <p>A previsão acompanha as folgas reais. Remanejar não significa dobrar o turno: só é permitido quando outro cozinheiro mantém o turno de origem. Não confirma presença nem pagamento.</p>
-  <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong></p>
+  <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong>{rows.some(r=>r.state==='scheduled')&&<span> · {rows.filter(r=>r.state==='scheduled').length} aplicada(s)</span>}</p>
   <p>Taxas estimadas das jornadas previstas/elegíveis: {money(total)}{missing?' + '+missing+' sem valor definido':''}. Não gera cobrança automaticamente.</p>
   {rows.length===0&&<p>Nenhuma ocorrência nas folgas deste mês. Confira as regras em Cobertura → Configurações.</p>}
   {issues.length>0&&<p role="alert">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
@@ -38,6 +38,6 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
   {editable&&ready.length===0&&<p role="status">Nenhum remanejamento elegível agora. Confira os motivos acima; uma dobra integral precisa de análise separada.</p>}
   {editable&&<><label><input type="checkbox" checked={reviewed} disabled={!ready.length||issues.length>0} onChange={e=>setReviewKey(e.target.checked?reviewSignature:'')}/> Conferi disponibilidade, intervalos, descanso, aceite e acordo de jornada com os colaboradores.</label><button type="button" disabled={!ready.length||!reviewed||issues.length>0} onClick={apply}>Aplicar remanejamentos elegíveis</button></>}
   {message&&<p role="status">{message}</p>}
-  {editable&&hasUnsaved&&onSave&&<><p>As alterações ainda não foram salvas. O quadro de cobertura usa a última versão gravada.</p><button type="button" disabled={issues.length>0} onClick={onSave}>Salvar rascunho com coberturas</button></>}
+  {editable&&hasUnsaved&&onSave&&<><p>As alterações ainda não foram salvas. O quadro de cobertura usa a última versão gravada.</p><button type="button" disabled={!canSave||issues.length>0} onClick={onSave}>Salvar rascunho com coberturas</button></>}
  </details>;
 }

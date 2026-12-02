@@ -138,11 +138,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
+ const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
  return <section className="ti-roster-planner">
- {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} savedRevision={draftRevision} updateRoster={updateRoster} reconcile={reconcile}/>}
+ {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile}/>}
  {validMonth&&<RosterBoard key={period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
-  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated)}
+  editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}

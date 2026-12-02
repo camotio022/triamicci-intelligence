@@ -7,6 +7,8 @@ const fixture=`<!doctype html><html lang="pt-BR"><meta name="viewport" content="
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import RecurringCoveragePlanning from '/src/RecurringCoveragePlanning.jsx';
+import RecurringDraftImpact from '/src/RecurringDraftImpact.jsx';
+import {recurringCoverageForecast} from '/server/schedules/recurring-coverage.js';
 import {CoveragePolicyForm} from '/src/OperationalCoverage.jsx';
 import '/src/operations-planning.css';
 const period='2099-03';
@@ -21,8 +23,12 @@ const reconcile=roster=>({conflicts:[],entries:entries.map(e=>{const j=roster.jo
 function App(){
  const [policy,setPolicy]=React.useState({holidays:[],strongPeaks:[],peakPeriods:[],countManagement:null,managementPaid:null,frontWeekdayMinimum:null,recurring:[],operatingHours:{weekdays:{manha:morning,noite:night}}});
  const [roster,setRoster]=React.useState({journeys:[]});
+ const [opened,setOpened]=React.useState('');
+ const request=React.useCallback(async()=>{const rows=recurringCoverageForecast({period,entries:reconcile(roster).entries,people,policy});return {impact:{rows,counts:{eligible:rows.filter(r=>r.state==='ready').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},essential:{before:2,after:0},canApply:true,diagnostics:[],issues:[]}}},[policy,roster]);
  return React.createElement('main',{style:{padding:12,maxWidth:900,margin:'auto'}},
   React.createElement(CoveragePolicyForm,{initial:policy,people,save:next=>{setPolicy(next);return true},busy:false}),
+  React.createElement(RecurringDraftImpact,{plans:[{id:'old-draft',title:'Rascunho anterior',period,status:'draft',revision:1}],policy,request,onOpenDraft:setOpened}),
+  React.createElement('output',{'aria-label':'Rascunho aberto'},opened),
   React.createElement(RecurringCoveragePlanning,{period,people,entries:reconcile(roster).entries,plans:[],policy,rates:{cook:120},individualRates:{},roster,editable:true,updateRoster:setRoster,reconcile}),
   React.createElement('output',{'aria-label':'Jornadas gravadas'},roster.journeys.length),
   React.createElement('output',{'aria-label':'Política gravada',hidden:true},JSON.stringify(policy)));
@@ -76,6 +82,10 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await form.getByRole('button',{name:'Remover Feriados 08/03/2099'}).click();
    await form.getByRole('button',{name:'Descartar alterações'}).click();
    await form.getByText('08/03/2099',{exact:true}).waitFor();
+   const impact=page.getByRole('region',{name:'Impacto das coberturas fixas'});
+   await impact.getByText('Elegíveis',{exact:true}).waitFor();
+   await impact.getByRole('button',{name:'Revisar e aplicar ao rascunho existente'}).click();
+   assert.equal(await page.getByLabel('Rascunho aberto').textContent(),'old-draft');
    await page.getByText('Coberturas fixas previstas · 2',{exact:true}).click();
    await page.getByText('2 possível(is) · 0 para revisão',{exact:true}).waitFor();
    const apply=page.getByRole('button',{name:'Aplicar remanejamentos elegíveis'});
@@ -83,6 +93,8 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await page.getByLabel(/Conferi disponibilidade/).check();await apply.click();
    await page.getByText('2 jornada(s) aplicada(s) ao rascunho.',{exact:false}).waitFor();
    assert.equal(await page.getByLabel('Jornadas gravadas').textContent(),'2');
+   await page.getByText('Nenhum remanejamento elegível agora.',{exact:false}).waitFor();
+   assert.equal(await apply.isVisible(),true);assert.equal(await apply.isEnabled(),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
    assert.deepEqual(errors,[]);
    await page.close();

@@ -24,7 +24,7 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
   {!chosen?<p>Nenhum rascunho futuro ou deste mês. Escalas em análise ou aprovadas precisam voltar ao rascunho para receber jornadas.</p>:<>
    {drafts.length>1&&<label>Rascunho<select value={id} onChange={e=>setSelected(e.target.value)}>{drafts.map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')}</option>)}</select></label>}
    <p><strong>{chosen.title}</strong> · {chosen.period.split('-').reverse().join('/')}</p>
-   {error?<p role="alert">{error} <button className="ti-settings-action" type="button" onClick={()=>retry(v=>v+1)}>Recalcular impacto</button></p>:!impact?<p role="status">{message||'Analisando folgas e jornadas atuais…'}</p>:<>
+   {error?<p role="alert">{error}</p>:!impact?<p role="status">{message||'Analisando folgas e jornadas atuais…'}</p>:<>
     <div className="ti-recurring-metrics">{[['Elegíveis',impact.counts.eligible],['A revisar',impact.counts.blocked],['Aplicadas',impact.counts.scheduled],['Já cobertas',impact.counts.covered]].map(([label,count])=><div key={label}><strong>{count}</strong><small>{label}</small></div>)}</div>
     <p>Estimativa de pendências essenciais: <strong>{impact.essential.before} → {impact.essential.after}</strong>. Não inclui todas as vagas extras ou habilidades exigidas.</p>
     {!impact.canApply&&<p role="alert">Há conflitos que impedem aplicar o conjunto automaticamente.</p>}
