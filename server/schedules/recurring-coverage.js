@@ -14,8 +14,8 @@ export function validRecurringOptions(rule){
  (rule.weekdays===undefined||Array.isArray(rule.weekdays)&&rule.weekdays.length>0&&rule.weekdays.length<=7&&new Set(rule.weekdays).size===rule.weekdays.length&&rule.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6));
 }
 function entryFor(entries,p,date){
- const own=entries.find(e=>e.uid===p.uid&&e.date===date);
- const linked=p.accountUid&&entries.find(e=>e.uid===p.accountUid&&e.date===date);
+ const own=entries.find(e=>e.uid===p.uid&&e.date===date&&e.type==='leave')||entries.find(e=>e.uid===p.uid&&e.date===date);
+ const linked=p.accountUid&&(entries.find(e=>e.uid===p.accountUid&&e.date===date&&e.type==='leave')||entries.find(e=>e.uid===p.accountUid&&e.date===date));
  return linked?.type==='leave'?linked:own||linked;
 }
 function hoursFor(p,date,policy){
@@ -179,7 +179,7 @@ export function verifiedRecurringReinforcements({plan,people=[],plans=[],policy=
  const all=proposals.filter(p=>p.operational&&p.status==='approved'&&p.planId===plan.id&&p.planRevision===plan.revision);
  const candidates=[];
  for(const p of all){
-  if(!p.first||!p.second||p.sector!=='cozinha'||!p.legalReviewConfirmed||!p.consentVerified||!p.decidedBy||p.decidedBy===p.createdBy||(!p.acceptedAt&&(!p.consentPending||String(p.consentEvidence||'').trim().length<10)))continue;
+  if(typeof p.id!=='string'||typeof p.date!=='string'||!p.date.startsWith(plan.period+'-')||!p.first||!p.second||p.sector!=='cozinha'||!p.legalReviewConfirmed||!p.consentVerified||!p.decidedBy||p.decidedBy===p.createdBy||(!p.acceptedAt&&(!p.consentPending||String(p.consentEvidence||'').trim().length<10)))continue;
   const cover=people.find(person=>person.uid===p.staffId);
   if(!cover||!cook(cover)||(cover.accountUid||null)!==(p.accountUid||null))continue;
   if(all.filter(other=>other.staffId===p.staffId&&other.date===p.date).length!==1)continue;
