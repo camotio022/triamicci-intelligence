@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateManualStaff} from '../server/team/master-registry.js';
+import {validateManualStaff,staffIdentityConflict} from '../server/team/master-registry.js';
 const input={name:'  Pessoa  Teste ',jobTitle:'Cozinheiro',sector:'cozinha',shift:'manha',fixedWeekday:2,sundayFixedWeekday:3};
 test('ficha manual fica ativa e sem vínculo, ignorando atributos de acesso enviados',()=>{
  const staff=validateManualStaff({...input,accountUid:'abc',role:'admin'});
@@ -22,4 +22,15 @@ test('permite inativar na criação e validar habilidades',()=>{
  assert.equal(validateManualStaff({...input,status:'pending'}),null);
  assert.equal(validateManualStaff({...input,skills:['caixa']}),null);
  assert.equal(validateManualStaff({...input,certifications:['chapa']}),null);
+});
+
+test('e-mail opcional, horário completo e duplicidade normalizada',()=>{
+ const hours=[{day:'seg',start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24'}];
+ const staff=validateManualStaff({...input,email:' TESTE@EXAMPLE.COM ',availability:hours,notes:'Teste'});
+ assert.equal(staff.email,'teste@example.com');assert.deepEqual(staff.availability,hours);
+ assert.equal(validateManualStaff({...input,email:'invalid'}),null);
+ assert.equal(validateManualStaff({...input,availability:[{...hours[0],end:'12:00'}]}),null);
+ assert.equal(staffIdentityConflict([{name:'Outra Pessoa',email:'teste@example.com'}],staff),true);
+ assert.equal(staffIdentityConflict([{name:'PESSOA TESTE'}],staff),true);
+ assert.equal(staffIdentityConflict([{name:'Outro',email:''}],staff),false);
 });
