@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recurringCoverageForecast,recurringJourneyIssues,validRecurringOptions} from '../server/schedules/recurring-coverage.js';
+import {recurringCoverageForecast,recurringJourneyIssues,validRecurringOptions,verifiedRecurringReinforcements} from '../server/schedules/recurring-coverage.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 import {evaluateOperationalDay,validOperationalPolicy} from '../server/coverage/operational.js';
 import {fiveTwoEntries,validateFiveTwoRoster} from '../server/schedules/five-two.js';
@@ -116,4 +116,32 @@ test('modo inteligente preserva jornada aplicada e rejeita modo desconhecido',()
  const roster=planned(forecast({policy:smart}));
  assert.deepEqual(recurringJourneyIssues({period,roster,entries:withJourneys(entries,roster),people,plans:[],policy:smart}),[]);
  assert.equal(validRecurringOptions({mode:'force'}),false);
+});
+
+test('somente reforço integral aprovado e compatível pode suprir a pendência essencial',()=>{
+ const first={start:'08:00',breakStart:'10:00',breakEnd:'10:30',end:'12:00'};
+ const second={start:'12:00',breakStart:'14:00',breakEnd:'14:30',end:'16:00'};
+ const team=people.map(p=>({...p,availability:p.availability.map(s=>({day:s.day,...(p.shift==='manha'?first:second)}))}));
+ const shortPolicy={...policy,operatingHours:{weekdays:{manha:first,noite:second}},recurring:[{...policy.recurring[0],mode:'additional'}]};
+ const plan={id:'plan-a',revision:2,period,entries};
+ const proposal={id:'coverage-a',planId:plan.id,planRevision:2,operational:true,status:'approved',staffId:'cover',accountUid:null,sector:'cozinha',shift:'noite',date:'2026-12-02',first:{start:first.start,end:first.end},second:{...second},legalReviewConfirmed:true,consentVerified:true,consentPending:true,consentEvidence:'Aceite confirmado presencialmente',createdBy:'manager-a',decidedBy:'manager-b'};
+ const input={plan,people:team,policy:shortPolicy,proposals:[proposal]};
+ const verified=verifiedRecurringReinforcements(input);
+ assert.equal(verified.length,1);
+ assert.equal(verified[0].staffId,'cover');
+ assert.equal(plan.entries.filter(e=>e.uid==='cover'&&e.date===proposal.date).length,1);
+ const before=essentialCoverageIssues({period,entries,people:team});
+ const after=essentialCoverageIssues({period,entries,people:team,reinforcements:verified});
+ assert.ok(before.includes('2026-12-02 · Cozinha noite · Falta cozinheiro'));
+ assert.ok(!after.includes('2026-12-02 · Cozinha noite · Falta cozinheiro'));
+ assert.ok(!after.includes('2026-12-02 · Cozinha manhã · Falta cozinheiro'));
+ for(const patch of [{status:'pending_approval'},{planRevision:1},{decidedBy:proposal.createdBy},{legalReviewConfirmed:false},{consentVerified:false},{second:{...second,start:'13:00'},coveredStart:true},{second:{start:'12:00',end:'16:00'}},{second:{...second,breakStart:'13:30'}}]){
+  assert.deepEqual(verifiedRecurringReinforcements({...input,proposals:[{...proposal,...patch}]}),[]);
+ }
+ assert.deepEqual(verifiedRecurringReinforcements({...input,approvedLeaves:[{uid:'cover',date:proposal.date}]}),[]);
+ assert.deepEqual(verifiedRecurringReinforcements({...input,proposals:[proposal,{...proposal,id:'duplicate'}]}),[]);
+ assert.deepEqual(verifiedRecurringReinforcements({...input,policy:{...shortPolicy,recurring:[]}}),[]);
+ assert.deepEqual(verifiedRecurringReinforcements({...input,people:team.map(p=>p.uid==='cover'?{...p,status:'inactive'}:p)}),[]);
+ assert.deepEqual(verifiedRecurringReinforcements({...input,policy:{...shortPolicy,operatingExceptions:[{start:proposal.date,end:proposal.date,shifts:['manha']}]}}),[]);
+ assert.deepEqual(verifiedRecurringReinforcements({...input,proposals:[proposal,{...proposal,id:'adjacent',date:'2026-12-01',second:{start:'20:00',end:'23:00'}}]}),[]);
 });
