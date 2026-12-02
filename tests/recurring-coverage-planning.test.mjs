@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {recurringCoverageForecast,recurringJourneyIssues,validRecurringOptions} from '../server/schedules/recurring-coverage.js';
+import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
+import {evaluateOperationalDay,validOperationalPolicy} from '../server/coverage/operational.js';
+import {fiveTwoEntries,validateFiveTwoRoster} from '../server/schedules/five-two.js';
+
+const period='2026-12';
+const morning={start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24'};
+const night={start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'};
+const person=(uid,shift)=>({uid,name:uid,status:'active',sector:'cozinha',jobTitle:'Cozinheiro',shift,availability:['dom','seg','ter','qua','qui','sex','sab'].map(day=>({day,...(shift==='manha'?morning:night)}))});
+const people=[person('absent','noite'),person('cover','manha'),person('other','manha')];
+const policy={holidays:[],strongPeaks:[],peakPeriods:[],countManagement:null,managementPaid:null,frontWeekdayMinimum:null,recurring:[{absentId:'absent',coverId:'cover',paid:true,planning:true,weekdays:[3,4]}],operatingHours:{weekdays:{manha:morning,noite:night}}};
+const entries=['01','02','03','04','05'].flatMap(d=>people.map(p=>({uid:p.uid,date:period+'-'+d,type:p.uid==='absent'&&['02','03'].includes(d)||p.uid==='cover'&&d==='04'?'off':'work'})));
+const forecast=(overrides={})=>recurringCoverageForecast({period,people,entries,policy,rates:{cook:120},...overrides});
+const planned=rows=>({journeys:rows.filter(r=>r.state==='ready').map(r=>r.journey)});
+const withJourneys=(base,roster)=>base.map(e=>{const j=roster.journeys.find(j=>j.uid===e.uid&&j.date===e.date);return j?{...e,journey:j}:e;});
+
+test('quarta e quinta consecutivas entram juntas quando há descanso e outro cozinheiro pela manhã',()=>{
+ const rows=forecast();assert.deepEqual(rows.map(r=>[r.date,r.state,r.estimate]),[['2026-12-02','ready',120],['2026-12-03','ready',120]]);
+ const roster=planned(rows),effective=withJourneys(entries,roster);
+ assert.deepEqual(recurringJourneyIssues({period,roster,entries:effective,people,plans:[],policy}),[]);
+ assert.equal(effective.filter(e=>e.uid==='cover'&&e.date==='2026-12-02').length,1);
+ const before=essentialCoverageIssues({period,entries,people});
+ const after=essentialCoverageIssues({period,entries:effective,people});
+ assert.ok(before.includes('2026-12-02 · Cozinha noite · Falta cozinheiro'));
+ assert.ok(!after.includes('2026-12-02 · Cozinha noite · Falta cozinheiro'));
+ assert.ok(!after.includes('2026-12-02 · Cozinha manhã · Falta cozinheiro'));
+ const evaluation=evaluateOperationalDay({date:'2026-12-02',entries:effective,people,policy});
+ assert.equal(evaluation.shifts.find(r=>r.shift==='noite'&&r.sector==='cozinha').people.filter(p=>p.uid==='cover').length,1);
+ assert.equal(evaluation.shifts.find(r=>r.shift==='manha'&&r.sector==='cozinha').people.some(p=>p.uid==='cover'),false);
+ assert.equal(evaluation.recurring.find(r=>r.uid==='cover')?.applied,true);
+});
+test('retorno à manhã na sexta viola descanso e impede o bloco consecutivo',()=>{
+ const altered=entries.map(e=>e.uid==='cover'&&e.date==='2026-12-04'?{...e,type:'work'}:e);
+ assert.deepEqual(forecast({entries:altered}).map(r=>r.state),['blocked','blocked']);
+});
+test('não inventa dobra quando não há segundo cozinheiro no turno original',()=>{
+ const altered=entries.map(e=>e.uid==='other'&&e.date==='2026-12-02'?{...e,type:'off'}:e);
+ const rows=forecast({entries:altered});assert.equal(rows[0].state,'blocked');assert.match(rows[0].reason,/turno de origem/);
+});
+test('folga mensal, troca da folga, fechamento e datas passadas são respeitados',()=>{
+ const altered=entries.map(e=>e.uid==='absent'&&e.date==='2026-12-02'?{...e,type:'work'}:e.uid==='absent'&&e.date==='2026-12-03'?{...e,type:'monthly_sunday'}:e);
+ assert.deepEqual(forecast({entries:altered}).map(r=>r.date),['2026-12-03']);
+ assert.deepEqual(forecast({today:'2026-12-04'}),[]);
+ assert.deepEqual(forecast({policy:{...policy,operatingExceptions:[{start:'2026-12-02',end:'2026-12-03',shifts:['manha']}]}}),[]);
+});
+test('regra removida, substituto inativo, horário alterado ou folga impedem confirmação antiga',()=>{
+ const roster=planned(forecast()),effective=withJourneys(entries,roster);
+ assert.equal(recurringJourneyIssues({period,roster,entries:effective,people,plans:[],policy:{...policy,recurring:[]}}).length,2);
+ assert.ok(recurringJourneyIssues({period,roster,entries:effective,people:people.map(p=>p.uid==='cover'?{...p,status:'inactive'}:p),plans:[],policy}).length);
+ assert.ok(recurringJourneyIssues({period,roster,entries:effective.map(e=>e.uid==='cover'&&e.date==='2026-12-03'?{...e,type:'leave'}:e),people,plans:[],policy}).length);
+ const forged={journeys:roster.journeys.map(j=>({...j,start:'13:00'}))};
+ assert.ok(recurringJourneyIssues({period,roster:forged,entries:withJourneys(entries,forged),people,plans:[],policy}).length);
+});
+test('regra antiga compatível, dias válidos e metadado da jornada preservado',()=>{
+ assert.equal(validRecurringOptions({}),true);assert.equal(validRecurringOptions({weekdays:[3,4]}),true);
+ assert.equal(validRecurringOptions({weekdays:[]}),false);assert.equal(validRecurringOptions({weekdays:[3,3]}),false);
+ assert.equal(validOperationalPolicy(policy),true);
+ assert.equal(validOperationalPolicy({...policy,recurring:[{...policy.recurring[0],weekdays:[9]}]}),false);
+ assert.equal(forecast({policy:{...policy,recurring:[{absentId:'absent',coverId:'cover',paid:true}]}}).length,0);
+ const roster={weekly:{},sundays:{},journeys:planned(forecast()).journeys};
+ assert.deepEqual(validateFiveTwoRoster({period,roster,members:people}),[]);
+ assert.equal(fiveTwoEntries({period,members:people,roster}).find(e=>e.uid==='cover'&&e.date==='2026-12-02').journey.recurringFor,'absent');
+});
+test('projeção sem jornada confirmada não credita automaticamente cobertura',()=>{
+ const evaluation=evaluateOperationalDay({date:'2026-12-02',entries,people,policy});
+ assert.equal(evaluation.shifts.find(r=>r.shift==='noite'&&r.sector==='cozinha').roleGap,1);
+ assert.equal(evaluation.recurring.find(r=>r.uid==='cover').available,false);
+});
