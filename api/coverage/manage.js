@@ -216,7 +216,7 @@ export default async function handler(req,res){
     const candidate=row?.candidates.find(item=>item.uid===staffId);
     const person=staff.docs.find(doc=>doc.id===staffId)?.data();
     const assignment=wholeTurnAssignment(row,candidate);
-    if(!assignment||!person?.accountUid||!candidate.fitsRole&&!candidate.countsForMinimum)throw Error('STAFF_NOT_AVAILABLE');
+    if(!assignment||person?.status!=='active'||!candidate.fitsRole&&!candidate.countsForMinimum)throw Error('STAFF_NOT_AVAILABLE');
     const partial=assignment.second.start!==row.window.start;
     if(partial&&coveredStart!==true)throw Error('SHIFT_START_REQUIRED');
     if(!(row.roleGap&&candidate.matchesRole||row.headcountGap&&candidate.countsForMinimum||row.skillGap&&candidate.skillConfirmed))throw Error('STAFF_NOT_AVAILABLE');
@@ -233,18 +233,18 @@ export default async function handler(req,res){
      headcountGap: Boolean(row.headcountGap&&candidate.countsForMinimum),
      skill: row.skill||null
     };
-    tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
+    tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid||null,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
      window:row.window,...assignment,coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
      ...(fixed?{fixedFeePolicy:fixed.paid}:{}),
      ...resolves,
      practicePayment:fixed?.paid===false?0:fixed?.paid===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
-     operational:true,payrollSnapshot:override?.daysAfter!=null?{daysAfter:override.daysAfter}:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:'pending_acceptance',consentPending:false,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
+     operational:true,payrollSnapshot:override?.daysAfter!=null?{daysAfter:override.daysAfter}:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:person.accountUid?'pending_acceptance':'pending_approval',consentPending:!person.accountUid,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
     signalUnitChange(tx,db,member.unitId,['coverage','notifications']);
-    queuePush(tx,db,member.unitId,'coverage_invite_'+id,{uid:person.accountUid,title:'Você recebeu um convite de cobertura',page:'my-coverage'});
+    if(person.accountUid)queuePush(tx,db,member.unitId,'coverage_invite_'+id,{uid:person.accountUid,title:'Você recebeu um convite de cobertura',page:'my-coverage'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.proposed',unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now});
    });
    await tryDrainPush(member.unitId);
-   return send(res,201,'Convite encaminhado à Minha Ficha.',{id});
+   return send(res,201,'Proposta registrada. Se houver conta, o convite será encaminhado à Minha Ficha; caso contrário, confirme o aceite presencialmente antes da aprovação.',{id});
   }
   if(action==='completeCoverage'||action==='payCoverage'){
    const {id,actualStart,actualEnd,paidDate}=req.body||{}, completing=action==='completeCoverage';
@@ -341,7 +341,7 @@ export default async function handler(req,res){
     if(decision==='approved'){
      if(pastProposal(p.data()))throw Error('EXPIRED');
      if(p.data().operational){
-      if(!currentPerson.exists||currentPerson.data().accountUid!==p.data().accountUid)throw Error('STAFF_NOT_AVAILABLE');
+      if(!currentPerson.exists||currentPerson.data().status!=='active'||(currentPerson.data().accountUid||null)!==(p.data().accountUid||null))throw Error('STAFF_NOT_AVAILABLE');
       const plan=await tx.get(unit.collection('schedules').doc(p.data().planId));
       if(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved','published'].includes(plan.data().status)||(plan.data().revision||null)!==p.data().planRevision)throw Error('PLAN_CHANGED');
       {
@@ -370,7 +370,7 @@ export default async function handler(req,res){
         original.headcountGap ? (impact.headcountGap>0 && candidate?.countsForMinimum) :
         (impact.open || target.uncertain)
        );
-       if(!fresh||!candidate?.hasAccount||onApprovedLeave||!effectiveNeed||fresh.second.start!==original.second?.start||fresh.second.end!==original.second?.end||
+       if(!fresh||!candidate||onApprovedLeave||!effectiveNeed||fresh.second.start!==original.second?.start||fresh.second.end!==original.second?.end||
         (fresh.first?.start??null)!==(original.first?.start??null)||(fresh.first?.end??null)!==(original.first?.end??null)||
         (fresh.first&&reviewCoverageAssignment(fresh).state==='blocked'))throw Error('STAFF_NOT_AVAILABLE');
        if((original.skillGap? !candidate.skillConfirmed:false)||(original.roleGap? !candidate.matchesRole:false))throw Error('STAFF_NOT_AVAILABLE');
