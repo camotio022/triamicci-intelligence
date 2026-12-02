@@ -15,21 +15,14 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  const issues=recurringJourneyIssues({...input,roster,entries});
  const apply=()=>{
   if(!editable||!reviewed)return;
-  let next=roster;let count=0;
-  // Re-evaluate after each change: consecutive days and competing rules may conflict.
-  for(const row of ready){
-   const current=reconcile(next).entries;
-   const candidate=recurringCoverageForecast({...input,entries:current}).find(r=>r.date===row.date&&r.absentId===row.absentId&&r.coverId===row.coverId&&r.state==='ready');
-   if(!candidate)continue;
-   const proposed={...next,journeys:[...(next.journeys||[]),candidate.journey]};
-   const resolved=reconcile(proposed);
-   if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:proposed,entries:resolved.entries}).length)continue;
-   next=proposed;count++;
-  }
-  if(count)updateRoster(next);
-  setReviewed(false);setMessage(count+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
+  const candidates=recurringCoverageForecast({...input,entries:reconcile(roster).entries}).filter(r=>r.state==='ready');
+  const next={...roster,journeys:[...(roster.journeys||[]),...candidates.map(r=>r.journey)]};
+  const resolved=reconcile(next);
+  if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:next,entries:resolved.entries}).length){setReviewed(false);setMessage('As coberturas juntas criaram um conflito. Confira as jornadas e as regras antes de aplicar.');return;}
+  if(candidates.length)updateRoster(next);
+  setReviewed(false);setMessage(candidates.length+' jornada(s) aplicada(s) ao rascunho. As demais permanecem para revisão.');
  };
- return <details className="ti-planning-card ti-roster-record" open={blocked.length>0||undefined}>
+ return <details className="ti-planning-card ti-roster-record">
   <summary>Coberturas fixas previstas · {rows.length}</summary>
   <p>A previsão acompanha as folgas reais. Remanejar não significa dobrar o turno: só é permitido quando outro cozinheiro mantém o turno de origem. Não confirma presença nem pagamento.</p>
   <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong></p>

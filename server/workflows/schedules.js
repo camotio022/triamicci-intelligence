@@ -290,7 +290,11 @@ export default async function handler(req,res){
       await tx.get(unit.collection('staffProfiles').limit(201)):null;
      if(profiles?.size>200)throw Error('HISTORY_LIMIT');
      const profilesById=new Map(profiles?.docs.map(doc=>[doc.id,doc.data().profile]));
-     const people=activeMembers.map(person=>({...person,professional:profilesById.get(person.uid)}));
+     const freshStaff=hasRecurring&&masterActive?await tx.get(unit.collection('staffRegistry').limit(201)):null;
+     if(freshStaff?.size>200)throw Error('HISTORY_LIMIT');
+     const source=freshStaff?freshStaff.docs.filter(d=>d.data().status==='active').map(d=>({...d.data(),uid:d.id})):activeMembers;
+     const people=source.map(person=>({...person,professional:profilesById.get(person.uid)}));
+     if(hasRecurring&&validateFiveTwoRoster({period,roster,members:people}).length)throw Error('RECURRING_REVIEW');
      storedRoster=inheritBoundaryPairs({period,roster,plans,members:people}).roster;
      const result=reconcileFiveTwo({period,members:people,roster:storedRoster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');

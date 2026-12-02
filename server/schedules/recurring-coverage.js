@@ -45,7 +45,7 @@ function checkRest({cover,date,hours,entries,plans,policy,period}){
  }
  return null;
 }
-function assess({rule,date,period,entries,people,plans,policy}){
+function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
  const absent=people.find(p=>p.uid===rule.absentId),cover=people.find(p=>p.uid===rule.coverId);
  if(!absent||absent.status!=='active'||!away(entryFor(entries,absent,date))||!recurringDayMatches(rule,date))return null;
  const shift=profile(absent).shift;
@@ -72,7 +72,7 @@ function assess({rule,date,period,entries,people,plans,policy}){
  const originHours=shiftHours(cover,date,policy);
  if(!['manha','noite'].includes(origin)||origin===shift||!validJourneyHours(originHours))return blocked('Confira o turno e os horários habituais do substituto.');
  if(open.includes(origin)&&!otherCooks.some(p=>covers(p,origin,originHours)))return blocked('Remanejar deixaria o turno de origem sem cozinheiro. Dobra integral exige revisão; não é confirmada automaticamente.');
- const rest=checkRest({cover,date,hours:target,entries,plans,policy,period});
+ const rest=skipRest?null:checkRest({cover,date,hours:target,entries,plans,policy,period});
  if(rest)return blocked(rest);
  return {...info,state:'ready',reason:'Remanejamento possível, sem dupla contagem de jornada.',journey:{uid:cover.uid,date,shift,start:target.start,breakStart:target.breakStart,breakEnd:target.breakEnd,end:target.end,reviewed:true,recurringFor:absent.uid}};
 }
@@ -81,12 +81,30 @@ export function recurringCoverageForecast({period,entries=[],people=[],plans=[],
  const dates=[...new Set(entries.filter(e=>e.date.startsWith(period)&&e.date>=today).map(e=>e.date))].sort();
  for(const date of dates)for(const rule of policy.recurring||[]){
   if(rule.planning!==true)continue;
-  const row=assess({rule,date,period,entries,people,plans,policy});
+  const row=assess({rule,date,period,entries,people,plans,policy,skipRest:true});
   if(!row)continue;
   const person=people.find(p=>p.uid===rule.coverId);
   const estimate=row.paid===false?0:row.paid===true&&person?individualRates[rule.coverId]?.amount??rates[rateRoleFor(person)]??null:null;
   result.push({...row,estimate});
  }
+ // Review consecutive recurring days together, then prune any candidate that
+ // fails against the remaining effective schedule. Never invent adjacent shifts.
+ const key=r=>r.coverId+'|'+r.date;
+ const ready=result.filter(r=>r.state==='ready');
+ const conflicts=new Map();
+ for(const row of ready)conflicts.set(key(row),(conflicts.get(key(row))||0)+1);
+ for(const row of ready)if(conflicts.get(key(row))>1){row.state='blocked';row.reason='Duas regras disputam a mesma jornada. Escolha uma cobertura.';delete row.journey;}
+ let changed;
+ do{
+  changed=false;
+  const candidates=new Map(result.filter(r=>r.state==='ready').map(r=>[key(r),r.journey]));
+  const projected=entries.map(e=>candidates.has(e.uid+'|'+e.date)?{...e,journey:candidates.get(e.uid+'|'+e.date)}:e);
+  for(const row of result.filter(r=>r.state==='ready')){
+   const cover=people.find(p=>p.uid===row.coverId);
+   const rest=checkRest({cover,date:row.date,hours:row.journey,entries:projected,plans,policy,period});
+   if(rest){row.state='blocked';row.reason=rest;delete row.journey;changed=true;}
+  }
+ }while(changed);
  return result;
 }
 // Reevaluate each generated journey against current rules and all OTHER planned journeys.
