@@ -1,4 +1,4 @@
-import {minutes,rateRoleFor} from '../coverage/engine.js';
+import {minutes,rateRoleFor,checkDoubleShift} from '../coverage/engine.js';
 import {validJourneyHours} from './planned-journey.js';
 import {shiftsOperatingOn} from './operating-days.js';
 
@@ -10,7 +10,7 @@ const away=e=>['off','monthly_sunday','leave'].includes(e?.type);
 const nextDate=(date,offset)=>new Date(Date.parse(date+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const recurringDayMatches=(rule,date)=>rule.weekdays===undefined||rule.weekdays.includes(weekday(date));
 export function validRecurringOptions(rule){
- return (rule.planning===undefined||typeof rule.planning==='boolean')&&
+ return (rule.mode===undefined||['move','additional'].includes(rule.mode))&& (rule.planning===undefined||typeof rule.planning==='boolean')&&
  (rule.weekdays===undefined||Array.isArray(rule.weekdays)&&rule.weekdays.length>0&&rule.weekdays.length<=7&&new Set(rule.weekdays).size===rule.weekdays.length&&rule.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6));
 }
 function entryFor(entries,p,date){
@@ -30,6 +30,14 @@ function contains(slot,window){
 function shiftHours(p,date,policy){
  const kind=weekday(date)===0||(policy.holidays||[]).includes(date)?'sunday':'weekdays';
  return policy.operatingHours?.[kind]?.[profile(p).shift]||hoursFor(p,date,policy);
+}
+function describeHours(p,date,policy){
+ const kind=weekday(date)===0||(policy.holidays||[]).includes(date)?'sunday':'weekdays';
+ const configured=policy.operatingHours?.[kind]?.[profile(p).shift];
+ const slot=configured||hoursFor(p,date,policy);
+ const source=configured?'Funcionamento':'Ficha de '+(p.name||'colaborador');
+ if(!slot)return source+' · horário não cadastrado.';
+ return source+' · '+['start','breakStart','breakEnd','end'].map(k=>slot[k]||'não informado').join(' / ')+' (entrada, início e fim da pausa, saída).';
 }
 function checkRest({cover,date,hours,entries,plans,policy,period}){
  for(const offset of [-1,1]){
@@ -52,9 +60,30 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
  const open=shiftsOperatingOn(date,policy.operatingExceptions);
  if(!open.includes(shift))return null;
  const target=shiftHours(absent,date,policy);
- const info={date,absentId:absent.uid,absentName:absent.name||absent.uid,coverId:rule.coverId,coverName:cover?.name||'Colaborador indisponível',shift,paid:rule.paid??null};
+ const sector=profile(absent).sector==='cozinha'?'cozinha':'frente';
+ const info={date,sector,mode:rule.mode||'move',absentId:absent.uid,absentName:absent.name||absent.uid,coverId:rule.coverId,coverName:cover?.name||'Colaborador indisponível',shift,paid:rule.paid??null};
  const blocked=reason=>({...info,state:'blocked',reason});
- if(!cover||!cook(absent)||!cook(cover)||!['manha','noite'].includes(shift))return blocked('Revisão manual: a automação de jornada está restrita a cozinheiros ativos.');
+ if(!cover||cover.status!=='active'||!['manha','noite'].includes(shift))return blocked('Substituto indisponível ou turno não definido.');
+ if(rule.mode==='additional'){
+  if(profile(cover).sector!==profile(absent).sector&&!(sector==='frente'&&['frente','caixa','apoio','gestao'].includes(profile(cover).sector)))return blocked('Confira se o substituto atua no setor de destino.');
+  if(cook(absent)&&!cook(cover))return blocked('O substituto não tem a função de cozinheiro.');
+  const entry=entryFor(entries,cover,date);
+  if(entry?.type!=='work')return blocked('Substituto em folga ou afastado. Não alteramos a folga automaticamente.');
+  if(!validJourneyHours(target))return blocked('Confirme os horários e intervalos do turno de destino. '+describeHours(absent,date,policy));
+  const first=effectiveHours(cover,entry,date,policy);
+  if(!validJourneyHours(first))return blocked('Confirme a jornada habitual do substituto. '+describeHours(cover,date,policy));
+  if(effectiveShift(cover,entry)===shift)return blocked('Substituto já está no turno de destino; confira a falta no quadro.');
+  // Only propose a non-overlapping extension. Never credit both overlapping turns.
+  const second=first.end>=target.start&&first.end<target.end&&first.start<=target.start?{start:first.end,end:target.end}:
+   first.start===target.end?{start:target.start,end:target.end}:null;
+  if(!second)return blocked('Não há extensão contínua compatível com os dois turnos.');
+  const review=first.start<second.start?checkDoubleShift({first,second}):checkDoubleShift({first:second,second:first});
+  if(review.state==='blocked')return blocked(review.reasons[0]+'. Jornada habitual '+first.start+'–'+first.end+'; reforço '+second.start+'–'+second.end+'.');
+  const rest=checkRest({cover,date,hours:{start:second.start<first.start?second.start:first.start,end:second.end>first.end?second.end:first.end},entries,plans,policy,period});
+  if(rest)return blocked(rest);
+  return {...info,state:'extra_review',reason:'Reforço adicional a revisar no quadro. Não altera a jornada habitual nem confirma a cobertura automaticamente.',extra:{first:{start:first.start,end:first.end},second,coveredStartRequired:second.start>target.start}};
+ }
+ if(!cook(absent)||!cook(cover))return blocked('Revisão manual: o remanejamento automático está restrito a cozinheiros ativos.');
  const e=entryFor(entries,cover,date);
  if(e?.type!=='work')return blocked('Substituto em folga, afastado ou não escalado. Procure outro cozinheiro.');
  const otherCooks=people.filter(p=>cook(p)&&p.uid!==cover.uid&&p.uid!==absent.uid);
@@ -62,7 +91,7 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
   const record=entryFor(entries,p,date);
   return record?.type==='work'&&effectiveShift(p,record)===which&&contains(effectiveHours(p,record,date,policy),window);
  };
- if(!validJourneyHours(target))return blocked('Confirme os horários e intervalos do turno de destino.');
+ if(!validJourneyHours(target))return blocked('Confirme os horários e intervalos do turno de destino. '+describeHours(absent,date,policy));
  if(otherCooks.some(p=>covers(p,shift,target)))return {...info,state:'covered',reason:'Outro cozinheiro já cobre o turno.'};
  if(effectiveShift(cover,e)===shift&&contains(effectiveHours(cover,e,date,policy),target)){
   return {...info,state:e.journey?.recurringFor===absent.uid?'scheduled':'covered',reason:'Jornada já prevista no turno de destino.'};
@@ -70,7 +99,7 @@ function assess({rule,date,period,entries,people,plans,policy,skipRest=false}){
  if(e.journey)return blocked('Já existe uma jornada planejada diferente. Revise manualmente.');
  const origin=profile(cover).shift;
  const originHours=shiftHours(cover,date,policy);
- if(!['manha','noite'].includes(origin)||origin===shift||!validJourneyHours(originHours))return blocked('Confira o turno e os horários habituais do substituto.');
+ if(!['manha','noite'].includes(origin)||origin===shift||!validJourneyHours(originHours))return blocked('Confira o turno e os horários habituais do substituto. '+describeHours(cover,date,policy));
  if(open.includes(origin)&&!otherCooks.some(p=>covers(p,origin,originHours)))return blocked('Remanejar deixaria o turno de origem sem cozinheiro. Dobra integral exige revisão; não é confirmada automaticamente.');
  const rest=skipRest?null:checkRest({cover,date,hours:target,entries,plans,policy,period});
  if(rest)return blocked(rest);
@@ -118,7 +147,7 @@ export function recurringJourneyIssues({period,roster,entries,people,plans,polic
  const issues=[];
  for(const j of roster.journeys||[]){
   if(!j.recurringFor)continue;
-  const rule=(policy.recurring||[]).find(r=>r.planning===true&&r.absentId===j.recurringFor&&r.coverId===j.uid&&recurringDayMatches(r,j.date));
+  const rule=(policy.recurring||[]).find(r=>r.planning===true&&r.mode!=='additional'&&r.absentId===j.recurringFor&&r.coverId===j.uid&&recurringDayMatches(r,j.date));
   const base=entries.map(e=>e.uid===j.uid&&e.date===j.date?{...e,journey:undefined}:e);
   const row=rule&&assess({rule,date:j.date,period,entries:base,people,plans,policy});
   if(row?.state!=='ready'||!['shift','start','breakStart','breakEnd','end'].every(k=>row.journey[k]===j[k]))issues.push(j.date+' · Cobertura fixa precisa ser revista.');
