@@ -8,7 +8,7 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
  const chosen=drafts.find(p=>p.id===selected)||drafts.find(p=>p.id===preferredId)||drafts[0];
  const id=chosen?.id;
  const policyKey=JSON.stringify(policy||{});
- const enabled=(policy?.recurring||[]).some(r=>r.planning===true);
+ const enabled=Boolean(id)||(policy?.recurring||[]).some(r=>r.planning===true);
  const key=JSON.stringify([id,chosen?.revision,policyKey,refreshKey,attempt]);
  useEffect(()=>{
   if(!id||!enabled)return;
@@ -26,6 +26,7 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
    <p><strong>{chosen.title}</strong> · {chosen.period.split('-').reverse().join('/')}</p>
    {error?<p role="alert">{error}</p>:!impact?<p role="status">{message||'Analisando folgas e jornadas atuais…'}</p>:<>
     <div className="ti-recurring-metrics">{[['Elegíveis',impact.counts.eligible],['A revisar',impact.counts.blocked],['Aplicadas',impact.counts.scheduled],['Já cobertas',impact.counts.covered]].map(([label,count])=><div key={label}><strong>{count}</strong><small>{label}</small></div>)}</div>
+    {impact.fixed&&<p>{impact.fixed.filter(r=>r.planningState==='confirmed').length} planejamento(s) confirmado(s) · {impact.fixed.filter(r=>r.planningState==='unavailable').length} indisponível(is) · {impact.fixed.filter(r=>r.planningState==='proposed').length} a confirmar.</p>}
     {impact.counts.extraReview>0&&<p>{impact.counts.extraReview} reforço(s) adicional(is) a revisar no quadro. Não incluídos nas pendências resolvidas pela simulação.</p>}
     <p>Estimativa de pendências essenciais: <strong>{impact.essential.before} → {impact.essential.after}</strong>. Não inclui todas as vagas extras ou habilidades exigidas.</p>
     {!impact.canApply&&<p role="alert">Há conflitos que impedem aplicar o conjunto automaticamente.</p>}
