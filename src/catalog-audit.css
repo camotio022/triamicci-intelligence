@@ -1,0 +1,81 @@
+.cat-audit { --cat-ink:#172333; --cat-muted:#536379; --cat-edge:#dce4ec; --cat-brand:var(--triamicci-red,#a71916); display:grid; gap:14px; min-width:0; color:var(--cat-ink); container-type:inline-size }
+.cat-audit .cat-panel { background:var(--surface,#fff); border:1px solid var(--cat-edge); border-radius:16px; padding:15px; min-width:0 }
+.cat-audit .cat-hero { padding:20px 21px 14px }
+.cat-hero-row,.cat-controls { display:flex; align-items:flex-start; justify-content:space-between; gap:10px }
+.cat-hero-row>div { min-width:0; overflow-wrap:anywhere }
+.cat-audit .cat-hero h1 { font-size:clamp(25px,4cqi,34px); line-height:1.1; letter-spacing:-.035em; margin:0; color:inherit }
+.cat-audit .cat-hero p,.cat-audit .cat-section-head p { margin:6px 0 0; color:var(--cat-muted); font-size:13px }
+.cat-audit .cat-hero .cat-kicker { margin:0 0 8px; color:var(--cat-brand); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.12em }
+.cat-hero-summary { display:flex; flex-wrap:wrap; gap:6px; border-top:1px solid #ecf0f4; padding-top:11px; margin-top:15px }
+.cat-pill { display:inline-flex; max-width:100%; width:max-content; align-items:center; padding:5px 8px; border-radius:7px; color:#425570; background:#edf1f6; font-size:11px; font-weight:750; line-height:1.25 }
+.cat-pill.cat-success { color:#12633c; background:#e7f4ec }
+.cat-pill.cat-warning { color:#86490d; background:#fff2dc }
+.cat-audit button.cat-button { appearance:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--cat-edge); border-radius:9px; background:#fff; color:#34445a; padding:0 10px; min-height:40px; flex:none; font:inherit; font-size:12px; font-weight:750; white-space:nowrap; cursor:pointer }
+.cat-audit button.cat-button:focus-visible { outline:2px solid var(--cat-brand); outline-offset:2px }
+.cat-audit button.cat-button:hover:not(:disabled) { background:#f4f6f9 }
+.cat-audit button.cat-button.cat-primary { background:var(--cat-brand); color:#fff; border-color:var(--cat-brand) }
+.cat-audit button.cat-button.cat-primary:hover { background:#8f1618 }
+.cat-audit button.cat-refresh { min-height:44px; border-color:#e8cacc; background:#fff8f8; color:var(--cat-brand) }
+.cat-audit button.cat-refresh:hover:not(:disabled) { background:#fbe9ea }
+.cat-refresh[aria-busy=true] svg { animation:cat-spin .85s linear infinite }
+@keyframes cat-spin { to { transform:rotate(360deg) } }
+@media(prefers-reduced-motion:reduce) { .cat-refresh[aria-busy=true] svg { animation:none } }
+.cat-section-head { display:flex; align-items:center; gap:9px; margin-bottom:13px; min-width:0 }
+.cat-section-head>div { min-width:0 }
+.cat-section-head .cat-icon { display:grid; flex:none; place-items:center; width:35px; height:35px; border-radius:10px; color:var(--cat-brand); background:#f9eded }
+.cat-audit .cat-section-head h2 { margin:0; line-height:1.2; color:inherit; font-size:17px }
+.cat-audit .cat-section-head p { margin-top:3px; font-size:12px }
+.cat-controls { margin-bottom:10px; align-items:stretch }
+.cat-controls .cat-search { display:flex; align-items:center; flex:1; gap:8px; border:1px solid var(--cat-edge); border-radius:9px; padding:0 10px; color:var(--cat-muted); min-width:0 }
+.cat-controls .cat-search svg { flex:none }
+.cat-audit .cat-products .cat-controls .cat-search input[type=search] { flex:1; min-width:0; max-width:100%; width:100%; font:inherit; font-size:14px; background:transparent; border:0; box-shadow:none; padding:0; min-height:38px }
+.cat-controls .cat-search:focus-within { outline:2px solid var(--cat-brand); outline-offset:1px }
+.cat-audit .cat-products .cat-controls .cat-search input[type=search]:focus-visible { outline:none; box-shadow:none }
+.cat-filters fieldset { display:flex; flex-wrap:wrap; gap:6px; min-width:0; border:1px solid var(--cat-edge); border-radius:10px; margin:0 0 10px; padding:8px }
+.cat-filters legend { padding:0 4px; color:var(--cat-muted); font-size:12px }
+.cat-audit .cat-button[aria-pressed=true],.cat-audit .cat-button[aria-current=page] { background:#fff3f2; color:var(--cat-brand); border-color:#e8cacc }
+.cat-table { width:100%; border-collapse:separate; border-spacing:0; text-align:left; table-layout:auto }
+.cat-table :is(td,th) { text-align:left; padding:7px 8px; overflow-wrap:anywhere; line-height:1.25; font-size:12px }
+.cat-table thead th { background:#f4f6f9; text-transform:uppercase; letter-spacing:.025em; color:var(--cat-muted); font-size:10px }
+.cat-table thead th:first-child { border-radius:8px 0 0 8px }
+.cat-table thead th:last-child { border-radius:0 8px 8px 0 }
+.cat-table tbody :is(th,td) { border-bottom:1px solid #edf0f4; font-weight:500 }
+.cat-table tbody tr:last-child :is(th,td) { border-bottom:0 }
+.cat-table strong { display:block; font-size:13px; font-weight:750 }
+.cat-table small { display:block; margin-top:3px; color:var(--cat-muted); font-size:11px; font-weight:500 }
+.cat-item-ident { display:flex; min-width:0; align-items:center; gap:8px }
+.cat-mark { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:8px; color:#455875; background:#edf1f6; font-size:10px; font-weight:800 }
+.cat-table .cat-item-edit { width:1%; white-space:nowrap }
+.cat-table .cat-item-edit button { min-height:36px }
+.cat-tools nav { display:flex; flex-wrap:wrap; gap:7px }
+.cat-tools .cat-section-head { margin-bottom:9px }
+.cat-audit .cat-back { justify-self:start }
+.cat-empty { display:flex; align-items:center; gap:8px; padding:13px; margin:0; color:var(--cat-muted) }
+.cat-mobile-label { display:none }
+.cat-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+@container (max-width:680px) {
+ .cat-audit .cat-panel { padding:12px }
+ .cat-audit .cat-hero { padding:13px 12px 11px }
+ .cat-hero-row { flex-wrap:wrap; align-items:center }
+ .cat-audit .cat-hero .cat-kicker { margin-bottom:6px; font-size:10px }
+ .cat-hero-summary { padding-top:9px; margin-top:10px }
+ .cat-controls { flex-wrap:wrap; justify-content:flex-start }
+ .cat-controls .cat-search { flex-basis:100% }
+ .cat-audit .cat-products .cat-controls .cat-search input[type=search] { min-height:44px; font-size:16px }
+ .cat-audit button.cat-button { min-height:44px }
+ .cat-mobile-label { display:inline }
+ .cat-table { display:block; text-align:start }
+ .cat-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+ .cat-table tbody { display:grid; gap:6px }
+ .cat-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 7px; padding:8px; border:1px solid #e6ebf1; border-radius:10px; background:#fbfcfd }
+ .cat-table tbody :is(th,td) { padding:0; min-width:0; border:0 }
+ .cat-table .cat-item-name { grid-area:1/1 }
+ .cat-table .cat-item-balance { grid-area:2/1/3/-1; padding-left:38px }
+ .cat-table .cat-item-balance :is(strong,small) { white-space:normal; overflow-wrap:anywhere }
+ .cat-table .cat-item-min,.cat-table .cat-item-expiry { grid-column:1; padding-left:38px; font-size:11px; color:var(--cat-muted) }
+ .cat-table .cat-item-min { grid-row:3 }
+ .cat-table .cat-item-expiry { grid-row:4 }
+ .cat-table .cat-item-status { grid-area:1/2; justify-self:end }
+ .cat-table .cat-item-edit { grid-area:3/2/5; width:auto; align-self:end; justify-self:end }
+ .cat-table .cat-item-edit button { min-height:44px }
+}
