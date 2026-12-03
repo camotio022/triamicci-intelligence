@@ -1,3 +1,5 @@
+import {fixedResponsibilities} from './fixed-responsibility.js';
+import {coveragePlanningRows,coverageIdentity,coverageFinancialSummary} from './coverage-contract.js';
 import {carryFiveTwoRoster,inheritBoundaryPairs,reconcileDraftStaff,reconcileFiveTwo} from './five-two.js';
 import {operatingExceptionsForMonth} from './operating-days.js';
 import {recurringCoverageForecast,recurringJourneyIssues} from './recurring-coverage.js';
@@ -14,7 +16,9 @@ export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],pol
  const reconcile=next=>reconcileFiveTwo({period,members:active,roster:next,plans,approvedLeaves,timeOffExceptions});
  const resolved=reconcile(roster);
  const input={period,entries:resolved.entries,people:active,plans,policy,rates,individualRates,today};
- const rows=recurringCoverageForecast(input);
+ const fixed=coveragePlanningRows(fixedResponsibilities(input).filter(r=>r.date>=today),roster.coverageDecisions);
+ const dismissed=new Set(fixed.filter(r=>r.planningState==='dismissed').map(coverageIdentity));
+ const rows=recurringCoverageForecast(input).filter(r=>!dismissed.has(coverageIdentity(r)));
  const issues=recurringJourneyIssues({...input,roster});
  const diagnostics=[];
  for(const rule of policy.recurring||[]){
@@ -32,6 +36,6 @@ export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],pol
  if(!canApply&&eligible.length)diagnostics.push('Revise as jornadas já planejadas ou os conflitos entre regras antes de aplicar o conjunto.');
  const essential=entries=>essentialCoverageIssues({period,entries,people:active,operatingExceptions:policy.operatingExceptions}).filter(i=>i.slice(0,10)>=today);
  const before=essential(resolved.entries),after=canApply?essential(projected.entries):before;
- return {rows,issues,diagnostics,canApply,counts:{eligible:eligible.length,extraReview:rows.filter(r=>r.state==='extra_review').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
+ return {rows,fixed,financial:coverageFinancialSummary(fixed),issues,diagnostics,canApply,counts:{eligible:eligible.length,extraReview:rows.filter(r=>r.state==='extra_review').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
   essential:{before:before.length,after:after.length,resolved:before.filter(i=>!after.includes(i)),newIssues:after.filter(i=>!before.includes(i))}};
 }
