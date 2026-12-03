@@ -181,9 +181,9 @@ export default function ScheduleWeekFocus({period,currentMonth,today,plan,entrie
  </section>;
 }
 
-export function ScheduleFocusHeader({status}){
+export function ScheduleFocusHeader({status,onPlan}){
  return <header className="tif-pagehead"><div><div className="tif-kicker tif-wine">Gestão de equipe</div><h1>Escalas</h1>
   <p>Sua semana de trabalho, com o dia que importa em foco.</p></div>
-  <span className="tif-preview-status"><ClipboardList size={16} aria-hidden="true"/>{status}</span>
+  <div className="tif-heading-actions"><span className="tif-preview-status"><ClipboardList size={16} aria-hidden="true"/>{status}</span><button type="button" className="tif-plan-link" aria-label="Abrir planejamento da escala" aria-controls="tif-editor" onClick={onPlan}>Planejar <ArrowUpRight size={15} aria-hidden="true"/></button></div>
  </header>;
 }

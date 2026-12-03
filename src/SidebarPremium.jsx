@@ -34,7 +34,7 @@ const quick=[
 const roleName={admin:'Administrador',manager:'Gerente',submanager:'Subgerente',cook:'Cozinheiro',auxiliar:'Auxiliar'};
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
-export default function SidebarPremium({open,onClose,user,membership,avatar,logout,page,navigate,onMentorReset}){
+export default function SidebarPremium({open,onClose,user,membership,avatar,logout,page,navigate,onMentorReset,modal=false}){
  const key='ti.sidebar.groups.'+user.uid+'.'+membership.unitId;
  const [query,setQuery]=useState('');
  const [expanded,setExpanded]=useState(()=>{
@@ -42,7 +42,7 @@ export default function SidebarPremium({open,onClose,user,membership,avatar,logo
  });
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(expanded))}catch{/* Storage opcional. */}},[key,expanded]);
  useEffect(()=>{if(open)setQuery('')},[open]);
- useEffect(()=>{if(!open)return;const handle=e=>{if(e.key==='Escape')onClose()};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[open,onClose]);
+ useEffect(()=>{if(!open||modal)return;const handle=e=>{if(e.key==='Escape')onClose()};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[open,onClose,modal]);
  const permitted=item=>canAccessPage(membership.role,item.id)&&!(import.meta.env.VITE_AI_PERMISSIONS_V1_ENABLED==='true'&&item.id==='assistant-ai'&&!isManagement(membership.role));
  const matches=item=>normalize(item.label).includes(normalize(query.trim()));
  const quickMatches=quick.filter(item=>permitted(item)&&matches(item));
@@ -53,7 +53,7 @@ export default function SidebarPremium({open,onClose,user,membership,avatar,logo
   const active=page===item.id||item.id==='people'&&['team','master-registry','skills','shifts','schedule-planning','coverage','team-today','people-access'].includes(page);
   return <button key={item.id} type="button" data-mentor={item.mentor||undefined} className={'nav-item ti-sidebar-link'+(active?' active is-active':'')} aria-current={active?'page':undefined} onClick={()=>go(item)}><Icon aria-hidden="true" size={20} strokeWidth={1.9}/><span>{item.label}</span></button>;
  };
- return <aside className={'sidebar ti-sidebar-premium'+(open?' sidebar-open':'')} id="primary-sidebar" aria-label="Menu principal">
+ return <aside className={'sidebar ti-sidebar-premium'+(open?' sidebar-open':'')} id="primary-sidebar" role={modal?'dialog':undefined} aria-modal={modal||undefined} aria-label="Menu principal">
   <div className="ti-sidebar-top">
    <div className="ti-sidebar-brand">
     <div className="ti-sidebar-brand-icon" aria-hidden="true"><svg viewBox="0 0 88 88" width="50" height="50"><rect width="88" height="88" rx="16" fill="#007934"/><g fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round"><path d="M6 44 C20 34 68 33 82 44 C77 48 70 49 66 49" strokeWidth="4.5"/><path d="M20 53 C31 47 59 46 73 51 C63 61 33 63 20 53Z" strokeWidth="2.7"/><path d="M26 53 C40 50 58 50 67 52" strokeWidth="1.8"/></g></svg></div>
