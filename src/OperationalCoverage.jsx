@@ -157,7 +157,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  </dialog>;
 }
 
-export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,showImpact=true,impactVersion=0}){
+export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,active=true,showImpact=true,impactVersion=0}){
  const [planId,setPlanId]=useState(focus?.planId||'');
  const [chosenDate,setDate]=useState(focus?.date||'');
  const [preferences,setPreferences]=useState(()=>{
@@ -224,9 +224,11 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   else dayFocus.current=day;
  };
  useEffect(()=>{
+  // A native modal blocks the whole document, even under a hidden tab.
+  if(!active)return;
   if(current&&alertFocus.current){const target=cards.find(c=>c.id===alertFocus.current);const candidate=target?.row.candidates.find(p=>p.uid===focus?.staffId);setSelected(candidate&&options(target.row,candidate).available?candidate.uid:'');setOpened(alertFocus.current);alertFocus.current=null;}
   if(current&&dayFocus.current===current.date){dayHeading.current?.focus();dayFocus.current='';}
- },[current]);
+ },[active,current]);
  useEffect(()=>{
   if(activeId&&date)void evaluate(activeId,date);
   return ()=>{generation.current++;};
@@ -330,7 +332,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
    })}</div>
    </div>
   </div></>}
-  {openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} focus={focus?.date===date&&focus?.sector===openedCard.row.sector&&focus?.shift===openedCard.row.shift?focus:null} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
+  {active&&openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} focus={focus?.date===date&&focus?.sector===openedCard.row.sector&&focus?.shift===openedCard.row.shift?focus:null} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
  </section>;
 }
 export {CoveragePolicyForm} from './CoveragePolicyForm.jsx';
