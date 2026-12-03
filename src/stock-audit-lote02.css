@@ -72,3 +72,5 @@
  .l2-history .ti-history-tools>.ti-history-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
  .l2-history .ti-history-tools .ti-history-search{width:100%;max-width:100%;justify-self:stretch}
 }
+
+.l2-conference>.conference-heading{justify-content:flex-start}

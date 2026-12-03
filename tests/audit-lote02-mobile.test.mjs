@@ -39,8 +39,8 @@ test('Lote 02: sete rotas e subfluxos em desktop e celular, sem gravar dados',{t
    await page.clock.setFixedTime(new Date(at));
    await page.route('**/*',r=>{
     const u=new URL(r.request().url());if(u.origin!==base.origin)return r.abort();if(!u.pathname.startsWith('/api/'))return r.continue();
-    const {action:a,module}=r.request().postDataJSON()||{};if(mutation.test(a||''))writes.push(a);
-    return r.fulfill({json:a==='list'&&module==='labels'?{labels:[],policies:[{id:'policy',category:'outros',zone:'giro',status:'approved'}]}:a==='list'&&u.pathname==='/api/operations/stock'?{receipts:[{id:'h',productId:p.id,productName:p.name,physicalQuantity:18,unit:'kg',actorName:'Equipe QA',at}],counts:[]}:({
+    const payload=r.request().postDataJSON()||{};const {action:a,module}=payload;if(mutation.test(a||''))writes.push(payload);
+    return r.fulfill({json:a==='issue'&&module==='labels'?{message:'Etiqueta simulada'}:a==='list'&&module==='labels'?{labels:[],policies:[{id:'policy',category:'outros',zone:'giro',status:'approved'}]}:a==='list'&&u.pathname==='/api/operations/stock'?{receipts:[{id:'h',productId:p.id,productName:p.name,physicalQuantity:18,unit:'kg',actorName:'Equipe QA',at}],counts:[]}:({
      list:{products},v3Dashboard:{products,signals:[],orders:[]},v3Conference:{products,signals:[],availability:[]},
      storageList:{storages:[storage],links:[{productId:p.id,allowedStorageIds:[storage.id],primaryStorageId:storage.id}],progress:[{id:storage.id,done:0,total:1,scheduled:true}],counts:[],countingEnabled:true},
      dailyReport:{report:{productName:p.name,currentAt:at,status:'NO_PREVIOUS_COUNT',unit:'kg',available:24}},todayCounts:{products:[],complete:true},
@@ -75,7 +75,20 @@ test('Lote 02: sete rotas e subfluxos em desktop e celular, sem gravar dados',{t
    await main.getByText('Não há política de validade aprovada para esta categoria e local.',{exact:true}).waitFor();
    assert.equal(await button('Emitir etiqueta rastreável').isEnabled(),false);
    await main.getByRole('combobox',{name:'Local',exact:true}).selectOption('giro');assert.equal(await button('Emitir etiqueta rastreável').isEnabled(),true);
-   await fit('etiquetas');await button('Registradas').click();await main.getByRole('searchbox',{name:'Buscar etiqueta'}).waitFor();assert.equal(await button('Emitir etiqueta rastreável').isVisible(),false);
+   await fit('etiquetas');
+   if(width===1360&&role==='admin'){
+    await main.getByRole('textbox',{name:'Lote',exact:true}).fill('QA-1');
+    await main.getByRole('spinbutton',{name:'Quantidade',exact:true}).fill('2');
+    await main.getByRole('combobox',{name:'Unidade',exact:true}).selectOption('kg');
+    await main.locator('.l2-label-issue input[type=date]').nth(0).fill(day);
+    await main.locator('.l2-label-issue input[type=date]').nth(1).fill('2026-12-04');
+    await main.getByRole('textbox',{name:'Motivo e referência',exact:true}).fill('Etiqueta simulada QA');
+    await button('Emitir etiqueta rastreável').click();
+    await page.getByText('Etiqueta simulada',{exact:true}).waitFor();
+    assert.deepEqual(writes.map(({action,unit,quantity})=>({action,unit,quantity})),[{action:'issue',unit:'kg',quantity:2}]);
+    writes.length=0;
+   }
+   await button('Registradas').click();await main.getByRole('searchbox',{name:'Buscar etiqueta'}).waitFor();assert.equal(await button('Emitir etiqueta rastreável').isVisible(),false);
    assert.equal(await button('Classificar produtos').count(),role==='admin'?1:0);
    if(role==='admin'){await button('Políticas').click();await heading('Políticas de validade — exigem aprovação').waitFor();}
    await open('storages');await heading('Armazenamentos').waitFor();await button('Conferir local').click();
