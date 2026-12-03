@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../permissions/role-control-store.js';
 import {conferenceProfile} from './conference-profile.js';
 import {createHash} from 'node:crypto';
 import {getDb,authenticate,membership,checkRequest,send} from '../_lib.js';
@@ -18,6 +19,7 @@ export default async function availabilityCheck(req,res){
   await db.runTransaction(async tx=>{
    const [a,p,profile,old,previous]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(unit.collection('products').doc(productId)),tx.get(unit.collection('operationalProfiles').doc(productId)),tx.get(event),tx.get(signal)]);
    if(a.data()?.status!=='active'||a.data()?.unitId!==m.unitId||!TEAM_ROLES.includes(a.data()?.role))throw Error('FORBIDDEN');
+   await requireRoleAction(tx,unit,a.data(),'stock.signal');
    if(old.exists){const x=old.data();if(x.actorUid===actor.uid&&x.productId===productId&&x.location===location&&x.observation===observation)return;throw Error('CONFLICT');}
    if(!p.exists||!isOperationalProduct(p.data())||!conferenceProfile(p.data(),profile.data())?.locations?.includes(location))throw Error('MISSING');
    const record={productId,productName:p.data().name,location,observation,at,actorUid:actor.uid,actorName:historyActor(a.data(),actor),unitId:m.unitId,requestId};
@@ -30,5 +32,5 @@ export default async function availabilityCheck(req,res){
    signalUnitChange(tx,db,m.unitId,['stock','notifications']);
   });
   return send(res,200,observation==='available'?'Disponibilidade registrada. Pendências anteriores continuam para revisão.':'Aviso enviado à equipe. Nenhuma quantidade foi alterada.');
- }catch(e){const errors={UNAUTHENTICATED:401,FORBIDDEN:403,MISSING:404,CONFLICT:409};if(errors[e.message])return send(res,errors[e.message],'Não foi possível registrar. Confira acesso, produto e atualização dos dados.');if(sendQuotaError(res,e))return;console.error('Availability check:',e.message);return send(res,500,'Não foi possível salvar a disponibilidade.');}
+ }catch(e){if(e.message==='ROLE_ACTION_DISABLED')return send(res,403,'A gestão desativou esta ação para o seu perfil nesta unidade.');const errors={UNAUTHENTICATED:401,FORBIDDEN:403,MISSING:404,CONFLICT:409};if(errors[e.message])return send(res,errors[e.message],'Não foi possível registrar. Confira acesso, produto e atualização dos dados.');if(sendQuotaError(res,e))return;console.error('Availability check:',e.message);return send(res,500,'Não foi possível salvar a disponibilidade.');}
 }

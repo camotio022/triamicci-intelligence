@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../permissions/role-control-store.js';
 import {restaurantDay} from '../../shared/operation-day.js';
 import {MANAGEMENT_ROLES} from '../permissions/v31-policy.js';
 import {createHash} from 'node:crypto';
@@ -33,6 +34,7 @@ export default async function portioningHandler(req,res){
    duplicate=false;
    const [a,r,existing]=await tx.getAll(db.doc('memberships/'+actor.uid),recipeRef,...(recordRef?[recordRef]:[]));
    if(!a.exists||a.data().status!=='active'||a.data().unitId!==m.unitId||!['admin','manager','submanager','cook','auxiliar'].includes(a.data().role))throw Error('FORBIDDEN');
+   if(action==='finishPortioning')await requireRoleAction(tx,root,a.data(),'production.record');
    if(action==='reconcilePortioning'&&!manager(a.data()))throw Error('FORBIDDEN');
    if(existing?.exists){if(existing.data().payloadHash!==hash||existing.data().actorUid!==actor.uid)throw Error('CONFLICT');duplicate=true;return;}
    const recipe=r.data(),cfg=recipe?.preparationConfig;
@@ -66,5 +68,5 @@ export default async function portioningHandler(req,res){
    signalUnitChange(tx,db,m.unitId,['production','stock']);tx.create(db.collection('auditLogs').doc(),{event:action==='reconcilePortioning'?'production.portioning_reviewed':'production.portioned',unitId:m.unitId,recipeId,operationId:requestId,actorUid:actor.uid,at:now});
   });
   return send(res,200,action==='portionStatus'?'Porcionamento consultado.':duplicate?'Registro já processado.':action==='reconcilePortioning'?'Peso porcionado conferido. O saldo total foi preservado.':'Porcionamento registrado. O saldo total foi preservado.',{...result,duplicate});
- }catch(e){const map={UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],CONFLICT:[409,'O registro ou o estoque mudou. Atualize antes de confirmar.'],RECIPE:[409,'Preparação indisponível para porcionamento do mesmo insumo.'],STOCK:[409,'Faça a contagem física antes de porcionar.'],UNIT:[409,'A unidade do estoque mudou. Revise a configuração.'],REVIEW:[409,'A gestão precisa conferir o peso já porcionado após a mudança de estoque.'],INSUFFICIENT:[409,'Quantidade maior que o saldo ainda não marcado como porcionado.'],TASK:[409,'Tarefa indisponível para esta preparação.']};if(map[e.message])return send(res,...map[e.message]);if(sendQuotaError(res,e))return;console.error('Portioning:',e.message);return send(res,500,'Não foi possível registrar o porcionamento.');}
+ }catch(e){const map={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],CONFLICT:[409,'O registro ou o estoque mudou. Atualize antes de confirmar.'],RECIPE:[409,'Preparação indisponível para porcionamento do mesmo insumo.'],STOCK:[409,'Faça a contagem física antes de porcionar.'],UNIT:[409,'A unidade do estoque mudou. Revise a configuração.'],REVIEW:[409,'A gestão precisa conferir o peso já porcionado após a mudança de estoque.'],INSUFFICIENT:[409,'Quantidade maior que o saldo ainda não marcado como porcionado.'],TASK:[409,'Tarefa indisponível para esta preparação.']};if(map[e.message])return send(res,...map[e.message]);if(sendQuotaError(res,e))return;console.error('Portioning:',e.message);return send(res,500,'Não foi possível registrar o porcionamento.');}
 }

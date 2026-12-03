@@ -1,3 +1,4 @@
+import {requireRoleAction,canUseAction} from '../permissions/role-control-store.js';
 import {restaurantDay} from '../../shared/operation-day.js';
 import {getDb,authenticate,membership,checkRequest,send} from '../_lib.js';
 import {isManagement,TEAM_ROLES} from '../permissions/v31-policy.js';
@@ -30,7 +31,7 @@ export default async function handler(req,res){
    const counts=countsSnap.docs.map(d=>({id:d.id,...d.data(),at:d.data().at?.toDate?.()?.toISOString?.()||null}));
    const active=new Set(bindings.flatMap(l=>(l.allowedStorageIds||[]).map(storageId=>l.productId+'|'+storageId)));
    const confirmed=counts.filter(x=>active.has(x.productId+'|'+x.storageId)&&x.status!=='rejected');
-   return send(res,200,'Armazenamentos configurados.',{storages:all,links:bindings,counts:confirmed,templates:STORAGE_TEMPLATES,day:today,progress:all.map(s=>({id:s.id,...progress(bindings.filter(l=>l.allowedStorageIds?.includes(s.id)).length,confirmed.filter(c=>c.storageId===s.id).length),divergences:confirmed.filter(c=>c.storageId===s.id&&c.expected!==null&&c.expected!==undefined&&c.difference!==0).length,pendingReview:confirmed.filter(c=>c.storageId===s.id&&c.status==='pending').length,scheduled:scheduled(s,today)})),countingEnabled:true,countsAffectOfficialBalance:false});
+   return send(res,200,'Armazenamentos configurados.',{storages:all,links:bindings,counts:confirmed,templates:STORAGE_TEMPLATES,day:today,progress:all.map(s=>({id:s.id,...progress(bindings.filter(l=>l.allowedStorageIds?.includes(s.id)).length,confirmed.filter(c=>c.storageId===s.id).length),divergences:confirmed.filter(c=>c.storageId===s.id&&c.expected!==null&&c.expected!==undefined&&c.difference!==0).length,pendingReview:confirmed.filter(c=>c.storageId===s.id&&c.status==='pending').length,scheduled:scheduled(s,today)})),countingEnabled:await canUseAction(root,member,'storage.count'),countsAffectOfficialBalance:false});
   }
   if(action==='storageHistory'){
    const {storageId=null}=req.body||{};
@@ -60,6 +61,7 @@ export default async function handler(req,res){
    await db.runTransaction(async tx=>{
     const [who,storage,link,product,previous,balance]=await tx.getAll(db.doc('memberships/'+actor.uid),storageRef,linkRef,productRef,countRef,balanceRef);
     if(who.data()?.status!=='active'||who.data()?.unitId!==member.unitId||!TEAM_ROLES.includes(who.data()?.role))throw Error('FORBIDDEN');
+    await requireRoleAction(tx,root,who.data(),'storage.count');
     if(!storage.exists||storage.data().active===false||!link.data()?.allowedStorageIds?.includes(storageId)||!product.exists||product.data().status!=='active')throw Error('STORAGE');
     const policy=storage.data().countMode||'by_product';
     const availability=policy==='availability'||policy==='by_product'&&product.data().profile?.controlMode==='availability';
@@ -188,7 +190,7 @@ export default async function handler(req,res){
  }catch(e){
   if(sendQuotaError(res,e))return;
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login novamente.');
-  const errors={FORBIDDEN:[403,'Acesso restrito à gestão.'],CONFLICT:[409,'Configuração alterada por outro usuário. Atualize e tente novamente.'],DUPLICATE:[409,'Já existe um armazenamento com esse nome.'],STORAGE:[409,'Armazenamento indisponível.'],PRODUCT:[409,'Um ou mais insumos estão indisponíveis.'],LIMIT:[409,'Limite inicial de armazenamentos atingido.'],QUANTITY:[400,'Quantidade ou unidade inválida.'],UNIT:[409,'Unidade alterada; reconcilie a configuração.'],CLOSED:[409,'Contagem já aprovada; inicie uma nova sessão.'],INSUFFICIENT:[409,'Saldo insuficiente para transferência.']};
+  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],FORBIDDEN:[403,'Acesso restrito à gestão.'],CONFLICT:[409,'Configuração alterada por outro usuário. Atualize e tente novamente.'],DUPLICATE:[409,'Já existe um armazenamento com esse nome.'],STORAGE:[409,'Armazenamento indisponível.'],PRODUCT:[409,'Um ou mais insumos estão indisponíveis.'],LIMIT:[409,'Limite inicial de armazenamentos atingido.'],QUANTITY:[400,'Quantidade ou unidade inválida.'],UNIT:[409,'Unidade alterada; reconcilie a configuração.'],CLOSED:[409,'Contagem já aprovada; inicie uma nova sessão.'],INSUFFICIENT:[409,'Saldo insuficiente para transferência.']};
   if(errors[e.message])return send(res,...errors[e.message]);
   console.error('Storage spaces:',e.message);
   return send(res,500,'Não foi possível concluir a operação.');

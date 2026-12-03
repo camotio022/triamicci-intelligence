@@ -1,3 +1,4 @@
+import {requireRoleAction,actionFlags} from '../permissions/role-control-store.js';
 import {hasArchiveStock} from './stock-scope.js';
 import {configuredProduct} from './configured-product.js';
 import {countUnit,validQuantity} from './logic.js';
@@ -66,6 +67,7 @@ export default async function kitchenV3(req,res){
     ...(action==='v3Dashboard'&&roles.includes(member.role)?{
      catalogPending:a.docs.filter(d=>isPendingProduct(d.data())).map(d=>({id:d.id,name:d.data().name,unit:d.data().unit,status:'inactive',reviewRequired:true}))
     }:{}),
+    ...await actionFlags(unit,member,{canReportStock:'stock.signal',canCountOfficial:'stock.count.official',canRecordProduction:'production.record'}),
     availability:checks.docs.map(s=>({...obj(s),at:iso(s.data().at)})),
     signals:c.docs.map(obj).filter(s=>s.status!=='resolved'),
     orders:d.docs.map(obj).filter(o=>o.status!=='cancelled').map(x=>roles.includes(member.role)?x:redactFinancial(x)).sort((x,y)=>(x.etaDate||'').localeCompare(y.etaDate||'')),
@@ -145,6 +147,7 @@ export default async function kitchenV3(req,res){
    await db.runTransaction(async tx=>{
     const [actor,p,old]=await Promise.all([tx.get(actorRef),tx.get(productPath(unit,productId)),tx.get(ref)]);
     if(!verify(actor,unitId,TEAM_ROLES))throw Error('FORBIDDEN');
+    await requireRoleAction(tx,unit,actor.data(),'stock.signal');
     if(!p.exists||!isOperationalProduct(p.data()))throw Error('NOT_FOUND');
     const previous=old.data()||{},reports=Array.isArray(previous.reports)?previous.reports.slice(-19):[];
     if(previous.status!=='resolved'&&reports.some(r=>r.actorUid===user.uid&&r.observation===observation))throw Error('ALREADY_REPORTED');
@@ -211,7 +214,7 @@ export default async function kitchenV3(req,res){
  }catch(e){
   if(e.message==='ORDER_ITEM_UNAVAILABLE')return send(res,409,'O insumo da linha '+(e.itemIndex+1)+' está indisponível. Escolha um insumo ativo da unidade.',{code:e.message,itemIndex:e.itemIndex});
   if(e.message==='ORDER_ITEM_ORIGIN')return send(res,409,e.productName+' não está habilitado para pedidos. Confira a origem em Gestão de Insumos.',{code:e.message,itemIndex:e.itemIndex});
-  const errors={UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem autorização.'],NOT_FOUND:[404,'Insumo ou pedido inexistente.'],
+  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem autorização.'],NOT_FOUND:[404,'Insumo ou pedido inexistente.'],
    STALE:[409,'Configuração alterada por outra pessoa. Recarregue antes de salvar.'],INACTIVE:[409,'Insumo arquivado.'],UNIT_LOCKED:[409,'Existe saldo no novo controle. Recontagem e migração supervisionada são necessárias antes de trocar unidade.'],INVALID_SOURCE:[409,'Origem de preparação inválida ou indisponível.'],
    TOO_MANY:[409,'Há muitos registros para validar a operação.'],DUPLICATE_NAME:[409,'Esse nome ou sinônimo já identifica outro insumo. Revise para evitar duplicidade.'],PRODUCT_HAS_STOCK:[409,'Insumo com estoque registrado: reconcilie antes de arquivar.'],PRODUCT_HAS_PENDING:[409,'Há faltas ou pedidos em aberto para esse insumo. Resolva antes de arquivar.'],
    ALREADY_REPORTED:[409,'Sua sinalização já está aberta para este produto e local.'],CONFLICT:[409,'Identificador do pedido já utilizado.'],

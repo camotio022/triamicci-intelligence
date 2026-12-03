@@ -1,3 +1,4 @@
+import {canUseAction} from '../permissions/role-control-store.js';
 import {readOperationalCatalog} from '../operations/read-catalog.js';
 import {recipeAvailability,recipeProducts} from './readiness.js';
 import {send} from '../_lib.js';
@@ -12,5 +13,5 @@ export default async function productionWorkspace(req,res,{db,unit,member}){
    if(available.tooLarge||available.size>200)return send(res,409,'Catálogo acima do limite desta consulta.');
    const products=includeProducts?available.contextProducts:await recipeProducts(db,unit,r.docs.filter(d=>d.data().active===true).map(d=>d.data()),available.docs);
    const reviewed=r.docs.filter(d=>d.data().preparationConfig||d.data().configurationDraft).map(d=>({...clean(d),...recipeAvailability(d.data(),products)}));
-   return send(res,200,'Produção carregada.',{...(includeProducts?{products:available.products}:{}),recipes:reviewed.filter(r=>r.available&&r.preparationConfig),blockedRecipes:reviewed.filter(r=>r.active===true&&(!r.available||!r.preparationConfig)).map(r=>({id:r.id,name:r.name,errors:r.errors})),...(isManagement(member.role)?{reviewRecipes:reviewed}:{}),runs:p.docs.map(clean)});
+   return send(res,200,'Produção carregada.',{canRecordProduction:await canUseAction(unit,member,'production.record'),...(includeProducts?{products:available.products}:{}),recipes:reviewed.filter(r=>r.available&&r.preparationConfig),blockedRecipes:reviewed.filter(r=>r.active===true&&(!r.available||!r.preparationConfig)).map(r=>({id:r.id,name:r.name,errors:r.errors})),...(isManagement(member.role)?{reviewRecipes:reviewed}:{}),runs:p.docs.map(clean)});
 }

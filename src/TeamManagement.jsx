@@ -1,3 +1,4 @@
+import RolePermissions from './RolePermissions.jsx';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {apiFetch} from './api-fetch.js';
 import {createPortal} from 'react-dom';
@@ -20,7 +21,7 @@ const roleOptions = [
   { value: 'admin', label: 'Administrador' }
 ];
 
-export default function TeamManagement({ user, membership, accessOnly = false }) {
+function InviteManagement({ user, membership, accessOnly = false }) {
  const {notify}=useFeedback();
  const [inviteOpen,setInviteOpen]=useState(false),[tab,setTab]=useState('active'),[counts,setCounts]=useState({active:0,inactive:0});
  const inviteDialog=useRef(null);
@@ -150,4 +151,17 @@ export default function TeamManagement({ user, membership, accessOnly = false })
       {shareInvite?<section className="team-share" aria-label="Convite gerado"><strong>Convite criado para {shareInvite.email}</strong><p>Copie e envie apenas à pessoa convidada. O link fica disponível nesta janela e vale por 7 dias.</p><div className="team-share-actions"><button type="button" className="access-primary" onClick={shareWhatsApp}>Compartilhar pelo WhatsApp</button><button type="button" onClick={copyInvitation}>Copiar mensagem</button></div></section>:<small className="access-help">{deliveryMethod==='link'?'Você poderá copiar o link e enviá-lo.':'O convite será enviado ao e-mail informado.'}</small>}
     </form></section></div>,document.body)}
   </section>;
+}
+
+
+export default function TeamManagement(props){
+ const [section,setSection]=useState('invites');
+ if(!props.accessOnly||!MANAGEMENT_ROLES.includes(props.membership.role))return <InviteManagement {...props}/>;
+ return <div className="rp-access-shell">
+  <nav className="rp-access-tabs" aria-label="Seções de Acessos">
+   <button type="button" aria-pressed={section==='invites'} onClick={()=>setSection('invites')}>Convites e vínculos</button>
+   <button type="button" aria-pressed={section==='permissions'} onClick={()=>setSection('permissions')}>Perfis e permissões</button>
+  </nav>
+  {section==='permissions'?<RolePermissions key={props.membership.unitId} unitId={props.membership.unitId}/>:<InviteManagement {...props}/>}
+ </div>;
 }

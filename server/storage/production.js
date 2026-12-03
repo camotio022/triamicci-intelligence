@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../permissions/role-control-store.js';
 import {createHash} from 'node:crypto';
 import {getDb,authenticate,membership,checkRequest,send} from '../_lib.js';
 import {sendQuotaError} from '../quota-error.js';
@@ -46,6 +47,7 @@ export default async function storageProduction(req,res){
    const docs=await tx.getAll(...refs);
    const [who,run,source,output,destination,destinationLink,entry,allocationOrLink]=docs;
    if(who.data()?.status!=='active'||who.data()?.unitId!==m.unitId||!['admin','manager','submanager','cook','auxiliar'].includes(who.data()?.role))throw Error('FORBIDDEN');
+   await requireRoleAction(tx,root,who.data(),'production.record');
    if(run.exists)throw Error('CONFLICT');
    if(!source.exists||source.data().status!=='active'||!output.exists||output.data().status!=='active'||!destination.exists||destination.data().active===false||!destinationLink.data()?.allowedStorageIds?.includes(outputStorageId))throw Error('CONFIGURATION');
    const fromUnit=unitOf(source.data()),toUnit=unitOf(output.data());
@@ -77,7 +79,7 @@ export default async function storageProduction(req,res){
  }catch(e){
   if(sendQuotaError(res,e))return;
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login.');
-  const errors={FORBIDDEN:[403,'Sem permissão.'],CONFLICT:[409,'Preparação já registrada.'],CONFIGURATION:[409,'Configure ambos os insumos e seus armazenamentos.'],QUANTITY:[400,'Quantidades ou unidades incompatíveis.'],RECEIPT:[409,'Recebimento pendente ou item indisponível.'],BALANCE:[409,'Saldo inicial ainda não validado pela gestão.'],INSUFFICIENT:[409,'Quantidade superior à disponível.']};
+  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],FORBIDDEN:[403,'Sem permissão.'],CONFLICT:[409,'Preparação já registrada.'],CONFIGURATION:[409,'Configure ambos os insumos e seus armazenamentos.'],QUANTITY:[400,'Quantidades ou unidades incompatíveis.'],RECEIPT:[409,'Recebimento pendente ou item indisponível.'],BALANCE:[409,'Saldo inicial ainda não validado pela gestão.'],INSUFFICIENT:[409,'Quantidade superior à disponível.']};
   if(errors[e.message])return send(res,...errors[e.message]);
   console.error('Storage preparation:',e.message);
   return send(res,500,'Não foi possível registrar a preparação.');
