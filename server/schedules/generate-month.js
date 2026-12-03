@@ -1,3 +1,4 @@
+import {fixedResponsibilities} from './fixed-responsibility.js';
 import {fiveTwoWeeks,fiveTwoSundays,validateFiveTwoRoster} from './five-two.js';
 import {essentialCoverageIssues} from './essential-coverage.js';
 import {rateRoleFor} from '../coverage/engine.js';
@@ -5,7 +6,7 @@ import {shiftsOperatingOn} from './operating-days.js';
 
 // Fill missing choices first, then improve unlocked choices. Never change published
 // boundary weeks, approved absences, explicitly locked Sundays or existing journeys.
-export function generateMonth({period,roster,people,lockedWeeks=[],policy={},reconcile}){
+export function generateMonth({period,roster,people,lockedWeeks=[],policy={},reconcile,rates={},individualRates={}}){
  const active=people.filter(p=>p.status==='active');
  const weeks=fiveTwoWeeks(period),sundays=fiveTwoSundays(period);
  let next={...roster,sundayPolicy:'replacement',weekly:Object.fromEntries(weeks.map(w=>[w,{...roster.weekly?.[w]}])),sundays:{...roster.sundays},sundayFixed:{...roster.sundayFixed}};
@@ -33,7 +34,10 @@ export function generateMonth({period,roster,people,lockedWeeks=[],policy={},rec
   // Avoid moving an existing reviewed journey onto a day off.
   const work=new Set(result.entries.filter(e=>e.type==='work').map(e=>e.uid+'|'+e.date));
   const lost=(roster.journeys||[]).filter(j=>!work.has(j.uid+'|'+j.date)).length;
-  return result.conflicts.length*1000000+lost*1000000+critical*10000+cost*20+preferences;
+  const fixed=fixedResponsibilities({period,entries,people:active,policy,rates,individualRates});
+  const unavailable=fixed.filter(r=>r.status==='fixed_unavailable').length;
+  const fees=fixed.filter(r=>r.status==='fixed_planned').reduce((sum,r)=>sum+(r.estimate??0),0);
+  return result.conflicts.length*1000000+lost*1000000+critical*10000+unavailable*100+cost*20+Math.min(fees/100,99)+preferences;
  };
  const choose=options=>{let best=next,bestScore=Infinity;for(const r of options){const value=score(r);if(value<bestScore){best=r;bestScore=value;}}next=best;};
  const ordered=[...active].sort((a,b)=>Number(['cook','head_cook','manager','submanager'].includes(rateRoleFor(b)))-Number(['cook','head_cook','manager','submanager'].includes(rateRoleFor(a)))||a.uid.localeCompare(b.uid));
