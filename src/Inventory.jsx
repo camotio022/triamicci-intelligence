@@ -53,7 +53,7 @@ function CatalogStatus({product:p}){
  const minimumRisk=p.status==='active'&&presentation.counted&&!presentation.estimated&&b?.quality!=='PARTIAL_LOCATION_COUNT'&&b?.unit===p.unit&&Number.isFinite(b?.total)&&minimum>0&&b.total<minimum;
  return <span className={'cat-pill '+(minimumRisk?'cat-warning':p.status==='active'?'cat-success':'')}>{minimumRisk?'Abaixo do mínimo':p.status==='active'?'Ativo':'Inativo'}</span>;
 }
-export default function Inventory({membership,mode='stock',onAction}) {
+export default function Inventory({membership,mode='stock',onAction,onNavigate}) {
  const {notify}=useFeedback();
  const [hasData,setHasData]=useState(false);
   const cachedProducts=useMemo(()=>readViewCache(auth.currentUser?.uid,membership.unitId,'inventory-products'),[membership.unitId]);
@@ -86,11 +86,12 @@ export default function Inventory({membership,mode='stock',onAction}) {
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['stock','catalog']});
 
   const countDay=p=>{const at=p.physicalBalance?.at;if(!at)return null;const date=new Date(at);return Number.isNaN(date.getTime())?null:restaurantDay(date)};
-  const todays=products.filter(p=>countDay(p)===today);
+  const countState=p=>!countDay(p)?'uncounted':p.physicalBalance?.quality==='PARTIAL_LOCATION_COUNT'?'partial':'counted';
+  const states=products.reduce((acc,p)=>{acc[countState(p)]++;return acc},{uncounted:0,partial:0,counted:0});
   const visible=useMemo(()=>products.filter(p=>{
    if(!productMatches(p,search))return false;
    const day=countDay(p);
-   return countFilter==='all'||countFilter==='today'&&day===today||countFilter==='previous'&&Boolean(day)&&day!==today||countFilter==='uncounted'&&!day;
+   return countFilter==='all'||countFilter==='today'&&day===today||countFilter==='previous'&&Boolean(day)&&day!==today||countFilter==='uncounted'&&!day||countFilter==='partial'&&countState(p)==='partial'||countFilter==='counted'&&countState(p)==='counted';
   }).sort((a,b)=>countFilter==='all'?String(b.physicalBalance?.at||'').localeCompare(String(a.physicalBalance?.at||''))||a.name.localeCompare(b.name,'pt-BR'):a.name.localeCompare(b.name,'pt-BR')),[products,search,countFilter,today]);
   const edit = (p,event) => {editTrigger.current=event?.currentTarget;setEditing(p);setForm({name:p.name,category:p.category,unit:p.unit,minStock:String(p.minStock),trackExpiry:p.trackExpiry,status:p.status});setNotice('');};
   const cancel = () => {const trigger=editTrigger.current;editTrigger.current=null;setEditing(null);setForm(blank);trigger?.focus();};
@@ -115,14 +116,14 @@ export default function Inventory({membership,mode='stock',onAction}) {
   const detail=products.find(p=>p.id===detailId);
   useEffect(()=>{if(!detailId)return;const previous=document.activeElement;const handle=e=>{if(e.key==='Escape')setDetailId(null)};document.addEventListener('keydown',handle);return()=>{document.removeEventListener('keydown',handle);previous?.focus?.()}},[detailId]);
   if(!hasData)return <DataState title="Catálogo e estoque" error={error} onRetry={()=>{apiFetch.clearCache();load()}}/>;
- return <section className={"inventory-page"+(administration?" cat-audit":"")}>
+ return <section className={"inventory-page"+(administration?" cat-audit":" l2-stock-physical")}>
     {administration?<header className="cat-panel cat-hero">
       <div className="cat-hero-row"><div><p className="cat-kicker">Administração · {membership.unitName||membership.unitLabel||membership.unitId}</p><h1>Gestão de Insumos</h1><p>Encontre, revise e configure os insumos da unidade.</p></div>
       <button className="cat-button cat-refresh" type="button" onClick={refreshCatalog} disabled={loading} aria-busy={loading}><RefreshCw size={16} aria-hidden="true"/>{loading?'Atualizando…':'Atualizar'}</button></div>
       <div className="cat-hero-summary" aria-label="Resumo dos insumos"><span className="cat-pill">{products.length} cadastrados</span><span className="cat-pill cat-success">{products.filter(p=>p.status==='active').length} ativos</span><span className="cat-pill">{products.filter(p=>p.trackExpiry).length} com controle de validade</span></div>
-    </header>:<PageHeading eyebrow={"OPERAÇÃO · UNIDADE "+membership.unitId.toUpperCase()} title="Estoque físico da cozinha" description="Consulte a última contagem de reserva e giro. Produtos sem primeira contagem aparecem como não conferidos."/>}
-    {!administration&&<nav className="inventory-actions" aria-label="Ações do estoque"><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('ti-navigate',{detail:'kitchen-v3'}))}>Registrar movimentação</button><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('ti-navigate',{detail:'daily-inventory'}))}>Investigar diferenças</button></nav>}
-    {!administration&&<div className="ti-stock-overview" aria-label="Resumo do estoque"><button type="button" aria-pressed={countFilter==='all'} onClick={()=>setCountFilter('all')}><strong>{products.length}</strong><span>Insumos</span></button><button type="button" aria-pressed={countFilter==='today'} onClick={()=>setCountFilter('today')}><strong>{todays.length}</strong><span>Contados hoje</span></button><button type="button" aria-pressed={countFilter==='uncounted'} onClick={()=>setCountFilter('uncounted')}><strong>{products.filter(p=>!p.physicalBalance?.at).length}</strong><span>Sem contagem</span></button></div>}
+    </header>:<PageHeading className="l2-stock-hero" eyebrow={"CONSULTA · "+membership.unitId.toUpperCase()} title="Estoque físico da cozinha" description="Consulte a última contagem de Giro e Reserva e o saldo após movimentações. Sem contagem não significa zero." actions={<button className="l2-stock-refresh" type="button" onClick={refreshCatalog} disabled={loading}><RefreshCw size={16} aria-hidden="true"/>{loading?'Atualizando…':'Atualizar'}</button>}/>}
+    {!administration&&<nav className="inventory-actions" aria-label="Ações do estoque"><button type="button" onClick={()=>onNavigate?.('kitchen-v3')}>Registrar movimentação</button><button type="button" onClick={()=>onNavigate?.('daily-inventory')}>Investigar diferenças</button></nav>}
+    {!administration&&<div className="ti-stock-overview" aria-label="Resumo do estoque">{[['counted','Com contagem física'],['partial','Contagem parcial'],['uncounted','Sem contagem']].map(([id,label])=><button key={id} type="button" aria-pressed={countFilter===id} onClick={()=>setCountFilter(id)}><strong>{states[id]}</strong><span>{label}</span></button>)}</div>}
     {!administration&&<p className="ti-stock-day-label"><strong>Hoje · {new Date(today+"T12:00:00Z").toLocaleDateString("pt-BR",{timeZone:"UTC"})}</strong> · O saldo inclui as movimentações registradas. A data indica a última contagem; confira antes de usar como quantidade física atual.</p>}
     {administration&&catalogArea!=='products'&&<button type="button" className="cat-button cat-back" onClick={()=>openCatalogArea('products')}>‹ Voltar aos produtos</button>}
     {administration&&catalogArea==='setup'&&canEdit&&<section className="ti-catalog-v41-pane"><OperationalCatalogSetup onActivated={load} /></section>}
@@ -143,22 +144,22 @@ export default function Inventory({membership,mode='stock',onAction}) {
       {notice && <p role="status">{notice}</p>}
     </form>}
     {!administration&&<>
-    <div className="inventory-list-header"><h2>Produtos da cozinha</h2><button type="button" onClick={()=>{apiFetch.clearCache();load()}} disabled={loading}>{loading?'Carregando...':'Atualizar'}</button></div>
+    <div className="inventory-list-header"><h2>Produtos da cozinha</h2></div>
     <label className="inventory-search">Buscar insumo<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou categoria"/></label>
     </>}
-    {!administration&&<div className="ti-stock-filters" role="group" aria-label="Filtrar contagens">{[["all","Todos"],["today","Contados hoje"],["previous","Contados antes"],["uncounted","Sem contagem"]].map(([id,label])=><button key={id} type="button" className={countFilter===id?"active":""} aria-pressed={countFilter===id} onClick={()=>setCountFilter(id)}>{label}</button>)}</div>}
+    {!administration&&<div className="ti-stock-filters" role="group" aria-label="Filtrar contagens">{[["all","Todos"],["today","Contados hoje"],["previous","Contados antes"],["uncounted","Sem contagem"],...(countFilter==='counted'?[["counted","Com contagem física"]]:countFilter==='partial'?[["partial","Contagem parcial"]]:[])].map(([id,label])=><button key={id} type="button" className={countFilter===id?"active":""} aria-pressed={countFilter===id} onClick={()=>setCountFilter(id)}>{label}</button>)}</div>}
     {error && <p role="alert">{error}</p>}
     {!administration&&<div className="ti-stock-list" aria-label="Estoque por produto">
-     {visible.map(p=>{const u=p.physicalBalance?.unit||p.physicalUnit||p.unit;const counted=Boolean(p.physicalBalance);const presentation=balancePresentation(p.physicalBalance);
+     {visible.map(p=>{const u=p.physicalBalance?.unit||p.physicalUnit||p.unit;const presentation=balancePresentation(p.physicalBalance);const counted=presentation.counted;
       const mismatch=counted&&p.physicalUnit&&p.physicalBalance.unit&&p.physicalBalance.unit!==p.physicalUnit;
       const when=countDay(p);
       return <button className={"ti-stock-item"+(when===today?" ti-stock-item-today":"")} key={p.id} type="button" onClick={()=>setDetailId(p.id)} aria-label={"Ver detalhes de "+p.name}>
        <span className="ti-stock-item-main"><strong>{p.name}</strong><small>{p.category} · {when===today?"Contado hoje":when?"Última contagem: "+new Date(p.physicalBalance.at).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"}):"Sem contagem física"}</small>
-        {counted&&<span className="ti-stock-split"><span>Reserva <b>{p.physicalBalance.reserve} {u}</b></span><span>Giro <b>{p.physicalBalance.rotation} {u}</b></span></span>}
+        {counted&&<span className="ti-stock-split"><span>Reserva <b>{p.physicalBalance.reserve??'—'} {u}</b></span><span>Giro <b>{p.physicalBalance.rotation??'—'} {u}</b></span></span>}
         {when&&when!==today&&<small className="ti-focus-warning">Contagem anterior a hoje · conferir data</small>}
         {mismatch&&<small className="ti-stock-unit-warning">Unidade da contagem difere do cadastro · conferir</small>}
        </span>
-       <span className="ti-stock-item-total"><strong>{counted?p.physicalBalance.total:p.quantity??'—'} <small>{counted?u:p.unit}</small></strong><small className={when===today?"ti-stock-green":""}>{counted?presentation.title:"Sem conferência física"}</small></span>
+       <span className="ti-stock-item-total"><strong>{counted?(p.physicalBalance.total??'—')+' '+u:'Sem contagem'}</strong><small className={when===today&&countState(p)==='counted'?"ti-stock-green":""}>{counted?presentation.title:p.physicalBalance?.total!=null?`${presentation.title}: ${p.physicalBalance.total} ${u}`:p.quantity!=null?`Saldo legado: ${p.quantity} ${p.unit}`:"Sem saldo anterior informado"}</small></span>
        <span className="ti-stock-item-chevron" aria-hidden="true">›</span>
       </button>;
      })}

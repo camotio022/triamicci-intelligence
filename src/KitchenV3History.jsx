@@ -17,7 +17,7 @@ export default function KitchenV3History({products}){
  const product=id=>products.find(p=>p.id===id)?.profile?.displayName||products.find(p=>p.id===id)?.name||'Insumo não encontrado';
  return <section className="v3-card"><p>Entradas, produção, transferências e contagens auditáveis. Diferenças físicas não equivalem automaticamente a vendas.</p>
   {error&&<p role="alert" className="v3-error">{error}</p>}
-  <TriamicciHistory title="Histórico operacional" records={items} loading={loading}
+  <TriamicciHistory compact title="Histórico operacional" records={items} loading={loading}
    getTitle={op=>product(op.productId)} getDate={op=>op.at?((op.at._seconds??op.at.seconds)!==undefined?new Date((op.at._seconds??op.at.seconds)*1000):op.at):null}
    getBadge={op=>label[op.kind]||op.kind}
    getQuantity={op=>historyQuantity(op.kind==='receipt'?op.stockQuantity:op.kind==='production'?op.outputQuantity:op.quantity,op.kind==='receipt'?op.stockUnit:op.kind==='production'?op.outputUnit:op.unit)}

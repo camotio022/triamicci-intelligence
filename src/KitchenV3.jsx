@@ -1,4 +1,4 @@
-import {Box, ChevronDown} from 'lucide-react';
+import {Box, ChevronDown, ClipboardCheck, Package, RefreshCw, Truck, ChevronRight, Tags, Warehouse, History, Search} from 'lucide-react';
 import PageHeading from './ui/PageHeading.jsx';
 import DataState from './ui/DataState.jsx';
 import {requestJson} from './api-client.js';
@@ -30,7 +30,7 @@ const units=STOCK_UNITS;
 const status={reported:'A verificar',requested:'Pedido feito',confirmed:'Confirmado pelo fornecedor',overdue:'Atrasado',partially_received:'Recebido parcialmente',received:'Recebido',cancelled:'Cancelado'};
 const date=iso=>iso?new Date(iso+'T12:00:00').toLocaleDateString('pt-BR'):'—';
 const longDate=x=>x?new Date(x).toLocaleString('pt-BR'):'—';
-export default function KitchenV3({membership,onOpenProduction,initialTab}){
+export default function KitchenV3({membership,onOpenProduction,initialTab,onOpenStockPage,canOpenStockPage}){
  const {notify}=useFeedback();
  const [hasData,setHasData]=useState(false);
  const canManage=isManagement(membership.role);
@@ -45,12 +45,14 @@ export default function KitchenV3({membership,onOpenProduction,initialTab}){
   if(initialTab==='overview')alertsRef.current?.focus();
   if(initialTab==='orders')panelRef.current?.focus();
  },[hasData,initialTab,tab]);
+ const [countFocus,setCountFocus]=useState(false);
  const focusPanel=useRef(false);
  const selectTab=(next,focus=false)=>{
   if(focus&&tab===next){
    panelRef.current?.focus();
    return;
   }
+  if(next!=='count')setCountFocus(false);
   focusPanel.current=focus;
   setTab(next);
  };
@@ -114,27 +116,38 @@ export default function KitchenV3({membership,onOpenProduction,initialTab}){
   if(ok){setSupplier('');setEta('');setOrderLines([{productId:'',quantity:'',unit:'kg'}]);setOrderNote('');}
  };
  if(!hasData)return <DataState title="Estoque e insumos" error={error} onRetry={()=>{apiFetch.clearCache();load()}}/>;
- return <section className="v3-page">
-  <PageHeading className="v3-head" title="Estoque e insumos" description="O que temos, o que falta e o que está previsto para chegar." actions={<button type="button" className="v3-secondary" onClick={()=>{apiFetch.clearCache();load()}} disabled={loading}>{loading?'Atualizando…':'Atualizar'}</button>}/>
+ const canOpen=page=>Boolean(onOpenStockPage&&canOpenStockPage?.(page));
+ const shortcuts=[
+  ...(canManage?[['count','Contagem oficial','Contagem física de Giro e Reserva',ClipboardCheck,()=>selectTab('count',true)]]:[]),
+  ['receive','Recebimento','Conferir entregas e aprovações',Truck,()=>canOpen('receiving')?onOpenStockPage('receiving'):selectTab('receive',true)],
+  ...(canOpen('inventory')?[['inventory','Estoque físico','Consultar contagem e saldo por área',Package,()=>onOpenStockPage('inventory')]]:[]),
+ ];
+ const consultationItems=[['history','Histórico'],...(canManage?[['catalog','Gestão de Insumos'],['storages','Armazenamentos']]:[])];
+ const consulting=consultationItems.some(([key])=>key===tab);
+ return <section className={'v3-page l2-stock-hub'+(tab==='count'&&countFocus?' l2-count-open':'')}>
+  <PageHeading className="v3-head l2-stock-hero" eyebrow="OPERAÇÃO · TRIAMICCI" title="Estoque e insumos" description="Veja o que pede atenção e acesse as rotinas da cozinha." actions={<button type="button" className="v3-secondary l2-stock-refresh" onClick={()=>{apiFetch.clearCache();load()}} disabled={loading}><RefreshCw size={16} aria-hidden="true"/>{loading?'Atualizando…':'Atualizar'}</button>}/>
   <nav className="ti-v4-stock-nav" aria-label="Seções de estoque e insumos">
    {[
     {id:'today',name:'Hoje',items:[['overview','Visão geral']]},
     {id:'operations',name:'Operações',items:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canManage?[['count','Contagem oficial']]:[])]},
-    {id:'management',name:'Consultas e gestão',items:[['history','Histórico'],...(canManage?[['catalog','Gestão de Insumos'],['storages','Armazenamentos']]:[])]}
+    {id:'management',name:'Consultas e gestão',items:consultationItems}
    ].map(group=>{
     const activeGroup=group.items.some(([key])=>key===tab);
     return <button type="button" key={group.id} className={activeGroup?'ti-v4-stock-group selected':'ti-v4-stock-group'} aria-current={activeGroup?'page':undefined} onClick={()=>{if(!activeGroup)selectTab(group.items[0][0])}}>{group.name}</button>;
    })}
   </nav>
   {tab!=='overview'&&<nav className="ti-v4-stock-subnav" aria-label="Operações e consultas de estoque">
-   {(tab==='history'||tab==='catalog'||tab==='storages'?[['history','Histórico'],...(canManage?[['catalog','Gestão de Insumos'],['storages','Armazenamentos']]:[])]:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canManage?[['count','Contagem oficial']]:[])]).map(([key,label])=><button type="button" key={key} className={tab===key?'selected':''} aria-current={tab===key?'page':undefined} onClick={()=>selectTab(key,true)}>{label}</button>)}
+   {(consulting?consultationItems:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canManage?[['count','Contagem oficial']]:[])]).map(([key,label])=><button type="button" key={key} className={tab===key?'selected':''} aria-current={tab===key?'page':undefined} onClick={()=>selectTab(key,true)}>{label}</button>)}
+   {consulting&&canOpen('inventory')&&<button type="button" onClick={()=>onOpenStockPage('inventory')}>Estoque físico</button>}
+   {consulting&&canOpen('daily-inventory')&&<button type="button" onClick={()=>onOpenStockPage('daily-inventory')}>Inventário inteligente</button>}
+   {consulting&&canOpen('labels')&&<button type="button" onClick={()=>onOpenStockPage('labels')}>Etiquetas e validades</button>}
   </nav>}
   <section className="ti-stock-active-panel" ref={panelRef} tabIndex={-1} aria-label="Operação selecionada">
   {error&&<p className="v3-error" role="alert">{error}</p>}
   {loading?<p role="status">Carregando dados reais da unidade…</p>:<>
    {tab==='history'&&<KitchenV3History products={products}/>}
    {tab==='loss'&&<KitchenV3Loss membership={membership} products={products} onChange={load}/>}
-   {tab==='count'&&<StockConference membership={membership}/>}
+   {tab==='count'&&<StockConference membership={membership} onCountFocus={setCountFocus}/>}
    {tab==='storages'&&canManage&&<StorageManager membership={membership} initialProducts={products}/>}
    {tab==='produce'&&onOpenProduction&&<section className="v3-card"><h2>Produção da cozinha</h2><button type="button" className="v3-secondary" onClick={onOpenProduction}>Abrir Produção</button><details className="ti-stock-direct-production"><summary>Transformação direta de estoque</summary><KitchenV3Workflows kind="produce" products={products} orders={orders} membership={membership} onChange={()=>load(true)}/></details></section>}
    {(['receive','transfer'].includes(tab)||(tab==='produce'&&!onOpenProduction))&&<KitchenV3Workflows key={tab} kind={tab} products={products} orders={orders} membership={membership} onChange={()=>load(true)} onConfigure={p=>{selectTab('catalog',!p);if(p)begin(p)}}/>}
@@ -144,13 +157,23 @@ export default function KitchenV3({membership,onOpenProduction,initialTab}){
      <button type="button" onClick={()=>selectTab('orders',true)}><strong>{orders.filter(o=>o.status==='overdue').length}</strong><span>Entregas atrasadas</span></button>
      <button type="button" onClick={()=>setOverviewFilter('review')} aria-pressed={overviewFilter==='review'} className={overviewFilter==='review'?'selected':''}><strong>{active.filter(p=>!p.profile).length}</strong><span>Sem configuração</span></button>
     </div>
-    <section className="v3-card ti-v4-stock-alerts" ref={alertsRef} tabIndex={-1} aria-label="Avisos da equipe"><header className="ti-v4-stock-section-head"><div><h2>Avisos da equipe</h2><p>Relatos da equipe que precisam de verificação.</p></div><span className="ti-v4-stock-pill">{signals.length}</span></header>
+    <section className="v3-card ti-v4-stock-alerts" ref={alertsRef} tabIndex={-1} aria-label="Avisos da equipe"><header className="ti-v4-stock-section-head"><div><h2>Avisos da equipe</h2><p>Relatos a verificar. Um aviso não altera saldo.</p></div><span className="ti-v4-stock-pill">{signals.length}</span></header>
      {signals.length===0?<p className="ti-v4-stock-empty">Nenhum aviso em aberto.</p>:<div className="ti-v4-stock-list">{signals.map(sig=><article className="ti-v4-stock-item" key={sig.id}><div className="ti-v4-stock-item-title"><div><strong>{sig.productName}</strong><small>{sig.location==='giro'?'Giro · 1º piso':'Reserva · 2º piso'} · {sig.reports?.length||1} relato(s)</small></div><span className="ti-v4-stock-pill attention">{sig.observation==='missing'?'Possível falta':'Estoque baixo'}</span></div>{canManage&&<details className="ti-v4-stock-action"><summary>Conferir aviso</summary><form className="v3-inline-resolve" onSubmit={e=>{e.preventDefault();update('v3ResolveSignal',{productId:sig.productId,location:sig.location,resolution:resolutionById[sig.id]||''},'Aviso resolvido.')}}><label>Decisão<input required maxLength={240} value={resolutionById[sig.id]||''} onChange={e=>setResolutionById(old=>({...old,[sig.id]:e.target.value}))} placeholder="Ex.: conferido e localizado"/></label><button type="submit" disabled={busy}>Resolver</button></form></details>}</article>)}</div>}
+    </section>
+    <div className="l2-hub-side"><section className="v3-card l2-hub-quick" aria-label="Atalhos da cozinha"><header className="ti-v4-stock-section-head"><div><h2>Atalhos da cozinha</h2><p>Ações do dia a dia em um toque.</p></div></header>
+     {shortcuts.map(([id,title,description,Icon,action])=><button key={id} type="button" className="l2-hub-link" onClick={action}><span className="l2-icon"><Icon size={18} aria-hidden="true"/></span><span><strong>{title}</strong><small>{description}</small></span><ChevronRight size={17} aria-hidden="true"/></button>)}
     </section>
     <section className="v3-card ti-v4-stock-deliveries"><header className="ti-v4-stock-section-head"><div><h2>Entregas previstas</h2><p>Atrasadas e próximas entregas da unidade.</p></div><button type="button" className="v3-secondary" onClick={()=>selectTab('orders',true)}>Ver agenda</button></header>
      {openOrders.length===0?<p className="ti-v4-stock-empty">Não há entregas pendentes.</p>:<div className="ti-v4-stock-list">{[...openOrders].sort((a,b)=>(a.status==='overdue'?-1:0)-(b.status==='overdue'?-1:0)||String(a.etaDate||'').localeCompare(String(b.etaDate||''))).slice(0,showAllOrders?20:3).map(o=><article className="ti-v4-stock-item" key={o.id}><div className="ti-v4-stock-item-title"><div><strong>{o.supplier}</strong><small>{date(o.etaDate)} · {o.items.length} item(ns)</small></div><span className={'ti-v4-stock-pill '+(o.status==='overdue'?'attention':'')}>{status[o.status]||o.status}</span></div><details><summary>Ver itens</summary><p>{o.items.map(i=>i.name+' '+i.quantity+' '+i.unit).join(' · ')}</p></details></article>)}</div>}
      {openOrders.length>3&&<button type="button" className="ti-v4-stock-more" onClick={()=>setShowAllOrders(v=>!v)}>{showAllOrders?'Mostrar menos':'Mostrar mais entregas'}</button>}
     </section>
+    </div><section className="v3-card l2-hub-other" aria-label="Operações e consultas rápidas"><h2>Operações e consultas</h2><div className="l2-shortcuts">
+     <button type="button" onClick={()=>selectTab('availability',true)}>Avisar falta</button><button type="button" onClick={()=>selectTab('transfer',true)}>Abastecer Giro</button><button type="button" onClick={()=>selectTab('loss',true)}>Perdas e avarias</button>
+     {canManage&&<button type="button" onClick={()=>selectTab('storages',true)}><Warehouse size={16} aria-hidden="true"/> Armazenamentos</button>}
+     <button type="button" onClick={()=>selectTab('history',true)}><History size={16} aria-hidden="true"/> Histórico</button>
+     {canOpen('daily-inventory')&&<button type="button" onClick={()=>onOpenStockPage('daily-inventory')}><Search size={16} aria-hidden="true"/> Inventário inteligente</button>}
+     {canOpen('labels')&&<button type="button" onClick={()=>onOpenStockPage('labels')}><Tags size={16} aria-hidden="true"/> Etiquetas e validades</button>}
+    </div></section>
     <section className="v3-card ti-v4-stock-availability"><header className="ti-v4-stock-section-head"><div><h2>Disponibilidade por insumo</h2><p>Informações declaradas ou estimadas não equivalem a contagem física confirmada.</p></div></header>
      <div className="ti-v4-stock-filters" role="group" aria-label="Filtrar disponibilidade">{[['alerts','Sinalizados'],['review','A revisar'],['all','Todos']].map(([id,label])=><button type="button" key={id} aria-pressed={overviewFilter===id} className={overviewFilter===id?'selected':''} onClick={()=>setOverviewFilter(id)}>{label}</button>)}</div>
      <label className="v3-search">Buscar insumo<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome do insumo"/></label>

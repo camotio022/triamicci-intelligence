@@ -1,3 +1,4 @@
+import PageHeading from './ui/PageHeading.jsx';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
@@ -13,7 +14,7 @@ const date=x=>x?new Date(x).toLocaleString('pt-BR'):'—';
 async function request(path,action,extra={}){
  return requestJson(path,{action,...extra},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Erro ao carregar inventário.'});
 }
-export default function DailyInventory({membership}){
+export default function DailyInventory({membership,onOpenHistory}){
  const {notify}=useFeedback();
  const [products,setProducts]=useState([]),[productId,setProductId]=useState('');
  const [result,setResult]=useState(null),[loading,setLoading]=useState(false);
@@ -56,25 +57,8 @@ export default function DailyInventory({membership}){
  const selectedClosures=closures.filter(x=>closureFilter==='all'||x.status===closureFilter);
  const pendingCount=closures.filter(x=>x.status==='pending').length;
  return <section className="receiving-page ti-inventory-v4">
-  <h1>Inventário inteligente</h1>
-  <p>Investigue diferenças entre contagens físicas, entradas e saídas registradas. Esta análise não altera o estoque.</p>
-  <a className="ti-inventory-investigate-link" href="#inventory-report-title">Investigar produto</a>
-  {isManager&&<section className="receiving-card ti-inventory-v4-summary" aria-labelledby="inventory-pending-title">
-   <div className="ti-v4-inventory-heading"><ClipboardCheck size={21} aria-hidden="true"/><div><h2 id="inventory-pending-title">Fechamentos para conferência</h2><p>Registros submetidos à análise gerencial.</p></div><span className={pendingCount?'ti-inventory-v4-count pending':'ti-inventory-v4-count'}>{pendingCount} pendente(s)</span></div>
-   <div className="ti-inventory-v4-filters" role="group" aria-label="Filtrar fechamentos">
-    {[['pending','Pendentes'],['approved','Aprovados'],['rejected','Recusados'],['all','Todos']].map(([id,title])=><button key={id} type="button" className={closureFilter===id?'active':''} aria-pressed={closureFilter===id} onClick={()=>setClosureFilter(id)}>{title}</button>)}
-   </div>
-   {!selectedClosures.length?<p className="ti-inventory-v4-empty">Nenhum fechamento nesta situação.</p>:
-    <div className="ti-inventory-v4-closure-list">{selectedClosures.map(x=><article key={x.id} className="ti-inventory-v4-closure">
-     <div className="ti-inventory-v4-closure-main"><div><strong>{x.productName}</strong><span>{x.day} · {fmt(x.countedTotal)} {x.unit}</span></div><span className={'ti-inventory-v4-status '+(x.status==='pending'?'pending':x.status==='approved'?'approved':'rejected')}>{x.status==='pending'?'Pendente':x.status==='approved'?'Aprovado':'Recusado'}</span></div>
-     <details><summary>Detalhes e ações <ChevronDown size={16} aria-hidden="true"/></summary><p>Solicitado em {date(x.submittedAt)}</p><p>O fechamento será auditado. Confira o produto e o responsável antes de decidir.</p>
-      {x.status==='pending'&&<><div className="receiving-actions"><button disabled={busy} type="button" onClick={()=>setReviewAction({action:'closeApprove',id:x.countId,pid:x.productId})}>Aprovar fechamento</button><button disabled={busy} type="button" aria-expanded={rejectDraft?.id===x.countId} onClick={()=>setRejectDraft(v=>v?.id===x.countId?null:{id:x.countId,pid:x.productId,reason:''})}>Recusar</button></div>{rejectDraft?.id===x.countId&&<div className="ti-inventory-reject"><label>Justificativa da recusa<textarea rows={3} maxLength={400} value={rejectDraft.reason} onChange={e=>setRejectDraft(v=>({...v,reason:e.target.value}))} placeholder="Descreva a razão para recusar este fechamento"/></label><div className="ti-inventory-reject-actions"><button type="button" disabled={busy} onClick={()=>setRejectDraft(null)}>Cancelar</button><button type="button" disabled={busy||rejectDraft.reason.trim().length<8} onClick={()=>setReviewAction({action:'closeReject',id:x.countId,pid:x.productId,reason:rejectDraft.reason.trim()})}>Revisar recusa</button></div></div>}</>}
-     </details>
-    </article>)}</div>}
-   {moreClosures&&<button type="button" className="ti-inventory-v4-more" disabled={busy} onClick={loadMoreClosures}>Carregar fechamentos anteriores</button>}
-  </section>}
-  <ConfirmSheet open={!!reviewAction} title={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Recusar fechamento'} description={reviewAction?.action==='closeApprove'?'Aprovar o fechamento selecionado? A decisão ficará registrada na auditoria.':'Confirmar a recusa com a justificativa informada? Esta decisão ficará registrada.'} confirmLabel={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Confirmar recusa'} tone={reviewAction?.action==='closeReject'?'danger':'primary'} busy={busy} onCancel={()=>setReviewAction(null)} onConfirm={async()=>{if(!reviewAction||busy)return;const action=reviewAction;const ok=await decide(action.action,action.id,action.pid,action.reason||'');if(ok){setReviewAction(null);setRejectDraft(null)}}}/>
-  <section className="receiving-card ti-v4-inventory-today"><h2>Produtos contados hoje</h2><div className="ti-stock-filters">{[['all','Todos'],['investigate','Investigar'],['history','Histórico insuficiente'],['clear','Sem divergência'],['unavailable','Indisponível']].map(([key,label])=><button type="button" key={key} aria-pressed={triage===key} onClick={()=>setTriage(key)}>{label} · {todayCounts.filter(p=>key==='all'||p.state===key).length}</button>)}</div><p>Toque em um item para investigar as últimas contagens e movimentações. Os totais dos filtros referem-se aos produtos carregados.</p>{todayCountError&&<p role="alert">{todayCountError}</p>}{todayLoading&&<p role="status">Carregando contagens de hoje…</p>}{!todayLoading&&!todayCountComplete&&!todayCountError&&<p role="status">Não foi possível concluir a consulta. Atualize antes de avaliar os resultados.</p>}{!todayCounts.length?(!todayLoading&&todayCountComplete&&!todayCountError&&!todayCursor&&<p className="ti-inventory-v4-empty">Nenhuma contagem de hoje foi encontrada nesta consulta.</p>):<div className="ti-v4-today-list">{todayCounts.filter(p=>triage==='all'||p.state===triage).sort((a,b)=>({investigate:0,unavailable:1,history:2,clear:3}[a.state]??4)-({investigate:0,unavailable:1,history:2,clear:3}[b.state]??4)).map(p=><button type="button" key={p.productId} aria-pressed={productId===p.productId} onClick={()=>{setProductId(p.productId);document.getElementById('inventory-report-title')?.focus()}}><strong>{p.name}</strong><span>{({investigate:'Investigar',history:'Histórico insuficiente',clear:'Sem divergência identificada',unavailable:'Apuração indisponível'})[p.state]||'Consultar apuração'} · {date(p.at)}</span></button>)}</div>}{todayCursor&&<button type="button" disabled={busy} onClick={loadTodayMore}>Carregar mais produtos de hoje</button>}</section>
+  <PageHeading className="l2-stock-hero" eyebrow="CONSULTAS · TRIAMICCI" title="Inventário inteligente" description="Investigue diferenças entre contagens físicas e movimentações sem alterar o estoque." actions={onOpenHistory&&<button className="l2-quiet-button" type="button" onClick={onOpenHistory}>Ver Histórico</button>}/>
+  <div className="l2-inventory-columns">
   <section className="receiving-card ti-inventory-v4-report" aria-labelledby="inventory-report-title">
    <div className="ti-v4-inventory-heading"><Search size={21} aria-hidden="true"/><div><h2 id="inventory-report-title" tabIndex={-1}>Investigar produto</h2><p>Consulte a apuração disponível para qualquer produto da unidade.</p></div></div>
    <label>Produto para investigar
@@ -82,7 +66,7 @@ export default function DailyInventory({membership}){
      <option value="">Selecione um produto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
    </label>
-   {!productId&&!loading&&<p className="ti-inventory-v4-empty">Selecione um produto para comparar suas últimas contagens. Os produtos contados hoje aparecem na lista acima.</p>}
+   {!productId&&!loading&&<p className="ti-inventory-v4-empty">Selecione um produto para comparar suas últimas contagens. Os produtos contados hoje aparecem em Produtos contados hoje.</p>}
    {loading&&<p role="status">Calculando a partir das contagens registradas…</p>}
    {error&&<p role="alert">{error}</p>}
    {result&&!r&&<p role="status" className="ti-inventory-v4-empty">{result.reason==='NO_COUNT'?'Este produto ainda não possui contagem física.':result.reason==='LIMITED_HISTORY'?'Histórico extenso: apuração bloqueada para evitar resultados incompletos.':'Não foi possível calcular com segurança. Verifique as unidades e o histórico.'}</p>}
@@ -109,6 +93,24 @@ export default function DailyInventory({membership}){
     {r.currentCountId&&<button type="button" disabled={busy} onClick={()=>decide('closeSubmit',r.currentCountId,productId)}>Solicitar fechamento desta contagem</button>}
    </div>}
   </section>
+  <div className="l2-inventory-review">
+  {isManager&&<section className="receiving-card ti-inventory-v4-summary" aria-labelledby="inventory-pending-title">
+   <div className="ti-v4-inventory-heading"><ClipboardCheck size={21} aria-hidden="true"/><div><h2 id="inventory-pending-title">Fechamentos para conferência</h2><p>Registros submetidos à análise gerencial.</p></div><span className={pendingCount?'ti-inventory-v4-count pending':'ti-inventory-v4-count'}>{pendingCount} pendente(s)</span></div>
+   <div className="ti-inventory-v4-filters" role="group" aria-label="Filtrar fechamentos">
+    {[['pending','Pendentes'],['approved','Aprovados'],['rejected','Recusados'],['all','Todos']].map(([id,title])=><button key={id} type="button" className={closureFilter===id?'active':''} aria-pressed={closureFilter===id} onClick={()=>setClosureFilter(id)}>{title}</button>)}
+   </div>
+   {!selectedClosures.length?<p className="ti-inventory-v4-empty">Nenhum fechamento nesta situação.</p>:
+    <div className="ti-inventory-v4-closure-list">{selectedClosures.map(x=><article key={x.id} className="ti-inventory-v4-closure">
+     <div className="ti-inventory-v4-closure-main"><div><strong>{x.productName}</strong><span>{x.day} · {fmt(x.countedTotal)} {x.unit}</span></div><span className={'ti-inventory-v4-status '+(x.status==='pending'?'pending':x.status==='approved'?'approved':'rejected')}>{x.status==='pending'?'Pendente':x.status==='approved'?'Aprovado':'Recusado'}</span></div>
+     <details><summary>Detalhes e ações <ChevronDown size={16} aria-hidden="true"/></summary><p>Solicitado em {date(x.submittedAt)}</p><p>O fechamento será auditado. Confira o produto e o responsável antes de decidir.</p>
+      {x.status==='pending'&&<><div className="receiving-actions"><button disabled={busy} type="button" onClick={()=>setReviewAction({action:'closeApprove',id:x.countId,pid:x.productId})}>Aprovar fechamento</button><button disabled={busy} type="button" aria-expanded={rejectDraft?.id===x.countId} onClick={()=>setRejectDraft(v=>v?.id===x.countId?null:{id:x.countId,pid:x.productId,reason:''})}>Recusar</button></div>{rejectDraft?.id===x.countId&&<div className="ti-inventory-reject"><label>Justificativa da recusa<textarea rows={3} maxLength={400} value={rejectDraft.reason} onChange={e=>setRejectDraft(v=>({...v,reason:e.target.value}))} placeholder="Descreva a razão para recusar este fechamento"/></label><div className="ti-inventory-reject-actions"><button type="button" disabled={busy} onClick={()=>setRejectDraft(null)}>Cancelar</button><button type="button" disabled={busy||rejectDraft.reason.trim().length<8} onClick={()=>setReviewAction({action:'closeReject',id:x.countId,pid:x.productId,reason:rejectDraft.reason.trim()})}>Revisar recusa</button></div></div>}</>}
+     </details>
+    </article>)}</div>}
+   {moreClosures&&<button type="button" className="ti-inventory-v4-more" disabled={busy} onClick={loadMoreClosures}>Carregar fechamentos anteriores</button>}
+  </section>}
+  <ConfirmSheet open={!!reviewAction} title={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Recusar fechamento'} description={reviewAction?.action==='closeApprove'?'Aprovar o fechamento selecionado? A decisão ficará registrada na auditoria.':'Confirmar a recusa com a justificativa informada? Esta decisão ficará registrada.'} confirmLabel={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Confirmar recusa'} tone={reviewAction?.action==='closeReject'?'danger':'primary'} busy={busy} onCancel={()=>setReviewAction(null)} onConfirm={async()=>{if(!reviewAction||busy)return;const action=reviewAction;const ok=await decide(action.action,action.id,action.pid,action.reason||'');if(ok){setReviewAction(null);setRejectDraft(null)}}}/>
+  <section className="receiving-card ti-v4-inventory-today"><h2>Produtos contados hoje</h2><div className="ti-stock-filters">{[['all','Todos'],['investigate','Investigar'],['history','Histórico insuficiente'],['clear','Sem divergência'],['unavailable','Indisponível']].map(([key,label])=><button type="button" key={key} aria-pressed={triage===key} onClick={()=>setTriage(key)}>{label} · {todayCounts.filter(p=>key==='all'||p.state===key).length}</button>)}</div><p>Toque em um item para investigar as últimas contagens e movimentações. Os totais dos filtros referem-se aos produtos carregados.</p>{todayCountError&&<p role="alert">{todayCountError}</p>}{todayLoading&&<p role="status">Carregando contagens de hoje…</p>}{!todayLoading&&!todayCountComplete&&!todayCountError&&<p role="status">Não foi possível concluir a consulta. Atualize antes de avaliar os resultados.</p>}{!todayCounts.length?(!todayLoading&&todayCountComplete&&!todayCountError&&!todayCursor&&<p className="ti-inventory-v4-empty">Nenhuma contagem de hoje foi encontrada nesta consulta.</p>):<div className="ti-v4-today-list">{todayCounts.filter(p=>triage==='all'||p.state===triage).sort((a,b)=>({investigate:0,unavailable:1,history:2,clear:3}[a.state]??4)-({investigate:0,unavailable:1,history:2,clear:3}[b.state]??4)).map(p=><button type="button" key={p.productId} aria-pressed={productId===p.productId} onClick={()=>{setProductId(p.productId);document.getElementById('inventory-report-title')?.focus()}}><strong>{p.name}</strong><span>{({investigate:'Investigar',history:'Histórico insuficiente',clear:'Sem divergência identificada',unavailable:'Apuração indisponível'})[p.state]||'Consultar apuração'} · {date(p.at)}</span></button>)}</div>}{todayCursor&&<button type="button" disabled={busy} onClick={loadTodayMore}>Carregar mais produtos de hoje</button>}</section>
+  </div></div>
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }
