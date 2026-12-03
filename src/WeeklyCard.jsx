@@ -46,7 +46,7 @@ export default function WeeklyCard({onBack}){
   </header>
   {review?<div className="wc-grid wc-review"><section className="wc-panel" aria-labelledby="wc-review-heading">
    <h3 id="wc-review-heading" ref={reviewRef} tabIndex={-1}>Prévia do status</h3>
-   <p>Confira a arte. Ela só sai do app se você escolher compartilhar ou baixar.</p>
+   <p><strong>{review.format==='square'?'Quadrado · 1:1':'Status · 9:16'}</strong>. A moldura faz parte da imagem. Confira antes de compartilhar ou baixar.</p>
    {notice&&<p className="wc-notice" role="alert">{notice}</p>}
    {!ready&&!notice&&<p role="status">Preparando PNG…</p>}
    {ready&&<div className="wc-actions">

@@ -32,6 +32,13 @@ test('frases por tema, 48 caracteres visuais e SVG escapado',()=>{
  const svg=weeklyCardSvg({theme:'off',alias:'<img onload="x">',phrase:'<script>&',format:'square'});
  assert.match(svg,/width="1080" height="1080"/);assert.match(svg,/&lt;script&gt;&amp;/);assert.doesNotMatch(svg,/<script>|<img /);
  assert.match(weeklyCardSvg({theme:'off',sunday:true}),/DOMINGO/);
+ const story=weeklyCardSvg({theme:'off',phrase:'Hoje a cozinha é dos outros.'});
+ assert.match(story,/data-stage="matte" width="1080" height="1920"/);
+ assert.match(story,/data-card="floating" transform="translate\(84 302\)"/);
+ assert.match(svg,/data-card="floating" transform="translate\(84 84\)"/);
+ assert.match(story,/data-card-rim="true"/);assert.doesNotMatch(story,/<pattern/);
+ assert.match(story,/Hoje a cozinha é dos outros\.<\/text>/);
+
 });
 test('Card da Semana: perfil real, frases, prévia e PNG nos dois formatos',{timeout:100000},async()=>{
  const vite=await createServer({server:{host:'127.0.0.1',port:0},plugins:[{name:'weekly-card-fixture',configureServer(server){server.middlewares.use(path,async (_req,res,next)=>{try{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml(path,fixture));}catch(e){next(e);}});}}]});
@@ -75,9 +82,22 @@ test('Card da Semana: perfil real, frases, prévia e PNG nos dois formatos',{tim
    const pending=page.waitForEvent('download');await png.click();const download=await pending;assert.equal(download.suggestedFilename(),file);
    const bytes=await readFile(await download.path());assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),expected);
   };
+  async function assertFloatingPixels(outHeight){
+   const dims=await img.evaluate(async el=>{
+    await el.decode();const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
+    const ctx=canvas.getContext('2d');ctx.drawImage(el,0,0);
+    const get=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+    const h=canvas.height;const mid=Math.floor(h/2);
+    return {dim:[canvas.width,h],edge:get(30,mid),inside:get(145,mid),top:get(540,76),bottom:get(540,h-76)};
+   });
+   assert.deepEqual(dims.dim,[1080,outHeight]);assert.equal(dims.edge[3],255);
+   assert.notDeepEqual(dims.edge,dims.inside,'PNG tem fundo próprio à esquerda do card');
+   assert.notDeepEqual(dims.top,dims.inside,'PNG tem margem superior');assert.notDeepEqual(dims.bottom,dims.inside,'PNG tem margem inferior');
+  }
+  await assertFloatingPixels(1920);
   await verify(1920,'triamicci-card-status.png');
   await button('Voltar a editar').click();await button(/Quadrado/).click();
-  await button('Ver prévia e compartilhar').click();await png.waitFor();await verify(1080,'triamicci-card-quadrado.png');
+  await button('Ver prévia e compartilhar').click();await png.waitFor();await assertFloatingPixels(1080);await verify(1080,'triamicci-card-quadrado.png');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'sem corte lateral');
   if(process.env.WEEKLY_CARD_QA&&width===390)await page.screenshot({path:join(process.env.WEEKLY_CARD_QA,'card-real-390.png'),fullPage:true});
   assert.deepEqual(errors,[]);assert.equal(calls.some(a=>/save|create|publish|update/i.test(a||'')),false);
