@@ -68,6 +68,7 @@ test('checklist completo: navegador → API real → Firestore/Storage → outra
   const photos=await unit.collection('checklistPhotos').get();assert.equal(photos.size,1);const photo=photos.docs[0].data();assert.equal(photo.attached,true);assert.equal(photo.status,'ready');assert.equal((await photoBucket().file(photo.path).exists())[0],true);
   await manager.getByRole('button',{name:'Ver conferência',exact:true}).waitFor();
   await manager.getByRole('button',{name:'Ver conferência',exact:true}).click();
+  await manager.getByRole('heading',{name:'Conferência integrada com foto',exact:true}).waitFor();
   const itemIndex=manager.getByRole('button',{name:'Ver todos os itens',exact:true});
   if(await itemIndex.isVisible())await itemIndex.click();
   await manager.getByRole('button',{name:'Item 1: Conferência integrada com foto',exact:true}).click();
