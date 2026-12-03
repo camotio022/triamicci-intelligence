@@ -41,7 +41,8 @@ export function decideCoverage(rows,decisions,id,state){
  if(!row||!['confirmed','dismissed','proposed'].includes(state)||state!=='proposed'&&row.status!=='fixed_planned')return null;
  const next=reconcileCoverageDecisions(rows,decisions);
  if(state==='proposed')delete next[id];else next[id]={state,fingerprint:coverageFingerprint(row)};
- return next;
+ const valid=reconcileCoverageDecisions(rows,next);
+ return state==='proposed'||valid[id]?.state===state?valid:null;
 }
 
 export function replaceCoverage(rows,decisions,id,staffId){
