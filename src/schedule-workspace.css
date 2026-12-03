@@ -1,0 +1,60 @@
+/* Responsive workspace — layout only; planning rules remain in RosterBoard. */
+.ti-schedule-workspace{container-type:inline-size;display:grid;gap:12px;min-width:0;--sw-line:var(--ti-border,#e5e5eb);--sw-surface:var(--white,#fff);--sw-muted:var(--muted,#64748b)}
+.ti-schedule-workspace .sw-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sw-header h1{font-size:clamp(1.25rem,3vw,1.65rem);letter-spacing:-.035em;margin:0}
+.sw-header small,.sw-generate small{display:block;color:var(--sw-muted);font-size:.78rem;margin-top:3px}
+.sw-header-actions{display:flex;gap:6px;flex-wrap:wrap}
+.sw-header-actions button,.sw-generate button,.sw-team-toggle{font:inherit;font-size:.82rem;font-weight:650;min-height:44px;border:1px solid var(--sw-line);border-radius:10px;background:var(--sw-surface);color:inherit;padding:8px 12px;cursor:pointer}
+.sw-generate{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid var(--sw-line);border-radius:12px;padding:10px 12px}
+.sw-generate strong{font-size:.88rem}.sw-generate button{color:var(--brand-wine,#a71916)}
+.ti-schedule-workspace .ti-current-draft{margin:0;padding:10px 12px;box-shadow:none}
+.sw-secondary{border:1px solid var(--sw-line);border-radius:12px;padding:0 12px;min-width:0}
+.sw-secondary>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:650;font-size:.9rem}
+.sw-secondary[open]>summary{margin-bottom:8px}
+.sw-team-search{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid var(--sw-line);border-radius:8px;background:var(--sw-surface);color:inherit;font:inherit;font-size:.85rem;margin:0 0 8px}
+.sw-team-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;margin-bottom:6px}
+.ti-schedule-workspace .sw-team-closed{display:none}
+.ti-schedule-workspace .roster-board .layout{display:flex;flex-direction:column;gap:10px}
+.ti-schedule-workspace .roster-board .layout>*{width:100%;min-width:0}
+.ti-schedule-workspace .roster-board .team{padding:8px}
+.ti-schedule-workspace .roster-board .team .section-head{display:none}
+.ti-schedule-workspace .roster-board .team .people{display:none}
+.ti-schedule-workspace .roster-board .mobile-people{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:2px 0 5px}
+.ti-schedule-workspace .roster-board .mobile-person{min-height:44px;flex-shrink:0}
+.ti-schedule-workspace .roster-board .boards{display:grid;gap:10px;min-width:0}
+.ti-schedule-workspace .roster-board .sw-board-main,.ti-schedule-workspace .roster-board .sw-inspector{min-width:0}
+.ti-schedule-workspace .roster-board :is(.month-grid,.week-grid){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ti-schedule-workspace .roster-board :is(.month-grid,.week-grid)>.day{display:block;min-height:90px;background:var(--sw-surface)}
+.ti-schedule-workspace .roster-board .day-body{grid-template-columns:minmax(0,1fr)}
+.ti-schedule-workspace .roster-board .day-title .date-name{display:grid;gap:2px}
+.ti-schedule-workspace .roster-board .assigned{min-height:44px;background:var(--sw-surface)}
+.ti-schedule-workspace .roster-board .assigned .identity strong{white-space:normal;overflow-wrap:anywhere}
+.ti-schedule-workspace .roster-board .assigned .avatar{display:none}
+.ti-schedule-workspace .roster-board .add{min-height:44px;grid-column:1/-1}
+.ti-schedule-workspace .roster-board .date-strip{display:none}
+.ti-schedule-workspace .roster-board .toolbar{flex-wrap:wrap;gap:6px}
+.ti-schedule-workspace .roster-board .tabs{flex:1;min-width:0}
+.ti-schedule-workspace .roster-board .tab,.ti-schedule-workspace .roster-board .action{min-height:44px}
+.ti-schedule-workspace .roster-board .roster-impact{font-size:.78rem;padding:8px 10px}
+.ti-schedule-workspace .roster-board .panel,.ti-schedule-workspace .roster-board .suggestion,.ti-schedule-workspace .roster-board .week-select{background:var(--sw-surface)}
+.ti-schedule-workspace .roster-board .roster-operational{background:var(--ti-canvas,#f7f8fa)}
+.ti-schedule-workspace .roster-board .sw-inspector .roster-mini-grid{grid-template-columns:minmax(0,1fr)}
+.ti-schedule-workspace .roster-board .sw-inspector .roster-mini-desktop{display:block}
+.ti-schedule-workspace .roster-board .sw-inspector .roster-mini-desktop:not(:first-child){display:block}
+.ti-schedule-workspace :is(button,input,select,summary):focus-visible{outline:2px solid var(--brand-wine,#a71916);outline-offset:2px}
+.ti-schedule-workspace .sw-workflow{margin:0}
+@container(min-width:660px){
+ .ti-schedule-workspace .roster-board .layout{display:grid;grid-template-columns:minmax(150px, .65fr) minmax(0,2fr);align-items:start}
+ .ti-schedule-workspace .roster-board .team .section-head{display:flex}
+ .ti-schedule-workspace .roster-board .team .people{display:grid}
+ .ti-schedule-workspace .roster-board .mobile-people,.ti-schedule-workspace .sw-team-toggle{display:none}
+ .ti-schedule-workspace .sw-team-closed{display:block}
+ .ti-schedule-workspace .roster-board .person{min-height:44px}
+}
+@container(min-width:1050px){
+ .ti-schedule-workspace .roster-board .layout{grid-template-columns:190px minmax(0,1fr)}
+ .ti-schedule-workspace .roster-board .boards{grid-template-columns:minmax(0,1fr) minmax(285px,.78fr);align-items:start}
+ .ti-schedule-workspace .roster-board .sw-inspector{border-left:1px solid var(--sw-line);padding-left:12px}
+ .ti-schedule-workspace .roster-board .sw-inspector .roster-mini-desktop{display:none}
+}
+@media(max-width:480px){.sw-header-actions button{padding:7px 10px}.sw-generate button{margin-left:auto}.ti-schedule-workspace .roster-board .coverage{grid-template-columns:repeat(2,minmax(0,1fr))}.ti-schedule-workspace .roster-board .sw-inspector .roster-mini-desktop{display:none}}
