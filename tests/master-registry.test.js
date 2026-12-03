@@ -35,3 +35,15 @@ test('jornada padrão respeita pausas diferentes no domingo e a folga semanal',(
  assert.equal(night.find(x=>x.day==='dom').end,'20:20');
  assert.equal(night.find(x=>x.day==='sab').end,'22:20');
 });
+
+test('referência 5x2 preenche os sete dias, distingue turnos e conserva domingo especial',()=>{
+ const morning=defaultStaffAvailability('manha',null),night=defaultStaffAvailability('noite',null);
+ assert.equal(morning.length,7);assert.equal(night.length,7);
+ for(const day of ['seg','ter','qua','qui','sex','sab']){
+  assert.deepEqual(morning.find(x=>x.day===day),{day,start:'08:00',end:'17:24',breakStart:'14:00',breakEnd:'15:00'});
+  assert.deepEqual(night.find(x=>x.day===day),{day,start:'12:56',end:'22:20',breakStart:'15:00',breakEnd:'16:00'});
+ }
+ assert.deepEqual(morning.find(x=>x.day==='dom'),{day:'dom',start:'08:00',end:'16:20',breakStart:'10:30',breakEnd:'11:30'});
+ assert.deepEqual(night.find(x=>x.day==='dom'),{day:'dom',start:'12:00',end:'20:20',breakStart:'14:00',breakEnd:'15:00'});
+ assert.deepEqual(defaultStaffAvailability('variavel',null),[]);
+});

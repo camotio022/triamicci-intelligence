@@ -6,6 +6,12 @@ export const proposedWeekdayHours={
  noite:{start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'},
 };
 
+// Domingo mantém o funcionamento especial da unidade até revisão explícita.
+export const proposedSundayHours={
+ manha:{start:'08:00',breakStart:'10:30',breakEnd:'11:30',end:'16:20'},
+ noite:{start:'12:00',breakStart:'14:00',breakEnd:'15:00',end:'20:20'},
+};
+
 export function validJourneyHours(value){
  if(!value)return false;
  const [start,breakStart,breakEnd,end]=['start','breakStart','breakEnd','end'].map(key=>minutes(value[key]));

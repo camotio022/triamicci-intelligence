@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {monthDates} from '../server/schedules/rules.js';
-import {proposedWeekdayHours,validJourneyHours} from '../server/schedules/planned-journey.js';
+import {proposedWeekdayHours,proposedSundayHours,validJourneyHours} from '../server/schedules/planned-journey.js';
 
 const reset={uid:'',date:'',shift:'manha',start:'',breakStart:'',breakEnd:'',end:'',reviewed:false};
 const times=[['start','Entrada'],['breakStart','Início da pausa'],['breakEnd','Fim da pausa'],['end','Saída']];
@@ -13,7 +13,7 @@ export default function PlannedJourneys({period,people,roster,entries,updateRost
  const dates=monthDates(period);
  const patch=value=>{setForm(old=>({...old,...value,reviewed:false}));setMessage('');};
  const weekday=form.date&&new Date(form.date+'T12:00:00Z').getUTCDay();
- const preset=form.date&&(weekday===0?operatingHours.sunday?.[form.shift]:
+ const preset=form.date&&(weekday===0?(operatingHours.sunday?.[form.shift]||proposedSundayHours[form.shift]):
   operatingHours.weekdays?.[form.shift]||proposedWeekdayHours[form.shift]);
  const selected=entries.find(entry=>entry.uid===form.uid&&entry.date===form.date);
  function save(event){

@@ -1,3 +1,4 @@
+import {publishedDailySnapshot} from '../schedules/restaurant-today.js';
 import {recurringJourneyIssues,verifiedRecurringReinforcements} from '../schedules/recurring-coverage.js';
 import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
@@ -91,7 +92,7 @@ export default async function handler(req,res){
    }
    const registry=await unit.collection('staffRegistry').limit(200).get();
    for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
-   return send(res,200,'Escalas carregadas.',{schedules:records.map(r=>({...r,entries:r.entries.map(e=>({...e,name:byId.get(e.uid)||'Colaborador da unidade'}))}))});
+   return send(res,200,'Escalas carregadas.',{schedules:records.map(r=>({...r,entries:r.entries.map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))}))});
   }
   if(action==='reviewReinforcements'){
    if(!MANAGEMENT_ROLES.includes(m.role))return send(res,403,'Apenas gerência.');
@@ -114,7 +115,7 @@ export default async function handler(req,res){
    const snap=await schedules.where('status','==','published').limit(100).get();
    const linked=masterActive?await unit.collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get():null;
    const myIds=new Set([actor.uid,...(linked?.docs.map(d=>d.id)||[])]);
-   return send(res,200,'Minha escala publicada.',{schedules:snap.docs.map(clean).map(({roster,...s})=>({...s,coverageReinforcements:(s.coverageReinforcements||[]).filter(r=>myIds.has(r.staffId)),entries:(s.entries||[]).filter(e=>myIds.has(e.uid))})).filter(s=>s.entries.length)});
+   return send(res,200,'Minha escala publicada.',{schedules:snap.docs.map(clean).map(({roster,...s})=>({...s,dailyProgramme:(s.dailyProgramme||[]).filter(r=>myIds.has(r.uid)),coverageReinforcements:(s.coverageReinforcements||[]).filter(r=>myIds.has(r.staffId)),entries:(s.entries||[]).filter(e=>myIds.has(e.uid))})).filter(s=>s.entries.length)});
   }
   if(action==='leaveContext'){
    const {date}=req.body||{};if(!validDate(date))return send(res,400,'Data inválida.');
@@ -363,7 +364,7 @@ export default async function handler(req,res){
    const lockRef=unit.collection('schedulePublicationState').doc(snap.data().period);
    let coverageEvent=null;
    await db.runTransaction(async tx=>{
-    let coverageReinforcements=[],coveragePending=[];
+    let coverageReinforcements=[],coveragePending=[],dailyProgramme=[];
     const [member,current,lock]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref),action==='publish'?tx.get(lockRef):Promise.resolve(null)]);
     const previousId=action==='publish'?lock?.data()?.activeId:null;
     const previousRef=previousId&&previousId!==id?schedules.doc(previousId):null;
@@ -392,6 +393,7 @@ export default async function handler(req,res){
      const publicationPolicy=policyForSchedule(record,latestPolicy.data()?.operationalPolicy);
      const verified=masterActive?await reviewReinforcements(tx,unit,record,currentPeople,publicationPolicy,approvedLeaves):{reinforcements:[],proposals:[]};
      coverageReinforcements=verified.reinforcements;
+     dailyProgramme=publishedDailySnapshot(record.entries||[],currentPeople,publicationPolicy);
      const critical=essentialCoverageIssues({period:record.period,entries:record.entries||[],people:currentPeople,operatingExceptions:record.operatingExceptions,reinforcements:coverageReinforcements});
      if(critical.length&&req.body?.acknowledgeCoveragePending!==true)throw Object.assign(Error('ESSENTIAL_COVERAGE'),{issues:critical.slice(0,20)});
      coveragePending=critical;
@@ -421,7 +423,7 @@ export default async function handler(req,res){
       tx.create(noticeRef,{title:'Nova escala publicada',message:current.data().title+' · '+current.data().period,unitId:m.unitId,recipientUid:worker.accountUid||worker.uid,actorUid:actor.uid,read:false,at:now});
      }
     }
-    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid,coverageReinforcements,coveragePending,coveragePendingAcknowledgedBy:coveragePending.length?actor.uid:null}:{})});
+    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid,dailyProgramme,coverageReinforcements,coveragePending,coveragePendingAcknowledgedBy:coveragePending.length?actor.uid:null}:{})});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.'+action,unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now,revision:current.data().revision,...(action==='publish'?{coveragePendingCount:coveragePending.length}:{})});
    });
