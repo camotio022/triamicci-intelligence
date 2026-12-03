@@ -90,7 +90,13 @@ test('na interface cada ação abre uma prévia, oficial por padrão e rascunho 
    assert.equal(await page.locator('body').getAttribute('data-print-called'),'1');
    // Chromium PDF export exercises the same print media rules as the dialog.
    await page.evaluate(()=>document.fonts.ready);
+   await page.emulateMedia({media:'print'});
+   const padding=await page.locator('.tsp-print-host .tsp-sheet').evaluate(el=>{
+    const css=getComputedStyle(el);return [parseFloat(css.paddingLeft),parseFloat(css.paddingRight)];
+   });
+   assert.ok(padding.every(px=>px>=30), 'both printer-side safety margins are at least 8 mm');
    const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
+   await page.emulateMedia({media:null});
    assert.ok(pdf.length>10000,"the A4 page contains rendered content");
    assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
    const mediaBox=pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);

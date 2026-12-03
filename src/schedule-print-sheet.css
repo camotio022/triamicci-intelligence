@@ -57,5 +57,5 @@
  .tsp-preview::backdrop{display:none!important}
  .tsp-print-host{display:block!important;page:scale-board;visibility:visible}
  body:has(>.tsp-print-host) .tsp-print-host,body:has(>.tsp-print-host) .tsp-print-host *{visibility:visible!important}
- .tsp-print-host .tsp-sheet{width:280mm;min-width:0;margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .tsp-print-host .tsp-sheet{width:280mm;min-width:0;margin:0 auto;padding-inline:8mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
