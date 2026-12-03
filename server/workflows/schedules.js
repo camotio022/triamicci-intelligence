@@ -1,3 +1,4 @@
+import {coveragePlanningRows,reconcileCoverageDecisions} from '../schedules/coverage-contract.js';
 import {fixedResponsibilities} from '../schedules/fixed-responsibility.js';
 import {publishedCoverages} from '../schedules/published-coverages.js';
 import {publishedDailySnapshot} from '../schedules/restaurant-today.js';
@@ -323,15 +324,16 @@ export default async function handler(req,res){
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
      const hasRecurring=(roster.journeys||[]).some(j=>j.recurringFor);
+     const hasDecisions=Object.keys(roster.coverageDecisions||{}).length>0;
      const plans=await neighbourSchedules(tx,unit,period,hasRecurring);
      const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
      operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
      timeOffExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.timeOffExceptions);
-     const profiles=!masterActive&&(hasRecurring||timeOffExceptions.some(rule=>rule.target==='shift'))?
+     const profiles=!masterActive&&(hasRecurring||hasDecisions||timeOffExceptions.some(rule=>rule.target==='shift'))?
       await tx.get(unit.collection('staffProfiles').limit(201)):null;
      if(profiles?.size>200)throw Error('HISTORY_LIMIT');
      const profilesById=new Map(profiles?.docs.map(doc=>[doc.id,doc.data().profile]));
-     const freshStaff=hasRecurring&&masterActive?await tx.get(unit.collection('staffRegistry').limit(201)):null;
+     const freshStaff=(hasRecurring||hasDecisions)&&masterActive?await tx.get(unit.collection('staffRegistry').limit(201)):null;
      if(freshStaff?.size>200)throw Error('HISTORY_LIMIT');
      const source=freshStaff?freshStaff.docs.filter(d=>d.data().status==='active').map(d=>({...d.data(),uid:d.id})):activeMembers;
      const people=source.map(person=>({...person,professional:profilesById.get(person.uid)}));
@@ -340,6 +342,8 @@ export default async function handler(req,res){
      const result=reconcileFiveTwo({period,members:people,roster:storedRoster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
+     if(hasDecisions){const rateDoc=await tx.get(unit.collection('configuration').doc('coverageRates'));const fixed=fixedResponsibilities({period,entries:storedEntries,people,policy:policy.data()?.operationalPolicy||{},rates:rateDoc.data()?.rates||{},individualRates:rateDoc.data()?.individualRates||{}});storedRoster={...storedRoster,coverageDecisions:reconcileCoverageDecisions(fixed,roster.coverageDecisions)};}
+     else {const {coverageDecisions,...rest}=storedRoster;storedRoster=rest;}
      if(hasRecurring&&recurringJourneyIssues({period,roster:storedRoster,entries:storedEntries,people,plans,policy:policy.data()?.operationalPolicy||{}}).length)throw Error('RECURRING_REVIEW');
     }
     revision=(old.data()?.revision||0)+1;
@@ -407,7 +411,7 @@ export default async function handler(req,res){
      coverageReinforcements=verified.reinforcements;
      dailyProgramme=publishedDailySnapshot(record.entries||[],currentPeople,publicationPolicy);
      const coverageRates=await tx.get(unit.collection('configuration').doc('coverageRates'));
-     fixedCoveragePlan=fixedResponsibilities({period:record.period,entries:record.entries||[],people:currentPeople,policy:publicationPolicy,rates:coverageRates.data()?.rates||{},individualRates:coverageRates.data()?.individualRates||{}});
+     fixedCoveragePlan=coveragePlanningRows(fixedResponsibilities({period:record.period,entries:record.entries||[],people:currentPeople,policy:publicationPolicy,rates:coverageRates.data()?.rates||{},individualRates:coverageRates.data()?.individualRates||{}}),record.roster?.coverageDecisions);
      const critical=essentialCoverageIssues({period:record.period,entries:record.entries||[],people:currentPeople,operatingExceptions:record.operatingExceptions,reinforcements:coverageReinforcements});
      if(critical.length&&req.body?.acknowledgeCoveragePending!==true)throw Object.assign(Error('ESSENTIAL_COVERAGE'),{issues:critical.slice(0,20)});
      coveragePending=critical;
