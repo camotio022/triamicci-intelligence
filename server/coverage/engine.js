@@ -22,7 +22,14 @@ export function checkDoubleShift({first,second,minRestMinutes=660,maxDailyMinute
   if(!a||!b||[...a,...b].some(x=>x===null))return {state:'blocked',reasons:['Horários inválidos; corrija antes de propor uma dobra']};
   // Shift ordering and overnight cases require a full dated schedule and must not be inferred.
   if(a[1]<=a[0]||b[1]<=b[0])return {state:'blocked',reasons:['Turno noturno ou horário inválido exige planejamento com datas completas']};
-  const total=(a[1]-a[0])+(b[1]-b[0]);
+  const pause=(slot,span)=>{
+   if(slot.breakStart==null&&slot.breakEnd==null)return 0;
+   const start=minutes(slot.breakStart),end=minutes(slot.breakEnd);
+   return start!==null&&end!==null&&span[0]<=start&&start<end&&end<=span[1]?end-start:null;
+  };
+  const pauses=[pause(first,a),pause(second,b)];
+  if(pauses.includes(null))return {state:'blocked',reasons:['Intervalos inválidos; confira os horários']};
+  const total=(a[1]-a[0])+(b[1]-b[0])-pauses[0]-pauses[1];
   const overlap=a[0]<b[1]&&b[0]<a[1];
   const gap=b[0]-a[1];
   const reasons=[];

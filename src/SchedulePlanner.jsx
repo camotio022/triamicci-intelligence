@@ -11,6 +11,7 @@ import RosterBoard from './RosterBoard.jsx';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import RecurringCoveragePlanning from './RecurringCoveragePlanning.jsx';
 import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
+import {generateMonth} from '../server/schedules/generate-month.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
@@ -142,6 +143,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
  if(!allowed)return <section className="ti-planning"><h1>Escalas</h1><p>Consulte suas escalas publicadas no Mural.</p></section>;
+ const generate=async()=>{
+  if(!await askConfirmation('Gerar as folgas do mês? A proposta pode reorganizar folgas não travadas. Revise antes de salvar.'))return;
+  const result=generateMonth({period,roster:boardRoster,people,lockedWeeks,policy:coveragePolicy,reconcile});
+  if(result.issues.length){setError(result.issues.join(' · '));return;}
+  updateRoster(result.roster);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
+ };
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
@@ -154,6 +161,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  return <section className="ti-roster-planner">
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
+ {loaded&&validMonth&&canPlan&&<section className="ti-planning-card ti-roster-record"><strong>Gerar escala inteligente</strong><p>Distribui folgas semanais e domingos, priorizando funções essenciais e reduzindo vagas. Não salva nem publica sem sua revisão.</p><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
  {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector||'cozinha'}):null}/>}
  {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}

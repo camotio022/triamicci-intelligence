@@ -75,17 +75,18 @@ function assessMode({rule,date,period,entries,people,plans,policy,skipRest=false
   if(effectiveShift(cover,entry)===shift)return blocked('Substituto já está no turno de destino; confira a falta no quadro.');
   // Only propose a non-overlapping extension. Never credit both overlapping turns.
   const second=first.end>=target.start&&first.end<target.end&&first.start<=target.start?{start:first.end,end:target.end}:
-   first.start===target.end?{start:target.start,end:target.end}:null;
+   first.start>=target.start&&first.start<=target.end&&first.end>=target.end&&first.start>target.start?{start:target.start,end:first.start}:null;
   if(!second)return blocked('Não há extensão compatível com os dois turnos.');
   const whole=second.start===target.start&&second.end===target.end;
   const habitualMinutes=minutes(first.end)-minutes(first.start)-(minutes(first.breakEnd)-minutes(first.breakStart));
   const extraMinutes=minutes(second.end)-minutes(second.start)-(whole?minutes(target.breakEnd)-minutes(target.breakStart):0);
   const extra={first:{start:first.start,end:first.end},second,coveredStartRequired:second.start>target.start,
    target:{start:target.start,end:target.end},habitualMinutes,extraMinutes,totalMinutes:habitualMinutes+extraMinutes};
-  const review=first.start<second.start?checkDoubleShift({first,second}):checkDoubleShift({first:second,second:first});
-  if(review.state==='blocked')return {...blocked(review.reasons[0]+'. Jornada habitual '+first.start+'–'+first.end+'; reforço '+second.start+'–'+second.end+'.'),extra};
+  const extraSlot=whole?{...second,breakStart:target.breakStart,breakEnd:target.breakEnd}:second;
+  const review=first.start<second.start?checkDoubleShift({first,second:extraSlot}):checkDoubleShift({first:extraSlot,second:first});
+  if(review.state==='blocked')return {...blocked(review.reasons[0]+'. Jornada habitual '+first.start+'–'+first.end+'; reforço '+second.start+'–'+second.end+'.'),extra,planningOnly:true};
   const rest=checkRest({cover,date,hours:{start:second.start<first.start?second.start:first.start,end:second.end>first.end?second.end:first.end},entries,plans,policy,period});
-  if(rest)return {...blocked(rest),extra};
+  if(rest)return {...blocked(rest),extra,planningOnly:true};
   return {...info,state:'extra_review',reason:'Reforço adicional a revisar no quadro. Não altera a jornada habitual nem confirma a cobertura automaticamente.',extra};
  }
  if(!cook(absent)||!cook(cover))return blocked('Revisão manual: o remanejamento automático está restrito a cozinheiros ativos.');
