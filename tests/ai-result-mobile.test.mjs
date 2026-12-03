@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createServer} from 'vite';
 import {chromium} from './helpers/browser.mjs';
 
 test('Assistant shows verified cards without guessing values and groups mobile actions', {timeout:60000},async()=>{
  const path='/__assistant-privacy-test';
  const html='<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/@assistant-test"></script>';
- const vite=await createServer({configFile:false,server:{host:'127.0.0.1',port:0},plugins:[{
+ const cacheDir=await mkdtemp(join(tmpdir(),'tri-assistant-vite-'));
+ let vite,browser;
+ try{
+  vite=await createServer({configFile:false,cacheDir,server:{host:'127.0.0.1',port:0},plugins:[{
   name:'assistant-fixture',enforce:'pre',
   resolveId(id){if(id==='/@assistant-test')return '\0assistant-ui-test';if(id==='./firebase.js'||id.endsWith('/src/firebase.js'))return '\0assistant-auth-test';},
   load(id){
@@ -16,8 +22,7 @@ test('Assistant shows verified cards without guessing values and groups mobile a
     createRoot(document.getElementById('root')).render(React.createElement(OperationalAI));`;
   },
   configureServer(s){s.middlewares.use(path,(_req,res)=>{res.setHeader('Content-Type','text/html');res.end(html);});}
- }]});let browser;
- try{
+ }]});
   await vite.listen();browser=await chromium.launch({headless:true});
   const base=new URL(vite.resolvedUrls.local[0]);
   for(const width of [320,390,1360]){
@@ -54,5 +59,5 @@ test('Assistant shows verified cards without guessing values and groups mobile a
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`no horizontal overflow ${width}px`);
    await page.close();
   }
- }finally{await browser?.close();await vite.close();}
+ }finally{await browser?.close();await vite?.close();await rm(cacheDir,{recursive:true,force:true});}
 });
