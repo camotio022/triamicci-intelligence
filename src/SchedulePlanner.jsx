@@ -11,6 +11,7 @@ import RosterBoard from './RosterBoard.jsx';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import RecurringCoveragePlanning from './RecurringCoveragePlanning.jsx';
 import {operatingExceptionsForMonth,policyForSchedule} from '../server/schedules/operating-days.js';
+import {generateMonth} from '../server/schedules/generate-month.js';
 import {essentialCoverageIssues} from '../server/schedules/essential-coverage.js';
 
 const emptyRoster={weekly:{},sundays:{}};
@@ -112,7 +113,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
    await refresh(true);
   }catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
- const transition=async action=>{setBusy(true);try{const d=await call(action,{id:selected});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
+ const transition=async action=>{const acknowledgeCoveragePending=action==='publish'&&critical.length>0;if(acknowledgeCoveragePending&&!await askConfirmation('Publicar a escala habitual com '+critical.length+' pendências de cobertura ainda abertas? Isso não confirma reforços, presença ou autorização de jornada.'))return;setBusy(true);try{const d=await call(action,{id:selected,...(acknowledgeCoveragePending?{acknowledgeCoveragePending:true}:{})});notify(d.message,'success');if(action==='returnDraft')setDraftRevision(old=>(old||0)+1);await refresh()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
  const effectivePolicy=chosen&&chosen.status!=='draft'?policyForSchedule(chosen,coveragePolicy):coveragePolicy;
  const [reinforcementReview,setReinforcementReview]=useState(null);
  const [reinforcementError,setReinforcementError]=useState('');
@@ -142,18 +143,25 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
  if(!allowed)return <section className="ti-planning"><h1>Escalas</h1><p>Consulte suas escalas publicadas no Mural.</p></section>;
+ const generate=async()=>{
+  if(!await askConfirmation('Gerar as folgas do mês? A proposta pode reorganizar folgas não travadas. Revise antes de salvar.'))return;
+  const result=generateMonth({period,roster:boardRoster,people,lockedWeeks,policy:coveragePolicy,reconcile});
+  if(result.issues.length){setError(result.issues.join(' · '));return;}
+  updateRoster(result.roster);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
+ };
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
-  {chosen?.status==='approved'&&<button disabled={busy||critical.length>0||(reviewEnabled&&!reinforcementReview&&!reinforcementError)} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
+  {chosen?.status==='approved'&&<button disabled={busy||(reviewEnabled&&!reinforcementReview&&!reinforcementError)} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
   {['in_review','approved'].includes(chosen?.status)&&<button disabled={busy} type="button" onClick={()=>transition('returnDraft')}>Devolver ao rascunho</button>}
-  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
+  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.{chosen.coveragePending?.length>0?' Havia '+chosen.coveragePending.length+' necessidades de cobertura abertas na publicação.':''}</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
  return <section className="ti-roster-planner">
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
+ {loaded&&validMonth&&canPlan&&<section className="ti-planning-card ti-roster-record"><strong>Gerar escala inteligente</strong><p>Distribui folgas semanais e domingos, priorizando funções essenciais e reduzindo vagas. Não salva nem publica sem sua revisão.</p><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
  {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector||'cozinha'}):null}/>}
  {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
@@ -167,7 +175,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
- {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} pendência(s) essencial(is) para publicação</strong><span>O rascunho pode ser salvo. Resolva a ausência de cozinheiro por turno ou de gestão responsável antes de publicar.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details>{canPlan&&(coveragePolicy.recurring||[]).some(r=>r.planning===true)&&<button type="button" onClick={()=>{const section=document.getElementById('recurring-coverage-review');if(section){section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});}}}>Revisar coberturas previstas</button>}</aside>}
+ {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} necessidade(s) de cobertura em aberto</strong><span>A escala habitual pode ser publicada com ciência explícita da gestão. As faltas de cozinheiro ou gestão continuam abertas no quadro de Cobertura até a solução real.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details>{canPlan&&(coveragePolicy.recurring||[]).some(r=>r.planning===true)&&<button type="button" onClick={()=>{const section=document.getElementById('recurring-coverage-review');if(section){section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});}}}>Revisar coberturas previstas</button>}</aside>}
  {chosen&&<section className="ti-planning-card ti-roster-record">
   <label>Título da escala<input maxLength={100} minLength={3} value={title} disabled={!canPlan||busy} onChange={e=>{setTitle(e.target.value);setTitleDirty(true);}}/></label>
   {workflow}
