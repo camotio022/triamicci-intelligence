@@ -8,6 +8,7 @@ import './profile-premium.css';
 import './profile-v5.css';
 import PhotoCropDialog from './PhotoCropDialog.jsx';
 import MyCoverageProposals from './MyCoverageProposals.jsx';
+import WeeklyCard from './WeeklyCard.jsx';
 const days={seg:'Segunda',ter:'Terça',qua:'Quarta',qui:'Quinta',sex:'Sexta',sab:'Sábado',dom:'Domingo'};
 const skills={preparo:'Preparo',montagem:'Montagem',chapa:'Chapa',vitrine:'Vitrine',vendas:'Vendas',ifood:'iFood',caixa:'Caixa',recebimento:'Recebimento',estoque:'Estoque',lideranca:'Liderança'};
 const shifts={manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'};
@@ -43,6 +44,7 @@ export default function MyProfessionalProfile({membership,attendance=null,initia
  const requestRegistryLink=async e=>{e.preventDefault();setClaiming(true);try{const result=await api('masterRegistryClaim',{id:registryCode.trim()});notify(result.message,'success');setRegistryCode('')}catch(err){notify(err.message,'error')}finally{setClaiming(false)}};
  const confirmed=new Set(profile?.certifications||[]);
  const name=personal.displayName||auth.currentUser?.displayName||auth.currentUser?.email?.split('@')[0]||'Colaborador';
+ if(section==='weekly-card')return <WeeklyCard onBack={()=>{setSection('overview');requestAnimationFrame(()=>document.getElementById('wc-open')?.focus({preventScroll:true}));}}/>;
  return <section className="ti-premium team-page ti-profile-v5">
   <div className="ti-premium-hero ti-profile-v5-hero">
    <div className="ti-profile-v5-mainline">
@@ -57,6 +59,7 @@ export default function MyProfessionalProfile({membership,attendance=null,initia
   {photoFile&&<PhotoCropDialog file={photoFile} busy={uploading} onCancel={()=>setPhotoFile(null)} onSave={saveAvatar}/>}
   {loading&&<p role="status">Preparando sua jornada profissional...</p>}
   {error&&<p role="alert" className="team-error">{error} <button type="button" onClick={load}>Tentar novamente</button></p>}
+  {section==='overview'&&<section className="wc-launch" aria-labelledby="wc-launch-title"><Sparkles className="wc-launch-icon" size={22} aria-hidden="true"/><div className="wc-launch-copy"><h2 id="wc-launch-title">Card da Semana</h2><p>Escolha uma resenha, monte a arte e compartilhe se quiser.</p></div><button type="button" id="wc-open" onClick={()=>{setSection('weekly-card');window.scrollTo({top:0,behavior:'instant'});}}>Criar meu card</button></section>}
   {(['overview','journey','schedule'].includes(section))&&attendance&&<div className="ti-my-profile-attendance">{attendance}<p className="ti-sync-status" role="status">{syncedAt?`Perfil atualizado · ${syncedAt.toLocaleTimeString("pt-BR")}`:"Sincronizando perfil…"}</p></div>}
   {!loading&&!error&&<>
    {section==='skills'&&   <div className="ti-premium-stats">
