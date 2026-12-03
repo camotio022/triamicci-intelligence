@@ -2,10 +2,10 @@ import CoverageMiniatures from './CoverageMiniatures.jsx';
 import React,{useMemo,useState} from 'react';
 import {weeksForMonth,paperRoster,dayOf} from '../server/schedules/mural-view.js';
 import './published-roster.css';
-import {restaurantDay,rosterToday} from '../server/schedules/restaurant-today.js';
+import {publishedSchedulePhase,restaurantDay,rosterToday} from '../server/schedules/restaurant-today.js';
 const formatDate=date=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 const getWeeks=s=>weeksForMonth(s.period);
-export default function PublishedRoster({schedule,presence={},showToday=true}){
+export default function PublishedRoster({schedule,presence={},showToday=true,today:asOf}){
  const weeks=useMemo(()=>getWeeks(schedule),[schedule.period]);
  const [weekIndex,setWeekIndex]=useState(()=>{const today=restaurantDay();return weeks.findIndex(days=>days.includes(today))>=0?weeks.findIndex(days=>days.includes(today)):0;});
  const index=Math.min(weekIndex,Math.max(0,weeks.length-1));
@@ -16,11 +16,13 @@ export default function PublishedRoster({schedule,presence={},showToday=true}){
  const partialFirst=(weeks[0]?.length||0)>7&&index===0;
  const visibleSundays=mode==='sundays'?allSundays:allSundays.filter(s=>sundayDates.includes(s.date));
  const [showDetails,setShowDetails]=useState(false);
- const [today,setToday]=useState(()=>restaurantDay());
- React.useEffect(()=>{const refresh=()=>setToday(restaurantDay());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[]);
+ const [localDay,setLocalDay]=useState(()=>restaurantDay());
+ const today=asOf||localDay;
+ const phase=publishedSchedulePhase(schedule,today);
+ React.useEffect(()=>{if(asOf)return;const refresh=()=>setLocalDay(restaurantDay());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[asOf]);
  const todayPeople=useMemo(()=>rosterToday(schedule,today),[schedule,today]);
  return <div className="ti-roster" aria-label={'Folgas oficiais '+schedule.period}>
-  {showToday&&schedule.period===today.slice(0,7)&&<section className="ti-roster-today-summary" aria-label={'Equipe escalada para hoje '+today}>
+  {showToday&&phase==='current'&&<section className="ti-roster-today-summary" aria-label={'Equipe escalada para hoje '+today}>
    <strong>Escalados hoje · {formatDate(today)}</strong>
    <span>Presença registrada e escala são informações diferentes.</span>
    {todayPeople.filter(x=>x.operationalStatus==='scheduled_unconfirmed').length?
@@ -29,7 +31,7 @@ export default function PublishedRoster({schedule,presence={},showToday=true}){
     </li>)}</ul>:<p>Ninguém escalado para trabalhar hoje nesta publicação.</p>}
   </section>}
   <div className="ti-roster-heading">
-   <div><strong>Escala de folgas</strong><small>{new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(schedule.period+'-01T12:00:00Z'))} · Publicada</small></div>
+   <div><strong>Escala de folgas</strong><small>{new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(schedule.period+'-01T12:00:00Z'))} · {phase==='ended'?'Encerrada':phase==='upcoming'?'Publicação futura':'Publicada'}</small></div>
    <div className="ti-roster-switch" role="group" aria-label="Visualização da escala">
     <button type="button" className={mode==='week'?'active':''} onClick={()=>setMode('week')} aria-pressed={mode==='week'}>Semana</button>
     <button type="button" className={mode==='sundays'?'active':''} onClick={()=>setMode('sundays')} aria-pressed={mode==='sundays'}>Domingos</button>

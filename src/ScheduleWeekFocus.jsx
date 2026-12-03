@@ -1,7 +1,7 @@
 import React,{useMemo,useState,useId} from 'react';
 import {AlertCircle,ArrowUpRight,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,ClipboardList,Clock3,FileText,MoonStar,Sun,UsersRound} from 'lucide-react';
 import {fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
-import {publishedDailySnapshot} from '../server/schedules/restaurant-today.js';
+import {publishedDailySnapshot,publishedSchedulePhase} from '../server/schedules/restaurant-today.js';
 import {evaluateOperationalDay} from '../server/coverage/operational.js';
 import './schedule-week-focus.css';
 
@@ -177,7 +177,7 @@ export default function ScheduleWeekFocus({period,currentMonth,today,plan,entrie
     </section>
    </aside>
   </div>
-  <div className="tif-summary"><FileText size={17} aria-hidden="true"/><span><strong>{plan?.status==='published'?'Escala publicada.':'Planejamento da escala.'}</strong> As jornadas são previstas, não registros de presença.</span></div>
+  <div className="tif-summary"><FileText size={17} aria-hidden="true"/><span><strong>{publishedSchedulePhase(plan,today)==='ended'?'Escala encerrada.':plan?.status==='published'?'Escala publicada.':'Planejamento da escala.'}</strong> As jornadas são previstas, não registros de presença.</span></div>
  </section>;
 }
 

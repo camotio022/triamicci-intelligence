@@ -2,28 +2,41 @@ import CoverageMiniatures from './CoverageMiniatures.jsx';
 import {requestJson} from './api-client.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {restaurantDay} from '../server/schedules/restaurant-today.js';
-import {currentPublishedSchedule,publishedTeamToday} from '../server/schedules/restaurant-today.js';
+import {RESTAURANT_TZ,restaurantDay,currentPublishedSchedule,publishedTeamToday} from '../server/schedules/restaurant-today.js';
+const noPresence=Object.freeze({});
+const teamClock=new Intl.DateTimeFormat('pt-BR',{timeZone:RESTAURANT_TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 async function request(module,action,extra={}){
  return requestJson('/api/members/manage',{module,action,...extra},{sessionMessage:'Sessão expirada.',formatError:data=>data.message||'Dados indisponíveis.'});
 }
 export default function TeamTodayV31({unitId}){
  const [correction,setCorrection]=useState({targetUid:'',workDay:restaurantDay(),status:'working',reason:''}),[correctionBusy,setCorrectionBusy]=useState(false),[correctionNotice,setCorrectionNotice]=useState('');
- const [clock,setClock]=useState(()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));
- const [today,setToday]=useState(()=>restaurantDay()),[staff,setStaff]=useState([]),[schedules,setSchedules]=useState([]),[presence,setPresence]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(true);
- const refresh=useCallback(async({silent=false}={})=>{setClock(new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));if(!silent)setBusy(true);try{
+ const [clock,setClock]=useState(()=>teamClock.format(new Date()));
+ const [today,setToday]=useState(()=>restaurantDay()),[staff,setStaff]=useState([]),[schedules,setSchedules]=useState([]),[attendance,setAttendance]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true);
+ const refresh=useCallback(async({silent=false}={})=>{setClock(teamClock.format(new Date()));if(!silent)setBusy(true);try{
   const [a,b,c]=await Promise.all([request('schedules','list'),request('attendanceV31','teamToday'),request(undefined,'masterRegistryPreview')]);
-  setToday(b.day);setSchedules((a.schedules||[]).filter(x=>x.status==='published'&&x.period===b.day.slice(0,7)));
-  setPresence(Object.fromEntries((b.presence||[]).map(x=>[x.uid,x])));
+  setToday(restaurantDay());
+  setSchedules((a.schedules||[]).filter(x=>x.status==='published'&&!x.archivedAt));
+  setAttendance({day:b.day,people:Object.fromEntries((b.presence||[]).map(x=>[x.uid,x]))});
   setStaff((c.registry||[]).filter(x=>x.status==='active'));
   setError('');
  }catch(e){setError(e.message)}finally{if(!silent)setBusy(false)}},[]);
  useUnitLive(unitId,initial=>refresh({silent:!initial}),{domains:['attendance','team','schedules']});
- useEffect(()=>{const timer=setInterval(()=>{setClock(new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));setToday(restaurantDay())},30000);return()=>clearInterval(timer)},[refresh]);
+ useEffect(()=>{
+  let previousDay=restaurantDay();
+  const tick=()=>{
+   const now=new Date(),day=restaurantDay(now);
+   setClock(teamClock.format(now));setToday(day);
+   if(day!==previousDay){previousDay=day;void refresh({silent:true});}
+  };
+  const timer=setInterval(tick,30000);
+  document.addEventListener('visibilitychange',tick);
+  return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
+ },[refresh]);
  const submitCorrection=async e=>{e.preventDefault();if(correctionBusy)return;setCorrectionBusy(true);setCorrectionNotice('');setError('');try{
   const result=await request('attendanceV31','correct',{...correction,requestId:crypto.randomUUID()});setCorrectionNotice(result.message);setCorrection(p=>({...p,reason:''}));await refresh()
  }catch(e){setError(e.message)}finally{setCorrectionBusy(false)}};
  const current=currentPublishedSchedule(schedules,today);
+ const presence=attendance?.day===today?attendance.people:noPresence;
  const people=useMemo(()=>publishedTeamToday(current,today,clock,presence,staff).map(p=>{
   const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[p.shift]||'Turno não informado';
   return {...p,key:p.uid,shift,area:({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[p.sector]||'Setor não informado',

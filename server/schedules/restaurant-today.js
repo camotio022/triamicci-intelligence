@@ -60,12 +60,24 @@ export function publishedDailySnapshot(entries,people,policy={}){
    breakStart:valid(slot?.breakStart)?slot.breakStart:null,breakEnd:valid(slot?.breakEnd)?slot.breakEnd:null};
  });
 }
-export function currentPublishedSchedule(schedules,day){
- return (schedules||[]).filter(s=>s.status==='published'&&!s.archivedAt&&s.period===day.slice(0,7))
+/** Active visibility follows the restaurant calendar, not a Firestore transition.
+ * Keep the stored published version authoritative for queries by its own past dates
+ * and for the boundary inherited by the next month's 5×2 roster. */
+export function publishedSchedulePhase(schedule,day=restaurantDay()){
+ if(schedule?.status!=='published'||schedule.archivedAt||!/^\d{4}-(0[1-9]|1[0-2])$/.test(schedule.period)||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+ const month=day.slice(0,7);
+ return schedule.period<month?'ended':schedule.period>month?'upcoming':'current';
+}
+export function canManagePublishedSchedule(schedule,day=restaurantDay()){
+ const phase=publishedSchedulePhase(schedule,day);
+ return phase==='current'||phase==='upcoming';
+}
+export function currentPublishedSchedule(schedules,day=restaurantDay()){
+ return (schedules||[]).filter(s=>publishedSchedulePhase(s,day)==='current')
   .sort((a,b)=>String(b.publishedAt||'').localeCompare(String(a.publishedAt||''))||(b.revision||0)-(a.revision||0)||String(a.id).localeCompare(String(b.id)))[0];
 }
 export function publishedTeamToday(schedule,day,clock,presence={},directory=[]){
- if(schedule?.status!=='published'||schedule.archivedAt||schedule.period!==day.slice(0,7))return [];
+ if(publishedSchedulePhase(schedule,day)!=='current')return [];
  const snapshot=new Map((schedule.dailyProgramme||[]).filter(e=>e.date===day).map(e=>[e.uid,e]));
  return rosterToday(schedule,day).filter(e=>e.type==='work').map(entry=>{
   const identity=directory.find(p=>p.id===entry.uid||p.accountUid===entry.uid);

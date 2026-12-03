@@ -11,7 +11,7 @@ import {useUnitLive} from './useUnitLive.js';
 import LiveStatus from './LiveStatus.jsx';
 import {noticeExpired,noticeHistorical} from '../server/workflows/notice-policy.js';
 import PublishedRoster from './PublishedRoster.jsx';
-import {currentPublishedSchedule,publishedTeamToday,rosterToday} from '../server/schedules/restaurant-today.js';
+import {canManagePublishedSchedule,currentPublishedSchedule,publishedSchedulePhase,publishedTeamToday,rosterToday} from '../server/schedules/restaurant-today.js';
 import './operations-planning.css';
 import './mural-v5.css';
 
@@ -20,11 +20,12 @@ async function read(module,action,payload={}){
 }
 const monthLabel=period=>new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(period+'-01T12:00:00Z'));
 const todayInSaoPaulo=()=>restaurantDay(new Date());
+const noPresence=Object.freeze({});
 
 export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
- const [schedules,setSchedules]=useState([]),[notices,setNotices]=useState([]),[presence,setPresence]=useState({}),[today,setToday]=useState(todayInSaoPaulo),[productionTasks,setProductionTasks]=useState([]),[productionError,setProductionError]=useState('');
- const [loading,setLoading]=useState(true),[error,setError]=useState(''),[expanded,setExpanded]=useState(null),[staff,setStaff]=useState([]),[clock,setClock]=useState('00:00');
+ const [schedules,setSchedules]=useState([]),[notices,setNotices]=useState([]),[attendance,setAttendance]=useState(null),[today,setToday]=useState(todayInSaoPaulo),[productionTasks,setProductionTasks]=useState([]),[productionError,setProductionError]=useState('');
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[expanded,setExpanded]=useState(null),[historySelected,setHistorySelected]=useState(null),[staff,setStaff]=useState([]),[clock,setClock]=useState('00:00');
  const [noticeCursor,setNoticeCursor]=useState(null),[presenceError,setPresenceError]=useState(''),[showNoticeHistory,setShowNoticeHistory]=useState(false);
  const manager=MANAGEMENT_ROLES.includes(membership.role);
  const [drafts,setDrafts]=useState([]),[withdraw,setWithdraw]=useState(null),[withdrawReason,setWithdrawReason]=useState(''),[withdrawing,setWithdrawing]=useState(false);
@@ -39,20 +40,24 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  },[membership?.unitId,membership?.role]);
  const refreshProduction=useCallback(async()=>{try{const token=await auth.currentUser?.getIdToken();if(!token)return;const response=await apiFetch('/api/production/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'dayList'})});if(!response.ok)throw Error('Produção indisponível');const data=await response.json();setProductionTasks(data.tasks||[]);setProductionError('');return true}catch{setProductionError('Não foi possível consultar o planejamento da produção.');return false}},[membership?.unitId]);
  const refreshPresence=useCallback(async()=>{
-  try{const result=await read('attendanceV31','teamToday');setPresence(Object.fromEntries((result.presence||[]).map(x=>[x.uid,x])));setPresenceError('');return true;}
+  try{const result=await read('attendanceV31','teamToday');setAttendance({day:result.day,people:Object.fromEntries((result.presence||[]).map(x=>[x.uid,x]))});setPresenceError('');return true;}
   catch{setPresenceError('Presenças indisponíveis. A escala prevista não confirma quem está trabalhando.');return false;}
  },[membership?.unitId]);
- useEffect(()=>{setSchedules([]);setDrafts([]);setWithdraw(null);setNotices([]);setStaff([]);setPresence({});setProductionTasks([]);setLoading(true);},[membership?.unitId]);
+ useEffect(()=>{setSchedules([]);setDrafts([]);setWithdraw(null);setExpanded(null);setHistorySelected(null);setNotices([]);setStaff([]);setAttendance(null);setProductionTasks([]);setLoading(true);},[membership?.unitId]);
 
  const live=useUnitLive(membership?.unitId,(_initial,changes)=>Promise.all([
   !changes||changes.some(x=>['team','schedules','mural','coverage'].includes(x))?refresh():true,
   !changes||changes.some(x=>['attendance','team'].includes(x))?refreshPresence():true,
   !changes||changes.includes('production')?refreshProduction():true
  ]),{domains:['attendance','team','schedules','mural','production','coverage'],refreshKey:membership.role});
- useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refresh();refreshPresence();refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);return()=>clearInterval(timer)},[refresh,refreshPresence,refreshProduction]);
+ useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refresh();refreshPresence();refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);}},[refresh,refreshPresence,refreshProduction]);
  const current=useMemo(()=>currentPublishedSchedule(schedules,today),[schedules,today]);
- const selected=expanded===null?current?.id:expanded;
- const active=schedules.find(x=>x.id===selected);
+ const visiblePublications=[...(current?[current]:[]),...schedules.filter(s=>publishedSchedulePhase(s,today)==='upcoming').sort((a,b)=>a.period.localeCompare(b.period))];
+ const endedPublications=schedules.filter(s=>publishedSchedulePhase(s,today)==='ended');
+ const active=visiblePublications.find(s=>s.id===expanded)||current;
+ const selected=active?.id;
+ const historical=endedPublications.find(s=>s.id===historySelected);
+ const presence=attendance?.day===today?attendance.people:noPresence;
  const roster=useMemo(()=>publishedTeamToday(current,today,clock,presence,staff).map(p=>({...p,
   shift:({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[p.shift]||'Turno a definir',
   area:((({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[p.sector])||'Setor a definir')+(p.recurring?' · Cobertura fixa':''),
@@ -79,7 +84,8 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const markRead=async id=>{try{await read('mural','noticeRead',{id});setNotices(a=>a.map(x=>x.id===id?{...x,read:true}:x))}catch(e){setError(e.message)}};
  const withdrawSchedule=async event=>{
   event.preventDefault();
-  if(withdrawing||!await askConfirmation('Retirar esta escala do Mural? A equipe ficará sem essa versão publicada.'))return;
+  if(!canManagePublishedSchedule(withdraw)||withdrawing||!await askConfirmation('Retirar esta escala do Mural? A equipe ficará sem essa versão publicada.'))return;
+  if(!canManagePublishedSchedule(withdraw))return;
   setWithdrawing(true);
   try{await read('schedules','withdrawPublication',{id:withdraw.id,reason:withdrawReason.trim()});setWithdraw(null);setWithdrawReason('');await refresh();}
   catch(e){setError(e.message);}
@@ -123,14 +129,26 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
    </section>
    <section hidden={tab!=='schedule'} id="mural-v5-schedule" className="ti-mural-card ti-v4-feature" aria-label="Escala mensal">
     <header className="ti-v4-section-title"><div className="ti-v4-title-left"><CalendarDays size={22}/><div><h2>Escala mensal</h2><p>Folgas, domingos e publicações oficiais.</p></div></div></header>
-    {loading?<p role="status">Carregando escalas…</p>:schedules.length===0?<p className="ti-mural-empty">Nenhuma escala publicada.</p>:<>
-     <div className="ti-mural-period-list">{schedules.slice(0,12).map(s=><button type="button" key={s.id} className={selected===s.id?'ti-mural-period active':'ti-mural-period'} aria-pressed={selected===s.id} onClick={()=>setExpanded(s.id)}>{monthLabel(s.period)}{s.id===current?.id&&<small>Mês atual</small>}</button>)}</div>
+    {loading?<p role="status">Carregando escalas…</p>:<>
+     {!current&&<p className="ti-mural-empty">Sem escala oficial para este mês.</p>}
+     {visiblePublications.length>0&&<div className="ti-mural-period-list" aria-label="Publicações atuais e futuras">{visiblePublications.slice(0,12).map(s=>
+      <button type="button" key={s.id} className={selected===s.id?'ti-mural-period active':'ti-mural-period'} aria-pressed={selected===s.id} onClick={()=>setExpanded(s.id)}>
+       {monthLabel(s.period)}<small>{s.id===current?.id?'Mês atual':'Publicação futura'}</small>
+      </button>)}</div>}
      {manager&&active&&<details className="ti-mural-admin"><summary>Administrar publicação</summary><button type="button" className="ti-v4-secondary-link" onClick={()=>{setWithdraw(active);setWithdrawReason('');}}>Retirar do Mural</button></details>}
      {withdraw?.id===active?.id&&withdraw&&<form onSubmit={withdrawSchedule} className="ti-cov-policy">
       <label>Motivo da retirada de {monthLabel(withdraw.period)} <textarea required minLength={8} maxLength={400} value={withdrawReason} onChange={event=>setWithdrawReason(event.target.value)}/></label>
       <div className="ti-cov-actions"><button type="submit" disabled={withdrawing||withdrawReason.trim().length<8}>Confirmar retirada</button><button type="button" onClick={()=>setWithdraw(null)}>Cancelar</button></div>
      </form>}
-     {active?<PublishedRoster key={active.id} schedule={active} presence={presence} showToday={false}/>:<p>Escolha uma escala para consultar.</p>}
+     {active&&<PublishedRoster key={active.id} schedule={active} today={today} showToday={false}/>}
+     {endedPublications.length>0&&<details className="ti-mural-roster-details" aria-label="Histórico de escalas do Mural">
+      <summary>Escalas encerradas · {endedPublications.length}</summary>
+      <div className="ti-mural-period-list">{endedPublications.slice(0,12).map(s=>
+       <button type="button" key={s.id} className={historySelected===s.id?'ti-mural-period active':'ti-mural-period'} aria-pressed={historySelected===s.id} onClick={()=>setHistorySelected(s.id)}>
+        {monthLabel(s.period)}<small>Encerrada</small>
+       </button>)}</div>
+      {historical&&<PublishedRoster key={historical.id} schedule={historical} today={today} showToday={false}/>}
+     </details>}
     </>}
    </section>
    {manager&&drafts.length>0&&<section hidden={tab!=='schedule'} className="ti-mural-card ti-v4-feature"><h2>Rascunhos da gestão</h2>
