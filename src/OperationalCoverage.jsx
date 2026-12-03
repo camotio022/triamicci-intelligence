@@ -61,7 +61,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  const preview=person&&assignment&&projectCoverage(row,matches,intervals,recurring,person);
  const fixed=recurring.find(item=>item.uid===selected&&(!focus?.absentId||item.forUid===focus.absentId))||recurring.find(item=>item.uid===selected);
  const focusedPerson=focus?.staffId&&row.candidates.find(item=>item.uid===focus.staffId);
- const focusedRule=focus?.staffId&&recurring.find(item=>item.uid===focus.staffId&&(!focus.absentId||item.forUid===focus.absentId));
+ const focusedRule=focus?.staffId&&(card.fixed||[]).find(item=>item.staffId===focus.staffId&&(!focus.absentId||item.absentId===focus.absentId))||focus?.staffId&&recurring.find(item=>item.uid===focus.staffId&&(!focus.absentId||item.forUid===focus.absentId));
  const estimate=fixed?.paid===false?0:fixed?.paid===null?null:data.individualRates?.[selected]?.amount??data.configuredRates?.[person?.rateRole];
  const partial=assignment&&assignment.second.start!==row.window.start;
  const includedWithoutFee=recurring.filter(item=>item.applied&&item.available&&item.paid===false);
@@ -88,6 +88,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
    {impact.open&&!includedWithoutFee.length&&<p className="ti-cov-coverage-why">Nenhum remanejamento sem taxa foi confirmado para este turno.</p>}
   </section>
   <section className="ti-cov-drawer-block">
+   {card.fixed?.length>0&&<div><h3>Responsabilidades previstas</h3>{card.fixed.map(f=><p key={f.coverageId}><strong>{f.name}</strong> · {f.absentName} · {({confirmed:'Planejamento confirmado',dismissed:'Dispensada',proposed:'Prevista',unavailable:'Indisponível'})[f.planningState]}. Não comprova execução.</p>)}</div>}
    <h3>Quem está no turno</h3><p>Turno da loja · {hours(row.window)}</p>
    <ul className="ti-cov-team">{row.people.map(item=><li key={item.uid}><strong>{candidateName(item)}</strong><small>{hours(item.hours)}</small></li>)}</ul>
    {!row.people.length&&<p>Ninguém confirmado na escala.</p>}
@@ -164,7 +165,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   const intervals=current.evaluation.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
    (!row.window||item.start<row.window.end&&item.end>row.window.start));
   const impact=projectCoverage(row,matches,intervals,recurring);
-   return {row,matches,recurring,intervals:impact.remainingIntervals,impact,id:coverageCardId(row)};
+   return {row,matches,recurring,fixed:(current.fixed||[]).filter(f=>f.shift===row.shift&&(f.sector==='cozinha'?'cozinha':'frente')===row.sector),intervals:impact.remainingIntervals,impact,id:coverageCardId(row)};
  });
  const visible=cards.filter(card=>(shift==='todos'||card.row.shift===shift)&&(sector==='todos'||card.row.sector===sector)).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
  const availablePeople=new Map();
