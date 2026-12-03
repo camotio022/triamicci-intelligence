@@ -363,7 +363,7 @@ export default async function handler(req,res){
    const lockRef=unit.collection('schedulePublicationState').doc(snap.data().period);
    let coverageEvent=null;
    await db.runTransaction(async tx=>{
-    let coverageReinforcements=[];
+    let coverageReinforcements=[],coveragePending=[];
     const [member,current,lock]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref),action==='publish'?tx.get(lockRef):Promise.resolve(null)]);
     const previousId=action==='publish'?lock?.data()?.activeId:null;
     const previousRef=previousId&&previousId!==id?schedules.doc(previousId):null;
@@ -393,7 +393,8 @@ export default async function handler(req,res){
      const verified=masterActive?await reviewReinforcements(tx,unit,record,currentPeople,publicationPolicy,approvedLeaves):{reinforcements:[],proposals:[]};
      coverageReinforcements=verified.reinforcements;
      const critical=essentialCoverageIssues({period:record.period,entries:record.entries||[],people:currentPeople,operatingExceptions:record.operatingExceptions,reinforcements:coverageReinforcements});
-     if(critical.length)throw Object.assign(Error('ESSENTIAL_COVERAGE'),{issues:critical.slice(0,20)});
+     if(critical.length&&req.body?.acknowledgeCoveragePending!==true)throw Object.assign(Error('ESSENTIAL_COVERAGE'),{issues:critical.slice(0,20)});
+     coveragePending=critical;
      if(current.data().roster){
       const plan=current.data();
       const hasRecurring=(plan.roster.journeys||[]).some(j=>j.recurringFor);
@@ -420,9 +421,9 @@ export default async function handler(req,res){
       tx.create(noticeRef,{title:'Nova escala publicada',message:current.data().title+' · '+current.data().period,unitId:m.unitId,recipientUid:worker.accountUid||worker.uid,actorUid:actor.uid,read:false,at:now});
      }
     }
-    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid,coverageReinforcements}:{})});
+    tx.update(ref,{status:states[action],updatedAt:now,updatedBy:actor.uid,...(action==='publish'?{publishedAt:now,publishedBy:actor.uid,coverageReinforcements,coveragePending,coveragePendingAcknowledgedBy:coveragePending.length?actor.uid:null}:{})});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
-    tx.create(db.collection('auditLogs').doc(),{event:'schedule.'+action,unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now,revision:current.data().revision});
+    tx.create(db.collection('auditLogs').doc(),{event:'schedule.'+action,unitId:m.unitId,actorUid:actor.uid,scheduleId:id,at:now,revision:current.data().revision,...(action==='publish'?{coveragePendingCount:coveragePending.length}:{})});
    });
    if(action==='publish'){await tryDrainPush(m.unitId,publicationNoticeId);if(coverageEvent)await tryDrainPush(m.unitId,coverageEvent);}
    return send(res,200,action==='publish'?'Escala publicada no Mural.':'Escala encaminhada para próxima etapa.');

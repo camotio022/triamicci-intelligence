@@ -1,4 +1,4 @@
-import {fiveTwoWeeks,fiveTwoSundays,validateFiveTwoRoster,shiftScheduleDate} from './five-two.js';
+import {fiveTwoWeeks,fiveTwoSundays,validateFiveTwoRoster} from './five-two.js';
 import {essentialCoverageIssues} from './essential-coverage.js';
 import {rateRoleFor} from '../coverage/engine.js';
 import {shiftsOperatingOn} from './operating-days.js';
@@ -39,8 +39,8 @@ export function generateMonth({period,roster,people,lockedWeeks=[],policy={},rec
  const ordered=[...active].sort((a,b)=>Number(['cook','head_cook','manager','submanager'].includes(rateRoleFor(b)))-Number(['cook','head_cook','manager','submanager'].includes(rateRoleFor(a)))||a.uid.localeCompare(b.uid));
  for(const p of ordered){
   for(const w of weeks){if(locked.has(w)||Number.isInteger(next.weekly[w][p.uid]))continue;const pref=preferred(p);next.weekly[w][p.uid]=pref??0;}
-  if(!Number.isInteger(next.sundayFixed[p.uid]))next.sundayFixed[p.uid]=p.sundayFixedWeekday||p.fixedWeekday||1;
-  if(!next.sundays[p.uid]&&!lockedSunday.has(p.uid))choose(sundays.map(date=>({...next,sundays:{...next.sundays,[p.uid]:date}})));
+  if(!Number.isInteger(next.sundayFixed[p.uid]))next.sundayFixed[p.uid]=[p.sundayFixedWeekday,p.fixedWeekday,1].find(d=>Number.isInteger(d)&&d>=1&&d<=6);
+  if(!next.sundays[p.uid]&&!lockedSunday.has(p.uid)&&sundays.length)choose(sundays.map(date=>({...next,sundays:{...next.sundays,[p.uid]:date}})));
  }
  // Two bounded passes; deterministic and fast enough for a restaurant-sized team.
  for(let pass=0;pass<2;pass++)for(const p of ordered){
