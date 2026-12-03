@@ -1,16 +1,17 @@
 import ExternalCoverageRegistry from './ExternalCoverageRegistry.jsx';
 import {restaurantDay} from '../shared/operation-day.js';
+import {validDate} from '../server/schedules/rules.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES,isManagement} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useState} from 'react';
 import './coverage.css';
-import PageHeading from './ui/PageHeading.jsx';
+import './coverage-operacao.css';
 import {matchesCoverageRevision} from './coverage-board-state.js';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import OperationalCoverage,{CoverageSettlement} from './OperationalCoverage.jsx';
 import {CoveragePolicyForm,coverageSettingsSections} from './CoveragePolicyForm.jsx';
-import {Plus,X,Check} from 'lucide-react';
+import {ArrowLeftRight,CalendarDays,Check,Ellipsis,History,MapPin,Plus,RefreshCw,Settings2,UserRoundPlus,X} from 'lucide-react';
 import {skillCatalog} from '../server/team/profile-rules.js';
 const sectors={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
 const roleNames={manager:'Gerente',submanager:'Subgerente',head_cook:'Cozinheiro-chefe',cook:'Cozinheiro',other:'Outros funcionários',external:'Convocado de fora'};
@@ -40,13 +41,14 @@ function BoardProposal({item,run,busy}){
   <CoverageSettlement proposal={item} busy={busy} run={run} request={request}/>
  </section>;
 }
-export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
+export default function CoverageConsole({membership,focus,userId,onOpenDraft,onNavigate,unitLabel,requestedSection,onOpenHistory}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [requestNotes,setRequestNotes]=useState({});
- const [screen,setScreen]=useState('board');
+ const [screen,setScreen]=useState(requestedSection==='history'||focus?.section==='history'?'history':'board');
  const [historyMonth,setHistoryMonth]=useState(()=>restaurantDay().slice(0,7));
  const [history,setHistory]=useState([]),[historyStatus,setHistoryStatus]=useState({loading:false,error:''});
  const [impactVersion,setImpactVersion]=useState(0);
+ const [viewPeriod,setViewPeriod]=useState(null);
  const [settingsTab,setSettingsTab]=useState('calendar'),[addingRequirement,setAddingRequirement]=useState(false);
 
  const [payrollDays,setPayrollDays]=useState('');
@@ -65,15 +67,41 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  },[screen,historyMonth,impactVersion]);
  const run=async(fn)=>{setBusy(true);setError('');setNotice('');try{const d=await fn();setNotice(d.message);await load(true);return d}catch(e){setError(e.message)}finally{setBusy(false)}};
  if(!MANAGEMENT_ROLES.includes(membership.role))return <p>Somente a gerência consulta esta área.</p>;
- return <section className="ti-coverage">
- <PageHeading title="Cobertura" actions={<nav className="ti-cov-page-tabs" aria-label="Áreas de cobertura">
-  {[['board','Quadro'],['history','Pendências e histórico'],['external','Profissionais externos'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
-   <button type="button" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}>{label}</button>)}
- </nav>}/>
- <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} active={screen==='board'} showImpact={screen==='board'} impactVersion={impactVersion}
+ const board=()=>{
+  setScreen('board');
+  if(requestedSection==='history'||focus?.section==='history')onNavigate?.('coverage');
+ };
+ const openSection=(section,event)=>{
+  event.currentTarget.closest('details')?.removeAttribute('open');
+  if(section==='history'&&onOpenHistory){onOpenHistory();return;}
+  setScreen(section);
+ };
+ const title={board:'Operação do dia',history:'Histórico de cobertura',external:'Profissionais externos',settings:'Regras da operação'}[screen];
+ const intro={board:'Acompanhe os turnos e resolva as faltas do dia.',history:'Consulte convites, realizações e pagamentos.',external:'Cadastre e consulte quem pode reforçar a operação.',settings:'Configure as regras operacionais da unidade.'}[screen];
+ const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date((validDate(viewPeriod+'-01')?viewPeriod+'-01':validDate(focus?.date)?focus.date:restaurantDay())+'T12:00:00Z'));
+ return <section className="ti-operation-daily">
+ <header className="intro">
+  <div><div className="eyebrow"><MapPin className="i" aria-hidden="true"/>{unitLabel||membership.unitName||membership.unitLabel||'Unidade atual'} · {monthLabel}</div><h1>{title}</h1><p>{intro}</p></div>
+  <div className="intro-side">
+   <nav className="switch" aria-label="Escalas ou Cobertura">
+    <button type="button" aria-pressed="false" disabled={!onNavigate} onClick={()=>onNavigate?.('schedule-planning')}><CalendarDays className="i" aria-hidden="true"/>Escalas</button>
+    <button type="button" className={screen==='board'?'active':''} aria-pressed={screen==='board'} onClick={board}><ArrowLeftRight className="i" aria-hidden="true"/>Cobertura</button>
+   </nav>
+   <details className="tools"><summary className="jump" aria-label="Mais opções de cobertura"><Ellipsis className="i" aria-hidden="true"/></summary>
+    <nav className="tools-menu" aria-label="Áreas de cobertura">
+     <button type="button" onClick={event=>openSection('history',event)}><History className="i" aria-hidden="true"/>Pendências e histórico</button>
+     <button type="button" onClick={event=>openSection('external',event)}><UserRoundPlus className="i" aria-hidden="true"/>Profissionais externos</button>
+     {isManagement(membership.role)&&<button type="button" onClick={event=>openSection('settings',event)}><Settings2 className="i" aria-hidden="true"/>Configurações</button>}
+     <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void load(true);}}><RefreshCw className="i" aria-hidden="true"/>Atualizar dados</button>
+    </nav>
+   </details>
+  </div>
+ </header>
+ {error&&<p role="alert" className="status-notice">{error}</p>}{notice&&<p role="status" className="status-notice">{notice}</p>}
+ <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} active={screen==='board'} openToday onPeriodChange={setViewPeriod} showImpact={screen==='board'} impactVersion={impactVersion}
+  actionError={error} actionNotice={notice}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}
   preferenceKey={'ti:coverage-board:'+userId+':'+membership.unitId} renderProposal={item=><BoardProposal key={item.id} item={item} run={run} busy={busy}/>}/></div>
- {error&&<p role="alert" className="team-error">{error}</p>}{notice&&<p role="status" className="team-notice">{notice}</p>}
  {screen==='external'&&<ExternalCoverageRegistry request={request} run={run} busy={busy} refreshKey={impactVersion}/>}
  {screen==='history'&&<section className="ti-cov-panel ti-cov-secondary" aria-label="Pendências e histórico">
  <details className="ti-cov-panel"><summary>Solicitações da equipe</summary><p>Aprovar a solicitação não altera automaticamente a escala publicada.</p>{!(data?.staffRequests||[]).some(x=>x.status==='pending')?<p>Nenhuma solicitação aguardando decisão.</p>:(data.staffRequests||[]).filter(x=>x.status==='pending').map(item=><article key={item.id} className="ti-cov-result"><strong>{item.name} · {item.date} · {item.kind==='swap'?'Troca de turno':'Cobertura'}</strong><p>{item.reason}</p><label>Justificativa da decisão<textarea minLength={8} maxLength={500} value={requestNotes[item.id]||''} onChange={e=>setRequestNotes(old=>({...old,[item.id]:e.target.value}))}/></label><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'approved',note:requestNotes[item.id].trim()}))}>Aprovar solicitação</button><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'rejected',note:requestNotes[item.id].trim()}))}>Recusar</button></article>)}</details>

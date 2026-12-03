@@ -1,0 +1,166 @@
+/* Approved Semana em foco. All schedules and actions remain on the existing route. */
+.tif-planner{--tif-wine:#a71916;--tif-wine-faint:#f9eeee;--tif-ink:#202533;--tif-muted:#586477;--tif-line:#e0e5ed;--tif-white:#fff;--tif-am:#eff4f9;--tif-pm:#f3f0f7;--tif-amber:#85501a;--tif-amber-bg:#fff8eb;--tif-shadow:0 10px 30px #2934440a;min-width:0;color:var(--tif-ink);font-family:var(--ap-font,"Planning DM Sans","DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}
+.tif-planner :is(.tif-pagehead,.tif-week,.tif-editor) *{box-sizing:border-box}
+.tif-planner :is(.tif-week,.tif-editor) :is(button,select,summary):focus-visible{outline:2px solid var(--tif-wine);outline-offset:2px}
+.tif-planner .tif-pagehead{display:flex;justify-content:space-between;align-items:end;gap:16px}
+.tif-planner .tif-pagehead h1{font-family:var(--ap-head,"Planning Manrope","Manrope","DM Sans",sans-serif);font-size:clamp(28px,3.15vw,46px);line-height:1.08;letter-spacing:-.052em;margin:5px 0 7px;font-weight:790}
+.tif-planner .tif-pagehead p,.tif-planner .tif-board-heading p{color:var(--tif-muted);font-size:14px;margin:0}
+.tif-planner .tif-kicker{font-size:10px;line-height:1.3;font-weight:790;letter-spacing:.13em;text-transform:uppercase;color:var(--tif-muted)}
+.tif-planner .tif-kicker.tif-wine{color:var(--tif-wine)}
+.tif-preview-status{display:inline-flex;gap:7px;align-items:center;white-space:nowrap;background:white;border:1px solid var(--tif-line);border-radius:11px;padding:8px 11px;color:var(--tif-muted);font-weight:650;font-size:12px}
+.tif-preview-status svg{color:var(--tif-wine)}
+.tif-week{min-width:0;container:tif-week / inline-size}
+.tif-planner .tif-week button{font:inherit;cursor:pointer;color:inherit;-webkit-tap-highlight-color:transparent}
+.tif-planner .tif-week button:disabled{opacity:.45;cursor:default}
+.tif-controls{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:15px;min-width:0}
+.tif-range,.tif-switcher,.tif-month-wrap{display:flex;align-items:center;gap:3px;min-width:0}
+.tif-range{padding:4px;border:1px solid var(--tif-line);border-radius:12px;background:white}
+.tif-planner .tif-week :is(.tif-range,.tif-switcher)>button,.tif-planner .tif-week .tif-today{border:0;min-height:41px;min-width:39px;border-radius:8px;background:transparent;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.tif-planner .tif-week :is(.tif-range button,.tif-today):hover:not(:disabled){background:#eef2f7}
+.tif-range strong{font-size:13px;white-space:nowrap;padding:0 7px}
+.tif-planner .tif-week .tif-today{border:1px solid var(--tif-line);background:white;padding:0 12px;white-space:nowrap;font-weight:650;font-size:12px}
+.tif-month-wrap label{position:relative;display:flex;align-items:center;gap:6px;min-height:43px;min-width:0;padding:0 7px;background:white;border:1px solid var(--tif-line);border-radius:10px}
+.tif-month-wrap label>svg{color:var(--tif-wine);flex:none}
+.tif-month-wrap select{border:0;background:transparent;color:var(--tif-ink);font:inherit;font-size:12px;min-width:0;min-height:41px;max-width:152px}
+.tif-switcher{padding:3px;border-radius:11px;background:#e9edf2}
+.tif-planner .tif-week .tif-switcher button{min-height:38px;padding:4px 10px;font-weight:680;color:var(--tif-muted);font-size:12px;white-space:nowrap}
+.tif-planner .tif-week .tif-switcher button[aria-pressed=true]{background:white;color:var(--tif-ink);box-shadow:0 1px 3px #1c2e4220}
+.tif-scene{display:grid;grid-template-columns:minmax(0,1fr) minmax(264px,310px);gap:16px;align-items:start;min-width:0}
+.tif-panel{border:1px solid var(--tif-line);border-radius:21px;background:white;box-shadow:var(--tif-shadow);overflow:hidden;min-width:0}
+.tif-board-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:17px 18px 13px}
+.tif-planner .tif-board-heading h2{font-size:18px;letter-spacing:-.029em;margin:0;font-weight:780}
+.tif-planner .tif-board-heading p{font-size:12px;margin-top:2px}
+.tif-legend{display:flex;white-space:nowrap;align-items:center;gap:5px;font-size:11px;color:var(--tif-muted)}
+.tif-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#95a2b3;flex:none}
+.tif-dot.tif-warn{background:#aa6326}
+.tif-dot.tif-ok{background:#36876b}
+.tif-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:0 13px 14px;border:1px solid var(--tif-line);border-radius:14px;overflow:hidden;min-width:0}
+.tif-planner .tif-week .tif-day-col{background:transparent;border:0;border-right:1px solid var(--tif-line);padding:0;min-width:0;min-height:254px;text-align:left;display:grid;grid-template-rows:49px 1fr 1fr;position:relative}
+.tif-planner .tif-week .tif-day-col.tif-day-one{grid-template-rows:49px 1fr;min-height:154px}
+.tif-planner .tif-week .tif-day-col:last-child{border:0}
+.tif-planner .tif-week .tif-day-col:focus-visible{outline-offset:-2px}
+.tif-planner .tif-week .tif-day-col:hover{background:#f8fafc}
+.tif-planner .tif-week .tif-day-col[aria-pressed=true]{background:#f9f3f2}
+.tif-day-col[aria-pressed=true]::before{position:absolute;inset:0 0 auto;height:3px;background:var(--tif-wine);content:""}
+.tif-dayhead{display:flex;align-items:center;gap:5px;padding:5px 6px;color:var(--tif-muted);border-bottom:1px solid var(--tif-line);white-space:nowrap}
+.tif-day-col[aria-pressed=true] .tif-dayhead{color:var(--tif-wine)}
+.tif-dayhead strong{font-size:19px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:var(--tif-ink)}
+.tif-dayhead small{font-size:11px;font-weight:720}
+.tif-dayhead .tif-dot{margin-left:auto;width:5px;height:5px}
+.tif-shift-cell{min-width:0;padding:6px 4px}
+.tif-shift-cell+.tif-shift-cell{border-top:1px solid var(--tif-line)}
+.tif-shift-chip{display:grid;align-content:start;gap:4px;min-height:79px;padding:7px 5px;background:var(--tif-am);color:#30485f;border-radius:7px;min-width:0}
+.tif-shift-chip.tif-night{background:var(--tif-pm);color:#514a66}
+.tif-shift-chip.tif-alert{background:var(--tif-amber-bg);color:var(--tif-amber)}
+.tif-chip-top{display:flex;align-items:center;gap:3px;font-size:10px;line-height:1.1;font-weight:780;white-space:nowrap}
+.tif-shift-chip strong{font-size:11px;color:var(--tif-ink);font-weight:750;overflow-wrap:anywhere}
+.tif-shift-chip small{font-size:10px;color:inherit;line-height:1.35;overflow-wrap:anywhere}
+.tif-miniweek{display:none}
+.tif-focus-aside{position:sticky;top:15px;min-width:0}
+.tif-focus{padding:17px 16px}
+.tif-planner .tif-focus h2{font-family:var(--ap-head,"Planning Manrope","Manrope","DM Sans",sans-serif);font-size:25px;font-weight:780;letter-spacing:-.045em;line-height:1.12;margin:6px 0}
+.tif-planner .tif-focus .tif-subtitle{margin:0;color:var(--tif-muted);font-size:12px;display:flex;gap:6px;align-items:center}
+.tif-subtitle svg{color:var(--tif-wine)}
+.tif-shift-stack{display:grid;gap:8px;margin-top:15px}
+.tif-planner .tif-week .tif-shift-card{display:grid;grid-template-columns:37px minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid var(--tif-line);border-radius:13px;padding:9px 10px;width:100%;text-align:left;background:white;min-height:67px}
+.tif-planner .tif-week .tif-shift-card:hover,.tif-planner .tif-week .tif-shift-card[aria-expanded=true]{border-color:#c3cddd;background:#fbfcfd}
+.tif-shift-icon{height:35px;width:35px;display:grid;place-items:center;border-radius:9px;background:#f2f5f9;color:var(--tif-wine)}
+.tif-shift-card[aria-expanded=true] .tif-shift-icon{background:var(--tif-wine-faint)}
+.tif-shift-card strong,.tif-shift-card small{display:block}
+.tif-shift-card strong{font-size:15px;font-weight:780}
+.tif-shift-card small{color:var(--tif-muted);font-size:11px}
+.tif-shift-count{color:var(--tif-muted);font-size:11px;text-align:right;display:grid;justify-items:end;white-space:nowrap}
+.tif-shift-count svg{color:var(--tif-wine)}
+.tif-shift-card[aria-expanded=true] .tif-shift-count svg{transform:rotate(180deg)}
+.tif-shift-detail{background:#f6f8fa;border-radius:11px;padding:4px 10px;margin:-1px 0 0;color:var(--tif-muted);font-size:12px}
+.tif-people-row{display:flex;align-items:center;gap:8px;padding:7px 0;min-width:0}
+.tif-people-row:not(:last-child){border-bottom:1px solid var(--tif-line)}
+.tif-avatar{height:24px;width:24px;display:grid;place-items:center;border-radius:50%;background:#e5ebf2;color:#425972;flex:none;font-size:9px;font-weight:800}
+.tif-people-row>div{min-width:0}
+.tif-people-row>strong,.tif-people-row>div strong{font-size:12px;color:var(--tif-ink);overflow-wrap:anywhere}
+.tif-people-row small{color:var(--tif-muted);font-size:10px}
+.tif-people-row>small{margin-left:auto;flex:none}
+.tif-people-row>div small{display:block}
+.tif-notice{margin-top:12px;border-radius:12px;padding:10px;border-inline-start:3px solid #af672b;background:var(--tif-amber-bg);color:var(--tif-amber)}
+.tif-notice strong{font-size:13px;display:flex;align-items:center;gap:5px}
+.tif-planner .tif-notice p{font-size:11px;margin:4px 0 0;color:var(--tif-amber)}
+.tif-notice ul{font-size:11px;margin:4px 0 0;padding-inline-start:14px}
+.tif-more-warnings{font-size:11px;margin-top:2px}
+.tif-more-warnings summary{min-height:32px;align-content:center;font-weight:700;cursor:pointer}
+.tif-planner .tif-week .tif-sub-link{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--tif-wine);font-size:12px;font-weight:760;min-height:44px;text-align:left;padding:0}
+.tif-summary{margin-top:13px;display:grid;grid-template-columns:auto 1fr;gap:9px;padding:10px 13px;border-radius:12px;background:#eaf0f5;color:#3c4e62;font-size:12px;align-items:center}
+.tif-summary svg{color:var(--tif-wine)}
+.tif-summary strong{color:#2c3d50}
+.tif-planner .tif-state{padding:14px;margin-bottom:8px}
+.tif-state p{font-size:13px}
+.tif-state button{font:inherit;color:var(--tif-wine);min-height:44px;border:0;background:transparent;padding:0;font-weight:700;cursor:pointer}
+.tif-vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.tif-planner .tif-editor{min-width:0;background:var(--tif-white);border:1px solid var(--tif-line);border-radius:15px;padding:0 12px}
+.tif-planner .tif-editor>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;cursor:pointer;font-weight:750}
+.tif-editor>summary::-webkit-details-marker{display:none}
+.tif-editor>summary span{display:flex;align-items:center;gap:7px}
+.tif-editor>summary svg{color:var(--tif-wine);flex:none}
+.tif-editor[open]>summary>svg{transform:rotate(180deg)}
+.tif-editor-content{display:grid;gap:10px;padding-bottom:12px;min-width:0}
+@container tif-week (max-width:1000px){
+ .tif-grid{margin-inline:9px}
+ .tif-scene{grid-template-columns:minmax(0,1fr) minmax(239px,280px)}
+ .tif-dayhead{padding:5px;gap:4px}
+ .tif-dayhead strong{font-size:17px}
+ .tif-dayhead small{font-size:10px}
+ .tif-dayhead .tif-dot{display:none}
+ .tif-chip-top svg{display:none}
+}
+@container tif-week (max-width:740px){
+ .tif-controls{gap:5px;flex-wrap:wrap;margin-bottom:10px}
+ .tif-month-wrap{order:3;justify-content:space-between;width:100%}
+ .tif-month-wrap label{flex:1;margin-left:4px;min-height:40px}
+ .tif-month-wrap label select{min-height:40px;max-width:none;width:100%}
+ .tif-range{padding:1px}
+ .tif-planner .tif-week .tif-range button{min-width:43px;min-height:43px}
+ .tif-range strong{font-size:12px;padding:0 2px}
+ .tif-switcher{margin-left:auto}
+ .tif-planner .tif-week .tif-switcher button{font-size:11px;min-width:46px;min-height:43px;padding:3px 6px}
+ .tif-scene{display:flex;flex-direction:column;gap:10px}
+ .tif-scene>*{width:100%}
+ .tif-board{border-radius:15px}
+ .tif-board-heading,.tif-grid{display:none}
+ .tif-miniweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:5px}
+ .tif-planner .tif-week .tif-miniweek button{display:grid;border:0;place-content:center;justify-items:center;gap:3px;position:relative;border-radius:9px;background:transparent;padding:3px 0;min-width:0;min-height:53px}
+ .tif-planner .tif-week .tif-miniweek button[aria-pressed=true]{background:var(--tif-wine-faint);color:var(--tif-wine)}
+ .tif-miniweek button[aria-pressed=true]::after{content:"";position:absolute;bottom:2px;left:39%;right:39%;height:2px;border-radius:2px;background:var(--tif-wine)}
+ .tif-miniweek button span{font-size:10px;font-weight:690;color:var(--tif-muted)}
+ .tif-miniweek button strong{font-size:16px;line-height:1;letter-spacing:-.05em}
+ .tif-miniweek .tif-dot{width:5px;height:5px}
+ .tif-focus-aside{position:static}
+ .tif-focus{padding:13px 11px}
+ .tif-planner .tif-focus h2{font-size:22px}
+ .tif-shift-stack{gap:6px;margin-top:9px}
+ .tif-planner .tif-week .tif-shift-card{min-height:64px}
+ .tif-notice{margin-top:7px}
+ .tif-summary{margin-top:9px}
+ .tif-planner .tif-focus .tif-subtitle{font-size:11px}
+}
+@media(max-width:860px){
+ .tif-planner .tif-pagehead p{font-size:12px}
+ .tif-planner .tif-pagehead .tif-kicker{font-size:9px}
+ .tif-preview-status{display:none}
+}
+@media print{
+ .tif-planner,.tif-planner *{visibility:visible!important}
+ body:has(.tif-planner) :is(.ap-rail,.ap-bottom,.topbar){display:none!important}
+ body:has(.tif-planner) .app-shell>.main-content{margin:0!important;padding:0!important;overflow:visible!important}
+ .tif-planner :is(.tif-controls,.tif-editor,.tif-sub-link){display:none}
+ .tif-planner .tif-scene{display:block}
+ .tif-planner .tif-grid{display:grid}
+ .tif-planner .tif-board-heading{display:flex}
+ .tif-planner .tif-miniweek{display:none}
+ .tif-focus-aside{position:static}
+}
+
+/* Keep the legacy mode switch clear of undo/save inside the narrower editor. */
+@container (max-width:450px){
+ .tif-editor .roster-board .toolbar>.tabs{flex:1 0 100%}
+ .tif-editor .roster-board .toolbar>.tabs>.tab{flex:1 1 0;white-space:normal}
+ .tif-editor .roster-board .toolbar>.actions{margin-inline-start:auto}
+}

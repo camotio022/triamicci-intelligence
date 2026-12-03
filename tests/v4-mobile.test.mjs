@@ -75,6 +75,8 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${screen} overflows at ${width}`);
     if(screen==='Escalas'){
+     await page.getByRole('heading',{name:'Escalas',exact:true}).waitFor();
+     await page.getByText('Planejar e gerenciar escalas',{exact:true}).click();
      let board=page.locator('.roster-board[data-period="2026-11"]:visible');
      await board.getByRole('heading',{name:'Quadro de folgas',exact:true}).waitFor();
      assert.equal(await board.locator('.ti-page-heading h1').count(),1);
