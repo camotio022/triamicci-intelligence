@@ -1,24 +1,55 @@
 // A planning decision is not an invitation, a work authorization or a payment.
 export const coverageIdentity=({date,absentId,staffId,coverId})=>[date,absentId,staffId||coverId].join('|');
 export const coverageFingerprint=row=>JSON.stringify([coverageIdentity(row),row.shift,row.sector,row.first,row.second,row.estimate]);
+const replacementFor=(row,staffId)=>row.alternatives?.find(a=>a.staffId===staffId);
+const replacementFingerprint=(row,alternative)=>JSON.stringify([coverageFingerprint(row),alternative.staffId,alternative.first,alternative.estimate]);
 export function reconcileCoverageDecisions(rows,decisions={}){
  const result={};
  for(const row of rows){
   const id=coverageIdentity(row),old=decisions[id];
-  if(row.status==='fixed_planned'&&old?.fingerprint===coverageFingerprint(row)&&['confirmed','dismissed'].includes(old.state))result[id]={state:old.state,fingerprint:old.fingerprint};
+  if(old?.state==='replaced'){
+   const alternative=replacementFor(row,old.staffId);
+   if(alternative&&row.second&&old.fingerprint===replacementFingerprint(row,alternative))result[id]={state:'replaced',staffId:alternative.staffId,fingerprint:old.fingerprint};
+  }else if(row.status==='fixed_planned'&&old?.fingerprint===coverageFingerprint(row)&&['confirmed','dismissed'].includes(old.state))result[id]={state:old.state,fingerprint:old.fingerprint};
  }
+ // Never confirm the same person for two distinct responsibilities on one date.
+ const claims=new Map();
+ for(const row of rows){
+  const id=coverageIdentity(row),decision=result[id];
+  const staffId=decision?.state==='replaced'?decision.staffId:decision?.state==='confirmed'?row.staffId:null;
+  if(!staffId)continue;
+  const key=row.date+'|'+staffId;
+  if(!claims.has(key))claims.set(key,[]);
+  claims.get(key).push(id);
+ }
+ for(const ids of claims.values())if(ids.length>1)for(const id of ids)delete result[id];
  return result;
 }
 export function coveragePlanningRows(rows,decisions={}){
  const valid=reconcileCoverageDecisions(rows,decisions);
- return rows.map(row=>({...row,coverageId:coverageIdentity(row),planningState:valid[coverageIdentity(row)]?.state||(row.status==='fixed_planned'?'proposed':'unavailable')}));
+ return rows.map(row=>{
+  const id=coverageIdentity(row),decision=valid[id];
+  if(decision?.state==='replaced'){
+   const alternative=replacementFor(row,decision.staffId);
+   return {...row,...alternative,originalStaffId:row.staffId,coverageId:id,status:'fixed_planned',planningState:'confirmed',reason:'Substituto alterado para esta ocorrência; execução exige validação.'};
+  }
+  return {...row,coverageId:id,planningState:decision?.state||(row.status==='fixed_planned'?'proposed':'unavailable')};
+ });
 }
 export function decideCoverage(rows,decisions,id,state){
  const row=rows.find(r=>coverageIdentity(r)===id);
- if(!row||row.status!=='fixed_planned'||!['confirmed','dismissed','proposed'].includes(state))return null;
+ if(!row||!['confirmed','dismissed','proposed'].includes(state)||state!=='proposed'&&row.status!=='fixed_planned')return null;
  const next=reconcileCoverageDecisions(rows,decisions);
  if(state==='proposed')delete next[id];else next[id]={state,fingerprint:coverageFingerprint(row)};
  return next;
+}
+
+export function replaceCoverage(rows,decisions,id,staffId){
+ const row=rows.find(r=>coverageIdentity(r)===id),alternative=row&&replacementFor(row,staffId);
+ if(!alternative||!row.second)return null;
+ const next={...reconcileCoverageDecisions(rows,decisions),[id]:{state:'replaced',staffId,fingerprint:replacementFingerprint(row,alternative)}};
+ const valid=reconcileCoverageDecisions(rows,next);
+ return valid[id]?.state==='replaced'?valid:null;
 }
 
 export function coverageFinancialSummary(rows=[],proposals=[],revision){
