@@ -396,7 +396,6 @@ export default async function handler(req,res){
    if(snap.data().archivedAt)return send(res,409,'Restaure a escala antes de continuar.');
    if(action==='submit'&&snap.data().status!=='draft'||action==='approve'&&snap.data().status!=='in_review'||action==='publish'&&snap.data().status!=='approved')return send(res,409,'Estado atual não permite essa transição.');
    if(['approve','publish'].includes(action)&&!isManagement(m.role))return send(res,403,'Aprovação e publicação exigem gestão da unidade.');
-   if(action==='approve'&&snap.data().createdBy===actor.uid)return send(res,409,'Outro integrante da gestão deve aprovar a escala.');
    const memberSnap=await db.collection('memberships').where('unitId','==',m.unitId).limit(201).get();
    if(memberSnap.size>200)return send(res,409,'Equipe acima do limite.');
    const memberList=memberSnap.docs.filter(x=>x.data().status==='active').map(x=>({uid:x.id,...x.data()}));
@@ -433,7 +432,6 @@ export default async function handler(req,res){
     if(['approve','publish'].includes(action)&&!isManagement(member.data().role))throw Error('FORBIDDEN');
     const expected={submit:'draft',approve:'in_review',publish:'approved'}[action];
     if(!current.exists||current.data().status!==expected||current.data().revision!==snap.data().revision)throw Error('CONFLICT');
-    if(action==='approve'&&current.data().createdBy===actor.uid)throw Error('CONFLICT');
     if(action==='publish'){
      if(!publicationWindow(current.data().period).open)throw Error('PUBLICATION_WINDOW');
      const requests=await tx.get(leavesForPeriod(unit,current.data().period));

@@ -4,7 +4,7 @@ Gerente e subgerente usam a mesma autorização de gestão (`isManagement`) nas 
 
 Correções desta revisão:
 
-- Aprovar e publicar escalas, com revisão por outra pessoa da gestão.
+- Aprovar e publicar a escala da própria unidade, inclusive quando criada pela mesma pessoa da gestão. Envio para análise, aprovação e publicação continuam sendo etapas separadas e auditadas.
 - Configurar mínimos de cobertura e tabela operacional de dobras.
 - Configurar, classificar e aprovar políticas de etiquetas e validade, preservando revisão independente e os limites de validade.
 - Corrigir unidades operacionais, mantendo exigência de recontagem e sem converter saldos antigos.
@@ -22,5 +22,5 @@ Continuam restritos ao administrador: catálogo central compartilhado, migraçõ
 - `npm run test:rules`: 210 testes aprovados.
 - `npm run build`: aprovado.
 - Firebase Auth/Firestore isolados: `unit-management-emulator`, `release-roles-emulator` e `catalog-56-emulator` aprovados.
-- A regressão exerce operações reais nos handlers: gravação de configuração, conciliação idempotente, conflitos de saldo, aprovação independente, publicação de escala, bloqueio de equipe, vínculo inativo e isolamento entre unidades.
+- A regressão exerce operações reais nos handlers: gravação de configuração, conciliação idempotente, conflitos de saldo, aprovação independente em outros módulos, aprovação e publicação da própria escala, bloqueio de equipe, vínculo inativo e isolamento entre unidades.
 - Nenhuma escrita no Firebase de produção ou alteração de conta real foi necessária.
