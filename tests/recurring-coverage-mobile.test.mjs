@@ -92,7 +92,15 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await page.getByText('Coberturas fixas previstas · 2',{exact:true}).click();
    await page.getByText('2 possível(is) · 0 para revisão',{exact:true}).waitFor();
    const fixed=page.getByRole('region',{name:'Substitutos fixos definidos'});
-   await fixed.getByText('Responsabilidades de cobertura · 2 indicadas',{exact:true}).waitFor();
+   await page.getByRole('region',{name:'Resumo das coberturas'}).getByText('Substitutos definidos',{exact:true}).waitFor();
+   assert.equal(await fixed.locator('article').count(),2);
+   assert.equal(await page.getByRole('region',{name:'Resumo das coberturas'}).getByText('R$ 240,00',{exact:true}).count(),1);
+   await fixed.getByText('Detalhes e validação',{exact:true}).first().click();
+   await fixed.getByText('Remanejamento possível, sem dupla contagem de jornada.',{exact:true}).first().waitFor();
+   await fixed.getByText('Detalhes e validação',{exact:true}).first().click();
+   await page.getByRole('button',{name:'Gestão',exact:true}).click();
+   assert.equal(await fixed.locator('article').count(),0);
+   await page.getByRole('button',{name:'Todas as áreas',exact:true}).click();
    assert.equal(await fixed.locator('article').count(),2);
    assert.equal(await fixed.getByText('Substituto definido · execução a validar',{exact:true}).count(),2);
    assert.equal(await page.getByLabel('Jornadas gravadas').textContent(),'0');
