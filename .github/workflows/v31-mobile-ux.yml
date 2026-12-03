@@ -22,3 +22,5 @@ jobs:
         run: npx playwright install chromium
       - name: Verificar fluxos e responsividade
         run: npm run test:browser
+      - name: Verificar a tela Equipe de hoje
+        run: node --test tests/team-today-mobile.test.mjs
