@@ -2,9 +2,10 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
 import CoverageMonth from './CoverageMonth.jsx';
+import CoverageDayDesign,{CoverageWeekStrip} from './CoverageDayDesign.jsx';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import {coverageCardId,coverageColumns,moveCoverageCard,projectCoverage,matchesCoverageRevision} from './coverage-board-state.js';
-import {monthDates} from '../server/schedules/rules.js';
+import {monthDates,validDate} from '../server/schedules/rules.js';
 import {restaurantDay} from '../shared/operation-day.js';
 
 export const feeMoney=value=>value==null?'Valor a definir':value.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -47,7 +48,7 @@ function explainTurn(row,impact,intervals){
  return [team,role,skill,interval].filter(Boolean).join(' ');
 }
 
-function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,setSelected,close,renderProposal,onRecordAbsence,focus}){
+function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,setSelected,close,renderProposal,onRecordAbsence,focus,actionError,actionNotice}){
  const {row,matches,impact,intervals,recurring}=card;
  const panel=useRef(null);
  const [failure,setFailure]=useState(false);
@@ -80,6 +81,8 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  useEffect(()=>{const dialog=panel.current;dialog.showModal();return ()=>{if(dialog.open)dialog.close();};},[]);
  return <dialog ref={panel} className="ti-cov-drawer" aria-labelledby="coverage-drawer-title" onCancel={event=>{event.preventDefault();close();}}>
   <header className="ti-cov-row"><div><h2 id="coverage-drawer-title">{sectors[row.sector]} · {shifts[row.shift]}</h2><p>{problems(row,impact)}</p></div><button type="button" className="ti-cov-quiet" onClick={close}>Fechar</button></header>
+  {(actionError||failure)&&<p className="status-notice" role="alert">{actionError||'A ação não foi concluída. Revise os dados e tente novamente.'}</p>}
+  {actionNotice&&!actionError&&<p className="status-notice" role="status">{actionNotice}</p>}
   <section className="ti-cov-drawer-block ti-cov-turn-summary">
    <h3>Situação do turno</h3>
    {(focusedPerson||focusedRule)&&<div className="ti-cov-coverage-why"><strong>Substituto indicado: {focusedPerson?.name||focusedRule?.name}</strong><p>O planejamento não autoriza a execução. {focusedPerson&&!options(row,focusedPerson).available?options(row,focusedPerson).reason+'. Selecione uma alternativa compatível ou revise a jornada na escala.':'Revise o horário e a necessidade antes de enviar convite.'}</p></div>}
@@ -153,31 +156,35 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
 
    </div>}
   </section>}
-  {failure&&<p role="alert">A ação não foi concluída. Feche o painel para ver o motivo.</p>}
+
  </dialog>;
 }
 
-export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,active=true,showImpact=true,impactVersion=0}){
+export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,active=true,showImpact=true,impactVersion=0,openToday=false,actionError,actionNotice,onPeriodChange}){
  const [planId,setPlanId]=useState(focus?.planId||'');
- const [chosenDate,setDate]=useState(focus?.date||'');
+ const [chosenDate,setDate]=useState(validDate(focus?.date)?focus.date:null);
  const [preferences,setPreferences]=useState(()=>{
-  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));return {...(saved&&typeof saved==='object'?saved:{}),...focus?.shift&&{shift:focus.shift},...focus?.sector&&{sector:focus.sector}};}catch{return {};}
+  try{const saved=JSON.parse(localStorage.getItem(preferenceKey));return {...(saved&&typeof saved==='object'?saved:{}),...Object.hasOwn(shifts,focus?.shift)&&{shift:focus.shift},...Object.hasOwn(sectors,focus?.sector)&&{sector:focus.sector}};}catch{return {};}
  });
- const {shift=focus?.shift||'noite',sector=focus?.sector||'todos'}=preferences;
+ const shift=Object.hasOwn(shifts,preferences.shift)?preferences.shift:'todos';
+ const sector=Object.hasOwn(sectors,preferences.sector)?preferences.sector:'todos';
  const order=Array.isArray(preferences.order)?[...new Set([...preferences.order.filter(key=>initialOrder.includes(key)),...initialOrder])]:initialOrder;
  const prefer=change=>setPreferences(previous=>({...previous,...change}));
  useEffect(()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(preferences));}catch{/* view stays usable */}},[preferenceKey,preferences]);
- const [column,setColumn]=useState('needs'),[personId,setPerson]=useState(''),[opened,setOpened]=useState(null),[selected,setSelected]=useState('');
+ const [column,setColumn]=useState('all'),[personId,setPerson]=useState(''),[opened,setOpened]=useState(null),[selected,setSelected]=useState('');
+ const [inspected,setInspected]=useState(''),[expanded,setExpanded]=useState(false),[monthExpanded,setMonthExpanded]=useState(null);
+ const inspectorRef=useRef(null);
  const pointer=useRef(null), ignoreClick=useRef(false), generation=useRef(0);
  const [result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const today=restaurantDay();
  const activePlans=(data?.plans||[]).filter(item=>item.period>=today.slice(0,7));
  const plan=activePlans.find(item=>item.id===planId)||activePlans.find(item=>item.period===today.slice(0,7)&&item.status==='published')||activePlans[0];
  const period=plan?.period;
- const date=chosenDate.startsWith(period+'-')?chosenDate:'';
+ useEffect(()=>{if(period)onPeriodChange?.(period);},[period,onPeriodChange]);
+ const date=chosenDate?.startsWith(period+'-')?chosenDate:chosenDate==null&&openToday&&period?(today.startsWith(period+'-')?today:period+'-01'):'';
  const current=result?.planId===plan?.id&&result?.date===date?result:null;
  const cards=(current?.evaluation.shifts||[]).map(row=>{
-  const matches=data.proposals.filter(p=>p.operational&&p.planId===plan.id&&matchesCoverageRevision(p,plan)&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
+  const matches=(data?.proposals||[]).filter(p=>p.operational&&p.planId===plan.id&&matchesCoverageRevision(p,plan)&&p.date===date&&p.sector===row.sector&&p.shift===row.shift);
   const recurring=current.evaluation.recurring.filter(item=>item.sector===row.sector&&item.shift===row.shift);
   const intervals=current.evaluation.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
    (!row.window||item.start<row.window.end&&item.end>row.window.start));
@@ -185,12 +192,18 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
    return {row,matches,recurring,externalOptions:(current.externalOptions||[]).filter(p=>p.shift===row.shift&&p.operationalSector===row.sector&&!matches.some(m=>m.external&&m.staffId===p.uid&&['pending_approval','approved','completed','paid'].includes(m.status))),fixed:(current.fixed||[]).filter(f=>f.shift===row.shift&&(f.sector==='cozinha'?'cozinha':'frente')===row.sector),intervals:impact.remainingIntervals,impact,id:coverageCardId(row)};
  });
  const visible=cards.filter(card=>(shift==='todos'||card.row.shift===shift)&&(sector==='todos'||card.row.sector===sector)).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+ const byUrgency={needs:0,waiting:1,resolved:2};
+ const queue=[...visible].sort((a,b)=>byUrgency[a.impact.column]-byUrgency[b.impact.column]).filter(card=>column==='all'||card.impact.column===column);
+ const priority=queue[0]||null;
+ const inspectorCard=visible.find(card=>card.id===inspected)||priority;
  const availablePeople=new Map();
  for(const card of visible.filter(card=>card.impact.open&&date>=today)){
   for(const person of card.row.candidates){
    if(options(card.row,person).available&&!card.matches.some(p=>p.staffId===person.uid&&['pending_acceptance','pending_approval','approved','completed','paid'].includes(p.status)))availablePeople.set(person.uid,person);
   }
  }
+ const candidate=inspectorCard?.row.candidates.find(person=>options(inspectorCard.row,person).available&&!inspectorCard.matches.some(proposal=>proposal.staffId===person.uid&&['pending_acceptance','pending_approval','approved','completed','paid'].includes(proposal.status)))||
+  (inspectorCard?.externalOptions[0]?{...inspectorCard.externalOptions[0],external:true}:null);
  const openedCard=cards.find(card=>card.id===opened);
  const open=(card,uid='')=>{
   const person=card.row.candidates.find(item=>item.uid===uid);
@@ -198,11 +211,11 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
    card.matches.some(p=>p.staffId===uid&&['pending_acceptance','pending_approval','approved','completed','paid'].includes(p.status)))){
    setError('Essa pessoa não cobre este cartão. Confira os horários e a função.');return;
   }
-  setError('');setSelected(uid);setOpened(card.id);setPerson('');
+  setError('');setSelected(uid);setInspected(card.id);setOpened(card.id);setPerson('');
  };
  const evaluate=useCallback(async(id,day)=>{
   const attempt=++generation.current;
-  setLoading(true);setError('');setPerson('');setOpened(null);
+  setLoading(true);setError('');
   try{
    const result=await request('assessShift',{planId:id,date:day,sector:'cozinha',shift:'noite',...(focus?.planId===id&&focus.date===day&&focus.absentId?{absentId:focus.absentId}:{})});
    if(attempt===generation.current)setResult({...result,planId:id,date:day});
@@ -211,22 +224,23 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
  },[request,focus?.planId,focus?.date,focus?.absentId]);
  const activeId=plan?.id;
  const choose=(day,turn,area)=>{
-  setDate(day);setPerson('');
+  if(day!==date){setOpened(null);setSelected('');setInspected('');setExpanded(false);}
+  setDate(day);setPerson('');setColumn('all');
   if(turn||area)prefer({...turn&&{shift:turn},...area&&{sector:area}});
  };
- const alertFocus=useRef(focus?.sector&&focus?.shift?focus.sector+':'+focus.shift:null);
+ const alertFocus=useRef(Object.hasOwn(sectors,focus?.sector)&&Object.hasOwn(shifts,focus?.shift)?focus.sector+':'+focus.shift:null);
  const dayFocus=useRef('');
  const dayHeading=useRef(null);
  const chooseFromMonth=(day,turn,area)=>{
   choose(day,turn,area);
-  if(!window.matchMedia('(max-width: 720px)').matches)return;
+  if(!window.matchMedia('(max-width: 860px)').matches)return;
   if(current?.date===day)dayHeading.current?.focus();
   else dayFocus.current=day;
  };
  useEffect(()=>{
   // A native modal blocks the whole document, even under a hidden tab.
   if(!active)return;
-  if(current&&alertFocus.current){const target=cards.find(c=>c.id===alertFocus.current);const candidate=target?.row.candidates.find(p=>p.uid===focus?.staffId);setSelected(candidate&&options(target.row,candidate).available?candidate.uid:'');setOpened(alertFocus.current);alertFocus.current=null;}
+  if(current&&alertFocus.current){const target=cards.find(c=>c.id===alertFocus.current);const candidate=target?.row.candidates.find(p=>p.uid===focus?.staffId);setSelected(candidate&&options(target.row,candidate).available?candidate.uid:'');setInspected(alertFocus.current);setOpened(alertFocus.current);alertFocus.current=null;}
   if(current&&dayFocus.current===current.date){dayHeading.current?.focus();dayFocus.current='';}
  },[active,current]);
  useEffect(()=>{
@@ -265,24 +279,50 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   const source=visible.find(card=>card.id===drag.key);
   if(source?.impact.column===target.impact.column)prefer({order:moveCoverageCard(order,drag.key,target.id)});
  }
- return <section className="roster-board ti-cov-workspace" onPointerDown={pointerDown} onPointerMove={pointerMove}
+ const chooseInspector=card=>{
+  if(personId||window.matchMedia('(max-width: 860px)').matches){open(card,personId);return;}
+  setInspected(card.id);
+  requestAnimationFrame(()=>inspectorRef.current?.focus({preventScroll:true}));
+ };
+ const peers=card=>queue.filter(item=>item.impact.column===card.impact.column);
+ const reorder=card=>{
+  const group=peers(card),position=group.indexOf(card);
+  const other=group[position===0?1:position-1];if(other)prefer({order:moveCoverageCard(order,card.id,other.id)});
+ };
+ const showMonth=monthExpanded??!date;
+ return <section className="ti-operation-daily ti-cov-live-workspace" onPointerDown={pointerDown} onPointerMove={pointerMove}
   onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onClickCapture={event=>{if(ignoreClick.current){event.preventDefault();event.stopPropagation();}}}>
-  <div className="toolbar ti-cov-workspace-tools">
-   <nav className="tabs" aria-label="Turno">{Object.entries({todos:'Todos',...shifts}).map(([id,label])=>
-    <button className="tab" type="button" key={id} aria-pressed={id===shift} onClick={()=>{prefer({shift:id});setPerson('');}}>{label}</button>)}</nav>
-   <div className="ti-cov-date-pick">
-    <label>Data <input type="date" required value={date} min={period?period+'-01':undefined} max={period?monthDates(period).at(-1):undefined} onChange={event=>{setDate(event.target.value);setPerson('');}}/></label>
-    {activePlans.length>1&&<label>Escala <select value={activeId} onChange={event=>{setPlanId(event.target.value);setDate('');setPerson('');}}>
-     {activePlans.map(item=><option value={item.id} key={item.id}>{item.title} · {item.period}</option>)}</select></label>}
-   </div>
-  </div>
-  {showImpact&&onOpenDraft&&plan?.status==='draft'&&<RecurringDraftImpact plans={[plan]} preferredId={plan.id} policy={data?.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion} compact/>}
-  <CoverageMonth shift={shift} sector={sector} plan={plan} request={request} today={today} selected={date} choose={chooseFromMonth}
-   alerts={data?.alerts} proposals={data?.proposals} policy={data?.operationalPolicy} onOpenAlert={item=>{alertFocus.current=item.sector+':'+item.shift;choose(item.date,item.shift,item.sector);if(current?.date===item.date){setOpened(alertFocus.current);alertFocus.current=null;}}}/>
-  {!activeId&&<p className="panel ti-cov-feedback" role="status">{data?'Nenhuma escala disponível para avaliar.':'Carregando a escala…'}</p>}
-  {loading&&<p className="panel ti-cov-feedback" role="status">Conferindo o turno…</p>}
-  {error&&<p className="team-error" role="alert">{error} {activeId&&<button type="button" className="action quiet" onClick={()=>evaluate(activeId,date)}>Tentar novamente</button>}</p>}
-  {current&&<><details className="panel ti-cov-context">
+  <CoverageWeekStrip period={period} date={date} today={today} choose={choose}/>
+  {!activeId&&<p className="panel empty" role="status">{data?'Nenhuma escala disponível para avaliar.':'Carregando a escala…'}</p>}
+  {loading&&!current&&<p className="panel empty" role="status">Conferindo os turnos…</p>}
+  {error&&<p className="status-notice" role="alert">{error} {activeId&&date&&<button type="button" className="plain" onClick={()=>evaluate(activeId,date)}>Tentar novamente</button>}</p>}
+  {current&&<CoverageDayDesign date={date} queue={queue} matrix={visible} priority={priority} selected={inspectorCard} expanded={expanded} toggleExpanded={()=>setExpanded(value=>!value)}
+   open={card=>open(card,personId)} select={chooseInspector} canReorder={card=>peers(card).length>1} reorder={reorder}
+   problem={card=>problems(card.row,card.impact)} candidate={candidate} headingRef={dayHeading} inspectorRef={inspectorRef} personSelected={Boolean(personId)}/>}
+  <div className="secondary-tools">
+   {activeId&&<details><summary>Data, escala e filtros</summary>
+    <div className="secondary-fields">
+     <label>Data <input type="date" required value={date} min={period?period+'-01':undefined} max={period?monthDates(period).at(-1):undefined} onChange={event=>choose(event.target.value)}/></label>
+     {activePlans.length>1&&<label>Escala <select value={activeId} onChange={event=>{setPlanId(event.target.value);setDate(null);setOpened(null);setInspected('');setPerson('');setColumn('all');}}>
+      {activePlans.map(item=><option value={item.id} key={item.id}>{item.title} · {item.period}</option>)}</select></label>}
+     <label>Turno <select value={shift} onChange={event=>{prefer({shift:event.target.value});setPerson('');setColumn('all');}}>
+      {Object.entries({todos:'Todos',...shifts}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+     <label>Setor <select value={sector} onChange={event=>{prefer({sector:event.target.value});setPerson('');setColumn('all');}}>
+      {Object.entries({todos:'Todos',...sectors}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+     <label>Situação <select value={column} onChange={event=>setColumn(event.target.value)}>
+      {Object.entries({all:'Todas',...coverageColumns}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+    </div>
+   </details>}
+   {availablePeople.size>0&&<details><summary>Pessoas para reforço · {availablePeople.size}</summary>
+    <div className="secondary-actions">{[...availablePeople.values()].map(person=><button type="button" key={person.uid} data-cov-drag={person.uid} data-cov-kind="person" aria-pressed={personId===person.uid} onClick={()=>setPerson(personId===person.uid?'':person.uid)}>{candidateName(person)}</button>)}
+     {personId&&<small role="status">Selecione o turno para ver a prévia.</small>}</div>
+   </details>}
+   {activeId&&<details open={showMonth} onToggle={event=>{if(event.target===event.currentTarget&&event.currentTarget.open!==showMonth)setMonthExpanded(event.currentTarget.open);}}><summary>Visão do mês, alertas e taxas</summary>
+    <div className="roster-board"><CoverageMonth shift={shift} sector={sector} plan={plan} request={request} today={today} selected={date} choose={chooseFromMonth}
+     alerts={data?.alerts} proposals={data?.proposals} policy={data?.operationalPolicy} onOpenAlert={item=>{alertFocus.current=item.sector+':'+item.shift;choose(item.date,item.shift,item.sector);if(active&&current?.date===item.date){setInspected(alertFocus.current);setOpened(alertFocus.current);alertFocus.current=null;}}}/></div>
+   </details>}
+   {showImpact&&onOpenDraft&&plan?.status==='draft'&&<details><summary>Impacto das coberturas fixas no rascunho</summary><RecurringDraftImpact plans={[plan]} preferredId={plan.id} policy={data?.operationalPolicy} request={request} onOpenDraft={onOpenDraft} refreshKey={impactVersion} compact/></details>}
+  {current&&<details className="ti-cov-context">
    <summary>Contexto operacional do dia</summary>
    {current.context?<div className="ti-cov-context-grid">
     <section><h3>Produção</h3><p>{current.context.production?.total||0} tarefa(s) interna(s){current.context.production?.late?` · ${current.context.production.late} atrasada(s)`:''}{current.context.production?.in_progress?` · ${current.context.production.in_progress} em andamento`:''}{current.context.production?.pending?` · ${current.context.production.pending} pendente(s)`:''}.</p>{current.context.production?.note&&<small>{current.context.production.note}</small>}</section>
@@ -291,48 +331,9 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
     <section><h3>Recebimentos</h3><p>{current.context.receiving?.records?.length||0} conferência(s) pendente(s){current.context.receiving?.partial?' (parcial)':''}.</p>{current.context.receiving?.note&&<small>{current.context.receiving.note}</small>}</section>
     <section><h3>Demanda</h3><p>{current.context.demand?.status==='unknown'?'Não confirmada para o turno.':String(current.context.demand?.status||'Registrada.')}</p>{current.context.demand?.note&&<small>{current.context.demand.note}</small>}</section>
    </div>:<p>Contexto operacional indisponível para este dia.</p>}
-  </details>
-  <div className="layout">
-   <aside className="panel team ti-cov-team-side" aria-label="Pessoas para reforço">
-    <div className="section-head"><h2>Equipe para reforço</h2><span className="count">{availablePeople.size}</span></div>
-    <p className="tip">{availablePeople.size?'Arraste um nome para o turno ou selecione os dois.':'Abra um turno para ver os horários e as opções.'}</p>
-    <div className="ti-cov-person-list">{[...availablePeople.values()].map(person=>
-     <button key={person.uid} type="button" className={'person'+(personId===person.uid?' selected':'')}
-      data-cov-drag={person.uid} data-cov-kind="person" aria-pressed={personId===person.uid}
-      onClick={()=>setPerson(personId===person.uid?'':person.uid)}>
-      <span className="avatar" aria-hidden="true">{person.name.slice(0,1)}</span><span className="identity"><strong>{person.name}</strong><small>{person.jobTitle}</small></span><span className="drag" aria-hidden="true">⠿</span>
-     </button>)}</div>
-    {personId&&<small role="status">Selecione um turno para ver a prévia.</small>}
-   </aside>
-   <div className="boards">
-    <div className="board-heading"><div><h2 ref={dayHeading} tabIndex={-1}>Turnos de {shortDate(date)}</h2><p>{visible.filter(card=>card.impact.open).length} em atenção</p></div>
-    <label>Setor <select value={sector} onChange={event=>{prefer({sector:event.target.value});setPerson('');}}>
-     {Object.entries({todos:'Todos',...sectors}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-    </div>
-   <div className="ti-cov-column-tabs" role="group" aria-label="Colunas do quadro">{Object.entries(coverageColumns).map(([id,label])=>
-    <button key={id} type="button" aria-pressed={column===id} onClick={()=>setColumn(id)}>{label} {visible.filter(card=>card.impact.column===id).length}</button>)}</div>
-   <div className="ti-cov-kanban">{Object.entries(coverageColumns).map(([id,label])=>{
-    const items=visible.filter(card=>card.impact.column===id);
-    return <section key={id} className="ti-cov-column" data-active={id===column} data-column={id} aria-label={label}>
-     <h2>{label} <span>{items.length}</span></h2>
-     {!items.length&&<p className="ti-cov-empty">Nenhum cartão nesta coluna.</p>}
-     {items.map((card,index)=><article key={card.id} className="day ti-cov-ticket" data-cov-drop={card.id} data-selected={!!personId}>
-      <header className="day-title"><h3>{sectors[card.row.sector]} · {shifts[card.row.shift]}</h3>
-       <button type="button" className="ti-cov-grip" disabled={items.length<2} aria-label={'Reordenar '+sectors[card.row.sector]+' '+shifts[card.row.shift]}
-        title="Arrastar para reordenar" data-cov-drag={card.id} data-cov-kind="card"
-        onClick={()=>{const other=items[index===0?1:index-1];if(other)prefer({order:moveCoverageCard(order,card.id,other.id)});}}>⠿</button>
-      </header>
-      <div className="day-body ti-cov-ticket-body">
-      <p>{card.row.minimum===null?card.impact.count+' com horário':card.impact.count+' de '+card.row.minimum+' previstos'}</p>
-      <p className="ti-cov-ticket-problem">{problems(card.row,card.impact)}</p>
-      {card.impact.waiting.length>0&&<small>{card.impact.waiting.length} em análise</small>}
-      <button type="button" className="ti-cov-quiet" onClick={()=>open(card,personId)}>{personId?'Ver prévia':card.impact.column==='needs'?'Ver opções':card.impact.column==='waiting'?'Acompanhar':'Ver cobertura'}</button></div>
-     </article>)}
-    </section>;
-   })}</div>
-   </div>
-  </div></>}
-  {active&&openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} focus={focus?.date===date&&focus?.sector===openedCard.row.sector&&focus?.shift===openedCard.row.shift?focus:null} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
+  </details>}
+  </div>
+  {active&&openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} actionError={actionError} actionNotice={actionNotice} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} focus={focus?.date===date&&focus?.sector===openedCard.row.sector&&focus?.shift===openedCard.row.shift?focus:null} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
  </section>;
 }
 export {CoveragePolicyForm} from './CoveragePolicyForm.jsx';

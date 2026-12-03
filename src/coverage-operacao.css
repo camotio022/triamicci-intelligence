@@ -1,0 +1,194 @@
+/* Approved Operação do dia visual, scoped to the production Coverage surface. */
+
+.ti-operation-daily{--bg:#f2f5f8;--white:#fff;--ink:#18202b;--text:#39465a;--muted:#526175;--line:#dfe5ec;--brand:#a71916;--wine:#741b1b;--rose:#f9e9e7;--green:#286149;--green-bg:#e9f4ee;--amber:#75501c;--amber-bg:#fbf1de;--shadow:0 12px 34px #2536530b;--rail:220px}
+.ti-operation-daily *,.ti-operation-daily *::before,.ti-operation-daily *::after{box-sizing:border-box}
+.ti-operation-daily{margin:0;background:var(--bg);font:14px/1.45 "Planning DM Sans","DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);min-width:0}
+.ti-operation-daily button,.ti-operation-daily a{font:inherit;color:inherit}
+.ti-operation-daily button{cursor:pointer}
+.ti-operation-daily button:focus-visible,.ti-operation-daily a:focus-visible,.ti-operation-daily [tabindex]:focus-visible{outline:3px solid #ba443b;outline-offset:3px}
+.ti-operation-daily button:disabled{cursor:default;opacity:.55}
+.ti-operation-daily a{text-decoration:none}
+.ti-operation-daily h1,.ti-operation-daily h2,.ti-operation-daily h3,.ti-operation-daily p{margin:0}
+.ti-operation-daily h1,.ti-operation-daily h2,.ti-operation-daily h3{font-family:var(--ap-head,"Planning Manrope",Manrope,sans-serif)}
+.ti-operation-daily svg.i{width:19px;height:19px;display:inline-block;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ti-operation-daily button{border:0;background:none;padding:0}
+.ti-operation-daily button>*{pointer-events:none}
+.ti-operation-daily .avatar{display:grid;place-items:center;width:34px;height:34px;background:#e6ebf1;color:#344258;border-radius:50%;font-size:11px;font-weight:800}
+.ti-operation-daily .intro{display:flex;justify-content:space-between;gap:13px;align-items:end;margin-bottom:17px}
+.ti-operation-daily .eyebrow{display:flex;align-items:center;gap:7px;font-size:10px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--wine);margin-bottom:5px}
+.ti-operation-daily .eyebrow .i{width:14px;height:14px}
+.ti-operation-daily .intro h1{font-size:clamp(30px,3.1vw,44px);line-height:1.03;letter-spacing:-1.85px}
+.ti-operation-daily .intro p{color:var(--muted);margin-top:7px;font-size:13px}
+.ti-operation-daily .switch{display:flex;gap:4px;padding:4px;background:#e8edf2;border-radius:12px;flex:none}
+.ti-operation-daily .switch button{border-radius:9px;padding:8px 14px;display:flex;min-height:38px;gap:7px;align-items:center;font-weight:700;color:#526175;font-size:13px}
+.ti-operation-daily .switch button.active{background:#fff;box-shadow:0 1px 5px #26334816;color:#8b1d1a}
+.ti-operation-daily .switch svg{width:16px;height:16px}
+.ti-operation-daily .calendar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:8px 12px;margin-bottom:15px}
+.ti-operation-daily .calendar-label{display:flex;align-items:center;gap:7px;padding-left:3px;white-space:nowrap;font-weight:700;font-size:13px;color:var(--text)}
+.ti-operation-daily .calendar-label svg{width:16px;height:16px;color:var(--brand)}
+.ti-operation-daily .days{display:flex;align-items:center;gap:5px}
+.ti-operation-daily .calendar .day{display:grid;place-items:center;align-content:center;gap:1px;width:46px;height:47px;border-radius:10px;color:var(--muted);font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.3px}
+.ti-operation-daily .calendar .day b{font-size:17px;font-weight:760;line-height:1.1;letter-spacing:-.4px;color:var(--ink)}
+.ti-operation-daily .calendar .day.active{background:var(--brand);color:#fff}
+.ti-operation-daily .calendar .day.active b{color:#fff}
+.ti-operation-daily .calendar .day:not(.active):hover{background:#edf1f5}
+.ti-operation-daily .calendar-note{color:var(--muted);font-size:11px;white-space:nowrap}
+.ti-operation-daily .cockpit{display:grid;grid-template-columns:minmax(0,1fr) 302px;gap:16px;align-items:start}
+.ti-operation-daily .maincol{min-width:0;display:grid;gap:15px}
+.ti-operation-daily .hero{min-height:180px;position:relative;overflow:hidden;isolation:isolate;padding:19px 21px 18px;border-radius:17px;color:#fff;background:linear-gradient(119deg,#842422 0%,#651c1c 74%,#571819 100%);box-shadow:0 12px 26px #721b1b25;display:flex;justify-content:space-between;gap:13px;align-items:center}
+.ti-operation-daily .hero-content{position:relative;z-index:1;min-width:0}
+.ti-operation-daily .hero-tag{display:inline-flex;align-items:center;gap:6px;color:#f7d8d3;font-size:10px;font-weight:770;letter-spacing:1.15px;text-transform:uppercase;line-height:1.4;margin-bottom:7px}
+.ti-operation-daily .hero-tag svg{width:15px;height:15px}
+.ti-operation-daily .hero h2{font-size:clamp(25px,2.45vw,34px);line-height:1.06;letter-spacing:-.9px;max-width:490px}
+.ti-operation-daily .hero p{font-size:13px;margin-top:6px;color:#fae8e5;max-width:430px}
+.ti-operation-daily .hero button{display:inline-flex;min-height:40px;align-items:center;gap:9px;margin-top:15px;border-radius:8px;padding:8px 11px;background:#fff;color:#811e1a;font-size:12px;font-weight:800}
+.ti-operation-daily .hero button:hover{background:#fae7e1}
+.ti-operation-daily .hero button svg{width:16px;height:16px}
+.ti-operation-daily .art{position:absolute;right:-7px;top:-30px;height:225px;width:278px;z-index:-1;color:#ffddce;opacity:.25;pointer-events:none}
+.ti-operation-daily .hero-metric{position:relative;min-width:75px;text-align:right;padding-right:4px;padding-left:8px}
+.ti-operation-daily .hero-metric strong{display:block;font-size:46px;line-height:.95;letter-spacing:-4px;color:#fff;font-weight:770}
+.ti-operation-daily .hero-metric span{font-size:10px;line-height:1.25;color:#f5d6d1;display:block;margin-top:8px}
+.ti-operation-daily .panel{border:1px solid var(--line);background:#fff;border-radius:15px;box-shadow:var(--shadow);min-width:0}
+.ti-operation-daily .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px 10px}
+.ti-operation-daily .panel-head h2{font-size:17px;line-height:1.25;letter-spacing:-.42px}
+.ti-operation-daily .panel-head p{font-size:11px;color:var(--muted);margin-top:2px}
+.ti-operation-daily .plain{color:#8b211e;font-weight:750;font-size:12px;min-height:36px;display:inline-flex;align-items:center;gap:5px;text-align:right;justify-content:end}
+.ti-operation-daily .plain svg{width:15px;height:15px}
+.ti-operation-daily .plain:hover{text-decoration:underline}
+.ti-operation-daily .inbox{padding:0 7px 6px}
+.ti-operation-daily .row{display:grid;grid-template-columns:34px minmax(0,1fr) auto 14px;gap:9px;align-items:center;width:100%;padding:7px 9px;min-height:52px;border-top:1px solid #eef1f5;text-align:left}
+.ti-operation-daily .row:first-child{border-top-color:transparent}
+.ti-operation-daily .row.selected{margin:0;border-radius:9px;background:#f8f3f1;border-top-color:transparent}
+.ti-operation-daily .row:hover{background:#f4f6f8;border-radius:9px}
+.ti-operation-daily .row .row-icon{height:32px;width:32px;border-radius:8px;display:grid;place-items:center;color:#8e241f;background:#f9e8e6}
+.ti-operation-daily .row .row-icon.wait{background:#fbf0de;color:#745021}
+.ti-operation-daily .row .row-icon.ok{background:#e9f3ed;color:#27654a}
+.ti-operation-daily .row .row-icon svg{width:17px;height:17px}
+.ti-operation-daily .row strong{display:block;font-size:13px;line-height:1.2}
+.ti-operation-daily .row small{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.2}
+.ti-operation-daily .row>.i{width:14px;height:14px;color:#677589}
+.ti-operation-daily .pill{display:inline-flex;gap:4px;align-items:center;border-radius:20px;padding:4px 7px;font-size:10px;font-weight:760;line-height:1.15;white-space:nowrap;background:#edf2f6;color:#46596e}
+.ti-operation-daily .pill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.ti-operation-daily .pill.risk{background:var(--rose);color:#8c211d}
+.ti-operation-daily .pill.wait{background:var(--amber-bg);color:var(--amber)}
+.ti-operation-daily .pill.ok{background:var(--green-bg);color:var(--green)}
+.ti-operation-daily .shifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);padding-top:1px;border-radius:0 0 14px 14px;overflow:hidden}
+.ti-operation-daily .shift{background:white;display:flex;justify-content:space-between;gap:6px;padding:11px 13px;text-align:left;min-height:54px;align-items:center}
+.ti-operation-daily .shift:hover{background:#f5f7f9}
+.ti-operation-daily .shift strong{font-size:12px;display:block}
+.ti-operation-daily .shift small{font-size:11px;display:block;color:var(--muted)}
+.ti-operation-daily .shift .staffing{font-weight:800;color:var(--text);font-size:13px;white-space:nowrap}
+.ti-operation-daily .shift[data-kind=risk] .staffing{color:#9c2520}
+.ti-operation-daily .shifts[hidden]{display:none}
+.ti-operation-daily .inspector{position:sticky;top:18px;padding:15px}
+.ti-operation-daily .inspect-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.ti-operation-daily .inspect-top span:first-child{color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px}
+.ti-operation-daily .inspect-icon{display:grid;place-items:center;color:var(--brand);background:var(--rose);border-radius:11px;width:37px;height:37px;margin-bottom:8px}
+.ti-operation-daily .inspector h2{font-size:22px;line-height:1.1;letter-spacing:-.5px;margin-bottom:4px}
+.ti-operation-daily .inspector p{font-size:12px;color:var(--muted)}
+.ti-operation-daily .facts{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin:13px 0}
+.ti-operation-daily .fact{background:#f3f6f9;border-radius:9px;padding:8px}
+.ti-operation-daily .fact small{display:block;color:var(--muted);font-size:10px;font-weight:700}
+.ti-operation-daily .fact strong{display:block;font-size:12px;margin-top:2px}
+.ti-operation-daily .next{border-top:1px solid var(--line);padding-top:10px}
+.ti-operation-daily .next h3{font-size:12px;margin-bottom:6px}
+.ti-operation-daily .candidate{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:7px;margin:0 0 10px;font-size:11px}
+.ti-operation-daily .candidate .avatar{width:29px;height:29px;background:#edeeea;color:#445341}
+.ti-operation-daily .candidate small{display:block;color:var(--muted);font-size:10px}
+.ti-operation-daily .primary{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--brand);color:#fff;border-radius:9px;padding:8px 11px;font-size:12px;font-weight:760;min-height:42px;width:100%;text-align:left}
+.ti-operation-daily .primary:hover{background:#861d1a}
+.ti-operation-daily .primary svg{width:16px;height:16px}
+.ti-operation-daily .fine{margin-top:8px!important;font-size:10px!important;line-height:1.35}
+@media(max-width:1180px){
+.ti-operation-daily{--rail:185px}
+.ti-operation-daily .cockpit{grid-template-columns:minmax(0,1fr) 260px}
+.ti-operation-daily .calendar-note{display:none}}
+@media(max-width:860px){
+.ti-operation-daily .brand-mobile small{display:none}
+.ti-operation-daily .avatar{width:30px;height:30px}
+.ti-operation-daily .intro{display:block;margin-bottom:11px}
+.ti-operation-daily .intro h1{font-size:33px;letter-spacing:-1.35px}
+.ti-operation-daily .intro p{font-size:12px;margin-top:3px}
+.ti-operation-daily .eyebrow{font-size:9px;margin-bottom:5px}
+.ti-operation-daily .switch{margin-top:11px;width:100%}
+.ti-operation-daily .switch button{flex:1;justify-content:center;min-height:39px}
+.ti-operation-daily .calendar{margin-bottom:11px;padding:5px 6px;gap:3px;justify-content:center}
+.ti-operation-daily .calendar-label{display:none}
+.ti-operation-daily .days{width:100%;justify-content:space-between;gap:2px}
+.ti-operation-daily .calendar .day{width:100%;flex:1;min-width:0;height:42px;font-size:8.5px}
+.ti-operation-daily .calendar .day b{font-size:15px}
+.ti-operation-daily .cockpit{display:block}
+.ti-operation-daily .maincol{gap:11px}
+.ti-operation-daily .hero{min-height:166px;padding:14px 15px;gap:4px}
+.ti-operation-daily .hero-tag{font-size:9px;margin-bottom:6px}
+.ti-operation-daily .hero h2{font-size:25px;max-width:280px}
+.ti-operation-daily .hero p{font-size:12px;margin-top:6px;max-width:255px}
+.ti-operation-daily .hero button{min-height:42px;margin-top:11px}
+.ti-operation-daily .hero-metric{display:none}
+.ti-operation-daily .art{right:-63px;top:-41px;opacity:.19}
+.ti-operation-daily .panel-head{padding:11px 11px 7px}
+.ti-operation-daily .panel-head h2{font-size:16px}
+.ti-operation-daily .panel-head p{font-size:11px}
+.ti-operation-daily .inbox{padding:0 5px 5px}
+.ti-operation-daily .row{min-height:52px;padding:6px 6px;grid-template-columns:32px minmax(0,1fr) auto 12px;gap:6px}
+.ti-operation-daily .row .row-icon{width:30px;height:30px}
+.ti-operation-daily .row strong{font-size:12px}
+.ti-operation-daily .row small{font-size:10.5px}
+.ti-operation-daily .row>.i{width:12px}
+.ti-operation-daily .row .pill{font-size:9px;padding:4px 5px}
+.ti-operation-daily .desktop-inspector{display:none}}
+@media(max-width:365px){
+.ti-operation-daily .row strong{font-size:11px}
+.ti-operation-daily .row .pill{font-size:8.5px}
+.ti-operation-daily .hero h2{font-size:24px}}
+
+/* Production affordances retain the approved layout while keeping management actions discoverable. */
+.ti-operation-daily .intro{position:relative;padding-inline:0}
+.ti-operation-daily .intro-side{display:flex;align-items:end;gap:8px;flex:none}
+.ti-operation-daily .jump{display:grid;place-items:center;min-width:42px;min-height:42px;border:1px solid var(--line);background:#fff;border-radius:10px}
+.ti-operation-daily .tools{position:relative}
+.ti-operation-daily .tools>summary{cursor:pointer;list-style:none}
+.ti-operation-daily .tools>summary::-webkit-details-marker{display:none}
+.ti-operation-daily .tools-menu{position:absolute;z-index:4;right:0;top:calc(100% + 6px);min-width:208px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+.ti-operation-daily .tools-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:7px 10px;text-align:left;font-weight:650;border-radius:8px}
+.ti-operation-daily .tools-menu button:hover{background:var(--bg)}
+.ti-operation-daily .tools-menu button .i{color:var(--brand);width:16px;height:16px}
+.ti-operation-daily .secondary-tools{margin-top:14px;display:grid;gap:8px}
+.ti-operation-daily .secondary-tools>details{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 12px;min-width:0}
+.ti-operation-daily .secondary-tools summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--text);font-weight:750;font-size:13px}
+.ti-operation-daily .secondary-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:10px;padding-bottom:11px}
+.ti-operation-daily .secondary-fields label{display:grid;gap:4px;color:var(--text);font-weight:630;min-width:0}
+.ti-operation-daily .secondary-fields :is(input,select){width:100%;min-width:0;min-height:44px;color:var(--ink);font:inherit;padding:7px 8px;border:1px solid var(--line);background:white;border-radius:8px}
+.ti-operation-daily .secondary-actions{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
+.ti-operation-daily .secondary-actions button{min-height:44px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;text-align:left}
+.ti-operation-daily .secondary-actions button[aria-pressed=true]{background:var(--rose);color:var(--wine)}
+.ti-operation-daily .inbox-line{position:relative;display:flex;align-items:center}
+.ti-operation-daily .inbox-line:not(:first-child){border-top:1px solid #eef1f5}
+.ti-operation-daily .inbox-line .row{border-top-color:transparent}
+.ti-operation-daily .inbox-line.drop-active{background:#f9e9e7;border-radius:9px}
+.ti-operation-daily .reorder{display:grid;place-items:center;flex:none;width:24px;min-height:38px;color:#68778b;cursor:grab}
+.ti-operation-daily .reorder svg{width:13px;height:13px}
+.ti-operation-daily .empty{padding:10px 12px;color:var(--muted);font-size:13px}
+.ti-operation-daily .status-notice{padding:9px 11px;border-radius:9px;margin:0 0 9px;background:var(--green-bg);color:var(--green);font-weight:650}
+.ti-operation-daily .status-notice[role=alert]{background:var(--rose);color:var(--wine)}
+.ti-operation-daily .ti-cov-drawer{background:#fff}
+.ti-operation-daily .ti-cov-drawer>header{position:sticky;top:0;background:#fff;z-index:1;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.ti-operation-daily .ti-cov-drawer :is(input:not([type=checkbox]),select,button){min-height:44px}
+.ti-operation-daily .ti-cov-drawer .ti-cov-drawer-block button:not(.ti-cov-quiet){background:var(--brand);color:#fff;padding:7px 10px;border-radius:9px;border:1px solid var(--brand)}
+.ti-operation-daily .ti-cov-drawer .ti-cov-drawer-block button:disabled{opacity:.55}
+.ti-operation-daily .ti-cov-drawer .ti-cov-check{min-height:42px}
+.ti-operation-daily .ti-cov-drawer .ti-cov-team button[aria-pressed=true]{background:var(--rose);border-color:#e6b7b2;color:var(--wine)}
+.ti-operation-daily .calendar .day:disabled{opacity:.42;cursor:default}
+@media(max-width:860px){
+ .ti-operation-daily .intro-side{display:block}
+ .ti-operation-daily .intro-side .tools{position:absolute;top:18px;right:0}
+ .ti-operation-daily .intro h1,.ti-operation-daily .intro p{padding-right:48px;overflow-wrap:anywhere}
+ .ti-operation-daily .intro h1{font-size:clamp(27px,8.5vw,33px)}
+ .ti-operation-daily .jump{min-width:44px;min-height:44px}
+ .ti-operation-daily .calendar{margin-bottom:11px}
+ .ti-operation-daily .calendar .day{height:44px}
+ .ti-operation-daily .reorder{display:none}
+ .ti-operation-daily .ti-cov-drawer{inset:auto 0 0;width:100%;height:min(85dvh,100%);max-height:85dvh;max-width:100%;border-radius:21px 21px 0 0;border:0;padding:14px 16px 18px}
+}
+/* The global product panel adds padding; the approved queue and matrix own it at row level. */
+.ti-operation-daily .maincol>.panel{padding:0}

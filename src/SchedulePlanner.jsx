@@ -8,6 +8,8 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import ScheduleWeekFocus,{ScheduleFocusHeader} from './ScheduleWeekFocus.jsx';
+import {ChevronDown,SlidersHorizontal} from 'lucide-react';
 import './schedule-workspace.css';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import RecurringCoveragePlanning from './RecurringCoveragePlanning.jsx';
@@ -42,6 +44,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [titleDirty,setTitleDirty]=useState(false);
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
+ const [editorVisited,setEditorVisited]=useState(Boolean(initialPlanId));
  const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
  const [approvedLeaves,setApprovedLeaves]=useState([]);
  const [registryState,setRegistryState]=useState({activated:false,registeredCount:0});
@@ -159,8 +162,18 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
- return <section className="ti-roster-planner ti-schedule-workspace">
- <header className="sw-header"><div><h1>Escalas e folgas</h1><small>Planejamento da equipe · 5×2</small></div><div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas</button></div></header>
+ const coverageForDate=chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null;
+ const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
+ return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
+ <ScheduleFocusHeader status={weekStatus}/>
+ {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={chosen}
+  entries={boardEntries} members={people} requirements={coverageRules} policy={effectivePolicy} onChangePeriod={startNew}
+  onOpenCoverage={coverageForDate} busy={busy||loading} loading={!loaded&&loading} error={!loaded?error:''} onRetry={()=>refresh()}/>}
+ <details className="tif-editor" open={initialPlanId?true:undefined} onToggle={e=>{if(e.currentTarget.open)setEditorVisited(true);}}>
+
+  <summary><span><SlidersHorizontal size={19} aria-hidden="true"/> Planejar e gerenciar escalas</span><ChevronDown size={19} aria-hidden="true"/></summary>
+  {(editorVisited||initialPlanId)&&<div className="tif-editor-content">
+  <div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas salvas</button><button type="button" onClick={()=>window.print()}>Imprimir semana / PDF</button></div>
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
@@ -169,7 +182,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
-  loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null}/>}
+  loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={coverageForDate}/>}
  {reinforcementError&&reviewEnabled&&<p role="status">Não foi possível revalidar os reforços. Nenhuma previsão adicional foi creditada. {reinforcementError}</p>}
  {reinforcements.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Reforços integrais {chosen?.status==='published'?'publicados':'aprovados'} · {reinforcements.length}</summary><p>O turno habitual continua na escala. Somente reforços integrais revalidados entram no cálculo essencial; presença e pagamento permanecem separados.</p>{reinforcements.map(r=><article key={r.id} className="ti-schedule-list-item"><strong>{r.date.split('-').reverse().join('/')} · {r.name}</strong><small>{r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</small></article>)}</details>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
@@ -196,7 +209,10 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  {historical.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Histórico de escalas ({historical.length})</summary>
   {historical.map(item=><div key={item.id} className="ti-schedule-list-item"><p><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p><button type="button" disabled={busy} onClick={()=>item.status==='published'?requestWithdrawal(item):changeArchive(item,'scheduleArchive')}>{item.status==='published'?'Retirar do Mural':'Mover para a lixeira'}</button></div>)}
  </details>}
- </div>{error&&loaded&&<p role="alert" className="team-error">{error}</p>}
+ </div>
+  </div>}
+ </details>
+ {error&&loaded&&<p role="alert" className="team-error">{error}</p>}
   {withdrawTarget&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>Retirar do Mural</h2><p>{withdrawTarget.title} · {withdrawTarget.period}. A equipe deixará de ver esta escala oficial; o histórico será preservado.</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
   {confirmationSheet}
  </section>;
