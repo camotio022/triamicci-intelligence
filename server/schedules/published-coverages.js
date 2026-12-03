@@ -21,6 +21,6 @@ export function publishedCoverages(plan,proposals=[],alerts=[],names=new Map()){
   const id='move:'+e.uid+':'+e.date;
   unique.set(id,{id,date:e.date,staffId:e.uid,name:names.get(e.uid)||e.name||'Colaborador',absentId:absent.uid,absentName:names.get(absent.uid)||absent.name||'Colaborador',shift:e.journey.shift,sector:(plan.dailyProgramme||[]).find(r=>r.uid===e.uid&&r.date===e.date)?.sector||null,status:'remanejamento',first:null,second:{start:e.journey.start,end:e.journey.end,breakStart:e.journey.breakStart||null,breakEnd:e.journey.breakEnd||null}});
  }
- for(const r of plan.fixedCoveragePlan||[]){if(r.status!=='fixed_planned'||!r.second||[...unique.values()].some(p=>p.date===r.date&&p.staffId===r.staffId&&p.absentId===r.absentId))continue;const {estimate,reason,...publicRow}=r;unique.set(r.id,publicRow);}
+ for(const r of plan.fixedCoveragePlan||[]){if(r.status!=='fixed_planned'||r.planningState==='dismissed'||!r.second||[...unique.values()].some(p=>p.date===r.date&&p.staffId===r.staffId&&p.absentId===r.absentId))continue;const {estimate,reason,...publicRow}=r;unique.set(r.id,publicRow);}
  return {coverageAssignments:[...unique.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,'pt-BR')),openCoverage:alerts.filter(a=>a.planId===plan.id&&a.status==='open'&&a.date?.startsWith(plan.period+'-')).map(a=>({date:a.date,shift:a.shift,sector:a.sector,reason:a.reason}))};
 }
