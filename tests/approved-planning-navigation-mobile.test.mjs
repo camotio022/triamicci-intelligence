@@ -57,8 +57,8 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
   await vite.listen();
   browser=await chromium.launch({headless:true});
   const base=new URL(vite.resolvedUrls.local[0]);
-  for(const width of [320,390,860,1024,1280,1440]){
-   const mobile=width<=860;
+  for(const width of [320,390,768,900,901,1280,1440]){
+   const mobile=width<=900;
    const page=await browser.newPage({viewport:{width,height:920},isMobile:mobile,hasTouch:mobile});
    page.setDefaultTimeout(9000);
    const calls=[];

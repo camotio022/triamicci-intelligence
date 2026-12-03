@@ -78,7 +78,7 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
  // Coordinate app chrome across mobile platforms. iOS standalone may retain its
  // installation-time native status-bar appearance; never overlay system icons.
  useEffect(()=>{
-  const mobile=window.matchMedia(approvedWorkspace?'(max-width: 860px)':'(max-width: 760px)');
+  const mobile=window.matchMedia('(max-width: 900px)');
   const root=document.documentElement;
   const theme=document.querySelector('meta[name="theme-color"]');
   const initialTheme=theme?.getAttribute('content')||'#f7f8fb';
