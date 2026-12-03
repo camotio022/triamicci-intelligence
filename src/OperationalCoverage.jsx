@@ -47,7 +47,7 @@ function explainTurn(row,impact,intervals){
  return [team,role,skill,interval].filter(Boolean).join(' ');
 }
 
-function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,setSelected,close,renderProposal,onRecordAbsence}){
+function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,setSelected,close,renderProposal,onRecordAbsence,focus}){
  const {row,matches,impact,intervals,recurring}=card;
  const panel=useRef(null);
  const [failure,setFailure]=useState(false);
@@ -59,7 +59,9 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  const person=row.candidates.find(candidate=>candidate.uid===selected);
  const assignment=person&&options(row,person).available?options(row,person).assignment:null;
  const preview=person&&assignment&&projectCoverage(row,matches,intervals,recurring,person);
- const fixed=recurring.find(item=>item.uid===selected);
+ const fixed=recurring.find(item=>item.uid===selected&&(!focus?.absentId||item.forUid===focus.absentId))||recurring.find(item=>item.uid===selected);
+ const focusedPerson=focus?.staffId&&row.candidates.find(item=>item.uid===focus.staffId);
+ const focusedRule=focus?.staffId&&recurring.find(item=>item.uid===focus.staffId&&(!focus.absentId||item.forUid===focus.absentId));
  const estimate=fixed?.paid===false?0:fixed?.paid===null?null:data.individualRates?.[selected]?.amount??data.configuredRates?.[person?.rateRole];
  const partial=assignment&&assignment.second.start!==row.window.start;
  const includedWithoutFee=recurring.filter(item=>item.applied&&item.available&&item.paid===false);
@@ -77,6 +79,8 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
   <header className="ti-cov-row"><div><h2 id="coverage-drawer-title">{sectors[row.sector]} · {shifts[row.shift]}</h2><p>{problems(row,impact)}</p></div><button type="button" className="ti-cov-quiet" onClick={close}>Fechar</button></header>
   <section className="ti-cov-drawer-block ti-cov-turn-summary">
    <h3>Situação do turno</h3>
+   {(focusedPerson||focusedRule)&&<div className="ti-cov-coverage-why"><strong>Substituto indicado: {focusedPerson?.name||focusedRule?.name}</strong><p>O planejamento não autoriza a execução. {focusedPerson&&!options(row,focusedPerson).available?options(row,focusedPerson).reason+'. Selecione uma alternativa compatível ou revise a jornada na escala.':'Revise o horário e a necessidade antes de enviar convite.'}</p></div>}
+   {focus?.staffId&&!focusedPerson&&!focusedRule&&<p role="status">O substituto indicado não está disponível para este turno na revisão atual. Confira as folgas, a função e os horários ou volte à escala.</p>}
    <p>{explanation}</p>
    {check&&<p className="ti-cov-coverage-why">{check}</p>}
    {timingQuestion&&<p className="ti-cov-coverage-why">{timingQuestion}</p>}
@@ -202,7 +206,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   else dayFocus.current=day;
  };
  useEffect(()=>{
-  if(current&&alertFocus.current){setOpened(alertFocus.current);alertFocus.current=null;}
+  if(current&&alertFocus.current){const target=cards.find(c=>c.id===alertFocus.current);const candidate=target?.row.candidates.find(p=>p.uid===focus?.staffId);setSelected(candidate&&options(target.row,candidate).available?candidate.uid:'');setOpened(alertFocus.current);alertFocus.current=null;}
   if(current&&dayFocus.current===current.date){dayHeading.current?.focus();dayFocus.current='';}
  },[current]);
  useEffect(()=>{
@@ -308,7 +312,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
    })}</div>
    </div>
   </div></>}
-  {openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
+  {openedCard&&<CoverageDrawer key={openedCard.id} card={openedCard} data={data} context={current.context} date={date} plan={plan} request={request} run={run} busy={busy} selected={selected} setSelected={setSelected} focus={focus?.date===date&&focus?.sector===openedCard.row.sector&&focus?.shift===openedCard.row.shift?focus:null} close={()=>setOpened(null)} renderProposal={renderProposal} onRecordAbsence={recordAbsence?async payload=>{const response=await recordAbsence(payload);if(response)await evaluate(activeId,date);return response;}:null}/>}
  </section>;
 }
 export {CoveragePolicyForm} from './CoveragePolicyForm.jsx';
