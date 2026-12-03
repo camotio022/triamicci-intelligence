@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useState} from 'react';
+import './coverage-workbench.css';
 import {eligibleSkills} from '../server/team/profile-rules.js';
 import {validateExternalProfessional} from '../server/coverage/external-registry.js';
 
@@ -34,8 +35,8 @@ export default function ExternalCoverageRegistry({request,run,busy,refreshKey}){
   if(!result)return;
   setEditor(null);await refresh();setFeedback(result.message||'Cadastro externo salvo.');
  };
- return <section className="ti-cov-panel" aria-label="Cadastro de profissionais externos">
-  <header className="ti-cov-row"><div><h2>Profissionais externos</h2><p>Cadastro separado da equipe. A disponibilidade só habilita a seleção para um turno; não altera a escala 5×2.</p></div>
+ return <section className="ti-cov-panel ti-cwb-externals" aria-label="Cadastro de profissionais externos">
+  <header className="ti-cov-row ti-cwb-external-head"><div><h2>Profissionais externos</h2><p>Cadastro separado da equipe e da escala 5×2.</p></div>
    {!editor&&<button type="button" disabled={busy} onClick={()=>edit(null)}>Cadastrar externo</button>}
   </header>
   {error&&<p role="alert">{error}</p>}{feedback&&<p role="status">{feedback}</p>}
@@ -50,15 +51,15 @@ export default function ExternalCoverageRegistry({request,run,busy,refreshKey}){
     <label>Situação<select aria-label="Situação" value={editor.status} onChange={e=>change('status',e.target.value)}><option value="active">Ativo</option><option value="inactive">Inativo</option></select></label>
     <label>Contato para convocação (opcional)<input maxLength={120} value={editor.contact||''} onChange={e=>change('contact',e.target.value)}/></label>
    </div>
-   <fieldset><legend>Habilidades e certificações</legend>
-    <div className="ti-cov-fields">{eligibleSkills(editor.sector).map(key=><div key={key}>
+   <fieldset className="ti-cwb-external-fields"><legend>Habilidades e certificações</legend>
+    <div className="ti-cwb-skills">{eligibleSkills(editor.sector).map(key=><div key={key}>
      <label className="ti-cov-check"><input type="checkbox" checked={editor.skills.includes(key)} onChange={e=>setSkill(key,e.target.checked)}/>{label(key)}</label>
      <label className="ti-cov-check"><input type="checkbox" disabled={!editor.skills.includes(key)} checked={editor.certifications.includes(key)} onChange={e=>setCertification(key,e.target.checked)}/>Certificação de {label(key)}</label>
     </div>)}</div>
    </fieldset>
-   <fieldset><legend>Disponibilidade semanal</legend>
+   <fieldset className="ti-cwb-external-fields"><legend>Disponibilidade semanal</legend>
     <p>Um dia sem faixa cadastrada não pode ser selecionado. Informe a pausa apenas se a pessoa não estiver disponível nesse intervalo.</p>
-    {editor.availability.map((slot,i)=><div className="ti-cov-fields" key={i}>
+    {editor.availability.map((slot,i)=><div className="ti-cov-fields ti-cwb-external-slot" key={i}>
      <label>Dia<select aria-label={'Dia da faixa '+(i+1)} value={slot.day} onChange={e=>updateSlot(i,'day',e.target.value)}>{Object.entries(days).map(([k,text])=><option key={k} value={k} disabled={slot.day!==k&&editor.availability.some(a=>a.day===k)}>{text}</option>)}</select></label>
      {Object.entries(axes).map(([k,text])=><label key={k}>{text}<input type="time" required={k==='start'||k==='end'} value={slot[k]||''} onChange={e=>updateSlot(i,k,e.target.value)}/></label>)}
      <button type="button" className="ti-cov-quiet" aria-label={'Remover disponibilidade de '+days[slot.day]} onClick={()=>change('availability',editor.availability.filter((_,j)=>i!==j))}>Remover</button>
@@ -66,7 +67,7 @@ export default function ExternalCoverageRegistry({request,run,busy,refreshKey}){
     <button type="button" className="ti-cov-quiet" disabled={editor.availability.length>=7} onClick={addDay}>Adicionar dia</button>
    </fieldset>
    <footer className="ti-cov-actions"><button type="button" className="ti-cov-quiet" onClick={()=>setEditor(null)}>Cancelar</button><button type="submit" disabled={busy}>Salvar profissional externo</button></footer>
-  </form>:people?.length?<ul className="ti-cov-team">{people.map(person=><li key={person.uid}><div><strong>{person.name}</strong><small>{person.jobTitle} · {sectors[person.sector]} · {person.status==='active'?'Ativo':'Inativo'}</small></div>
+  </form>:people?.length?<ul className="ti-cov-team ti-cwb-external-rows">{people.map(person=><li key={person.uid}><div><strong>{person.name}</strong><small>{person.jobTitle} · {sectors[person.sector]} · {person.status==='active'?'Ativo':'Inativo'}</small></div>
    <button type="button" className="ti-cov-quiet" disabled={busy} onClick={()=>edit(person)} aria-label={'Editar '+person.name}>Editar</button></li>)}</ul>:people&&<p>Nenhum profissional externo cadastrado.</p>}
  </section>;
 }
