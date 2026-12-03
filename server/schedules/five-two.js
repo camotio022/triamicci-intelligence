@@ -66,6 +66,7 @@ export function validateFiveTwoRoster({period, roster, members, complete = false
  if(roster.sundayPolicy!==undefined&&!['replacement','additional'].includes(roster.sundayPolicy))return ['Política de domingo inválida.'];
  if(roster.sundayFixed!==undefined&&(!record(roster.sundayFixed)||Object.entries(roster.sundayFixed).some(([uid,day])=>!ids.has(uid)||!Number.isInteger(day)||day<1||day>6)))return ['Folga fixa da semana do domingo inválida.'];
  if(roster.journeys!==undefined&&!validPlannedJourneys(roster.journeys,period,members))return ['Confira horários, intervalos e revisão das jornadas planejadas.'];
+ if(roster.coverageDecisions!==undefined&&(!record(roster.coverageDecisions)||Object.keys(roster.coverageDecisions).length>1000||Object.entries(roster.coverageDecisions).some(([id,d])=>id.length>300||!record(d)||!['confirmed','dismissed','replaced'].includes(d.state)||d.state==='replaced'&&(typeof d.staffId!=='string'||d.staffId.length>128)||typeof d.fingerprint!=='string'||d.fingerprint.length>2000)))return ['Decisões de cobertura inválidas.'];
  if(!complete) return [];
  return members.flatMap(member => {
   const missing = weeks.filter(week => fiveTwoPair(roster, week, member.uid) === null);

@@ -1,10 +1,12 @@
+import {fixedResponsibilities} from '../schedules/fixed-responsibility.js';
+import {coveragePlanningRows,coverageFinancialSummary} from '../schedules/coverage-contract.js';
 import {projectCoverage,matchesCoverageRevision} from '../../src/coverage-board-state.js';
 import {evaluateOperationalDay} from './operational.js';
 import {policyForSchedule,shiftsOperatingOn} from '../schedules/operating-days.js';
 import {monthDates} from '../schedules/rules.js';
 import {fiveTwoSundays,validateFiveTwoRoster} from '../schedules/five-two.js';
 
-export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[],proposals=[]}){
+export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[],proposals=[],rates={},individualRates={}}){
  const sundays=new Set(fiveTwoSundays(plan.period));
  const rosterPeople=people.filter(person=>person.status==='active');
  const complete=plan.status==='published'||Boolean(plan.roster&&
@@ -15,6 +17,7 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
   grouped.get(entry.date).push(entry);
  }
  const effectivePolicy=policyForSchedule(plan,policy);
+ const fixed=coveragePlanningRows(fixedResponsibilities({period:plan.period,entries:[...(plan.entries||[]),...leaves],people,policy:effectivePolicy,rates,individualRates,proposals:proposals.filter(p=>matchesCoverageRevision(p,plan)||['completed','paid'].includes(p.status))}),plan.roster?.coverageDecisions);
  const days=monthDates(plan.period).map(date=>{
   const entries=grouped.get(date);
   const closed=shiftsOperatingOn(date,effectivePolicy.operatingExceptions).length===0;
@@ -35,5 +38,5 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
 
  });
  const sum=key=>days.reduce((total,day)=>total+day[key],0);
- return {period:plan.period,complete,days,attention:days.filter(day=>day.attention).length,recurringFees:sum('recurringFees'),recurringPendingFees:sum('recurringPendingFees'),recurringUnknownFees:sum('recurringUnknownFees'),extra:complete?sum('extra'):null};
+ return {period:plan.period,complete,days,fixed,financial:coverageFinancialSummary(fixed,proposals,plan.revision),attention:days.filter(day=>day.attention).length,recurringFees:sum('recurringFees'),recurringPendingFees:sum('recurringPendingFees'),recurringUnknownFees:sum('recurringUnknownFees'),extra:complete?sum('extra'):null};
 }

@@ -251,9 +251,9 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   row.candidates.sort((a,b)=>
    Number(b.fitsRole)-Number(a.fitsRole)||
    Number(Boolean(wholeTurnAssignment(row,b)))-Number(Boolean(wholeTurnAssignment(row,a)))||
-   Number(noFeeIds.has(b.uid))-Number(noFeeIds.has(a.uid))||
+   Number(b.scheduled)-Number(a.scheduled)||
    Number(fixedIds.has(b.uid))-Number(fixedIds.has(a.uid))||
-   Number(b.scheduled)-Number(a.scheduled)||a.name.localeCompare(b.name,'pt-BR'));
+   Number(noFeeIds.has(b.uid))-Number(noFeeIds.has(a.uid))||a.name.localeCompare(b.name,'pt-BR'));
  }
  for(const row of shifts) delete row.confirmedPeople;
  const recurringKeys=new Set(recurring.filter(r=>r.applied&&r.paid).map(r=>r.uid+'|'+r.shift));
@@ -314,11 +314,13 @@ export function wholeTurnAssignment(row,candidate){
  if(b<=a)return null;
  if(!candidate.scheduled)return {first:null,second:{start,end}};
  if(!timed(candidate.hours))return null;
- const first={start:candidate.hours.start,end:candidate.hours.end};
+ const first={start:candidate.hours.start,end:candidate.hours.end,...(candidate.hours.breakStart&&candidate.hours.breakEnd?{breakStart:candidate.hours.breakStart,breakEnd:candidate.hours.breakEnd}:{})};
  const begin=minutes(first.start),stop=minutes(first.end);
  if(stop<=begin)return null;
  if(stop>=a&&stop<b&&begin<=a)return {first,second:{start:first.end,end}};
  if(begin===b)return {first,second:{start,end}};
+ // A shift that begins after the target can remain a planning indication,
+ // but must not become an invitation through the forward-coverage workflow.
  return null;
 }
 

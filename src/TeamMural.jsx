@@ -45,10 +45,10 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  useEffect(()=>{setSchedules([]);setDrafts([]);setWithdraw(null);setNotices([]);setStaff([]);setPresence({});setProductionTasks([]);setLoading(true);},[membership?.unitId]);
 
  const live=useUnitLive(membership?.unitId,(_initial,changes)=>Promise.all([
-  !changes||changes.some(x=>['team','schedules','mural'].includes(x))?refresh():true,
+  !changes||changes.some(x=>['team','schedules','mural','coverage'].includes(x))?refresh():true,
   !changes||changes.some(x=>['attendance','team'].includes(x))?refreshPresence():true,
   !changes||changes.includes('production')?refreshProduction():true
- ]),{domains:['attendance','team','schedules','mural','production'],refreshKey:membership.role});
+ ]),{domains:['attendance','team','schedules','mural','production','coverage'],refreshKey:membership.role});
  useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refresh();refreshPresence();refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);return()=>clearInterval(timer)},[refresh,refreshPresence,refreshProduction]);
  const current=useMemo(()=>currentPublishedSchedule(schedules,today),[schedules,today]);
  const selected=expanded===null?current?.id:expanded;

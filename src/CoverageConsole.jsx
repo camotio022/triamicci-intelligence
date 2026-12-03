@@ -1,7 +1,9 @@
+import ExternalCoverageRegistry from './ExternalCoverageRegistry.jsx';
+import {restaurantDay} from '../shared/operation-day.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES,isManagement} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
-import React,{useCallback,useState} from 'react';
+import React,{useCallback,useEffect,useState} from 'react';
 import './coverage.css';
 import PageHeading from './ui/PageHeading.jsx';
 import {matchesCoverageRevision} from './coverage-board-state.js';
@@ -22,7 +24,7 @@ function BoardProposal({item,run,busy}){
  const [note,setNote]=useState(''),[consentEvidence,setConsentEvidence]=useState(''),[legalChecked,setLegalChecked]=useState(false),[consentVerified,setConsentVerified]=useState(false);
  const pending=['pending_approval','pending_acceptance'].includes(item.status);
  return <section className="ti-cov-drawer-block">
-  <h3>{item.name} · {proposalLabels[item.status]||item.status}</h3>
+  <h3>{item.name}{item.external?' · Externo':''} · {proposalLabels[item.status]||item.status}</h3>
   <p>{item.second?.start}–{item.second?.end} · {money(item.fee?.amount??item.practicePayment)}{item.second?.breakStart?' · Pausa '+item.second.breakStart+'–'+item.second.breakEnd:''}</p>
   {pending&&<div className="ti-cov-policy">
    <label>Motivo da decisão<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
@@ -42,6 +44,8 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [requestNotes,setRequestNotes]=useState({});
  const [screen,setScreen]=useState('board');
+ const [historyMonth,setHistoryMonth]=useState(()=>restaurantDay().slice(0,7));
+ const [history,setHistory]=useState([]),[historyStatus,setHistoryStatus]=useState({loading:false,error:''});
  const [impactVersion,setImpactVersion]=useState(0);
  const [settingsTab,setSettingsTab]=useState('calendar'),[addingRequirement,setAddingRequirement]=useState(false);
 
@@ -52,21 +56,34 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  const load=useCallback(async(silent=false)=>{try{const result=await request('dashboard');setData(result);setImpactVersion(v=>v+1);if(!silent){setRatesEdit(result.rates);setIndividual(result.individualRates||{});setPayrollDays(result.payroll?.daysAfter??'');setRequirements(result.requirements||[]);}setError('')}catch(e){setError(e.message)}},[]);
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['coverage','team','schedules'],refreshKey:membership.role});
 
+ useEffect(()=>{
+  if(screen!=='history'||!historyMonth)return;
+  let active=true;setHistoryStatus({loading:true,error:''});setHistory([]);
+  request('history',{period:historyMonth}).then(result=>{if(active){setHistory(result.proposals||[]);setHistoryStatus({loading:false,error:''});}})
+   .catch(error=>{if(active)setHistoryStatus({loading:false,error:error.message});});
+  return ()=>{active=false;};
+ },[screen,historyMonth,impactVersion]);
  const run=async(fn)=>{setBusy(true);setError('');setNotice('');try{const d=await fn();setNotice(d.message);await load(true);return d}catch(e){setError(e.message)}finally{setBusy(false)}};
  if(!MANAGEMENT_ROLES.includes(membership.role))return <p>Somente a gerência consulta esta área.</p>;
  return <section className="ti-coverage">
  <PageHeading title="Cobertura" actions={<nav className="ti-cov-page-tabs" aria-label="Áreas de cobertura">
-  {[['board','Quadro'],['history','Pendências e histórico'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
+  {[['board','Quadro'],['history','Pendências e histórico'],['external','Profissionais externos'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
    <button type="button" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}>{label}</button>)}
  </nav>}/>
  <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} showImpact={screen==='board'} impactVersion={impactVersion}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}
   preferenceKey={'ti:coverage-board:'+userId+':'+membership.unitId} renderProposal={item=><BoardProposal key={item.id} item={item} run={run} busy={busy}/>}/></div>
  {error&&<p role="alert" className="team-error">{error}</p>}{notice&&<p role="status" className="team-notice">{notice}</p>}
+ {screen==='external'&&<ExternalCoverageRegistry request={request} run={run} busy={busy} refreshKey={impactVersion}/>}
  {screen==='history'&&<section className="ti-cov-panel ti-cov-secondary" aria-label="Pendências e histórico">
  <details className="ti-cov-panel"><summary>Solicitações da equipe</summary><p>Aprovar a solicitação não altera automaticamente a escala publicada.</p>{!(data?.staffRequests||[]).some(x=>x.status==='pending')?<p>Nenhuma solicitação aguardando decisão.</p>:(data.staffRequests||[]).filter(x=>x.status==='pending').map(item=><article key={item.id} className="ti-cov-result"><strong>{item.name} · {item.date} · {item.kind==='swap'?'Troca de turno':'Cobertura'}</strong><p>{item.reason}</p><label>Justificativa da decisão<textarea minLength={8} maxLength={500} value={requestNotes[item.id]||''} onChange={e=>setRequestNotes(old=>({...old,[item.id]:e.target.value}))}/></label><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'approved',note:requestNotes[item.id].trim()}))}>Aprovar solicitação</button><button type="button" disabled={busy||(requestNotes[item.id]||'').trim().length<8} onClick={()=>run(()=>request('decideStaffRequest',{requestId:item.id,decision:'rejected',note:requestNotes[item.id].trim()}))}>Recusar</button></article>)}</details>
- <details className="ti-cov-panel"><summary>Histórico de convites</summary>
- {(data?.proposals||[]).map(item=><article className="ti-cov-proposal" key={item.id}><div><strong>{item.name}</strong><span>{item.date} · {proposalLabels[item.status]||item.status}{!matchesCoverageRevision(item,data?.plans?.find(p=>p.id===item.planId))?' · Revisão anterior':''}</span></div></article>)}
+ <details className="ti-cov-panel" open><summary>Histórico de convites e pagamentos</summary>
+ <label>Mês do histórico<input type="month" value={historyMonth} onChange={e=>setHistoryMonth(e.target.value)}/></label>
+ {historyStatus.loading&&<p role="status">Carregando histórico…</p>}
+ {historyStatus.error&&<p role="alert">{historyStatus.error}</p>}
+ {!historyStatus.loading&&!historyStatus.error&&historyMonth&&!history.length&&<p>Nenhuma cobertura neste mês.</p>}
+ {history.map(item=><article className="ti-cov-proposal" key={item.id}><div><strong>{item.name}</strong><span>{item.date}{item.external?' · Externo':''} · {proposalLabels[item.status]||item.status}{!matchesCoverageRevision(item,data?.plans?.find(p=>p.id===item.planId))?' · Revisão anterior':''}</span>
+ <CoverageSettlement proposal={item} busy={busy} run={run} request={request}/></div></article>)}
  </details>
  </section>}
  <section hidden={screen!=='settings'} className="ti-cov-settings" aria-label="Configurações da cobertura">

@@ -14,3 +14,11 @@ test('published remanejamento identifies absent colleague and does not duplicate
  const result=publishedCoverages(record);
  assert.equal(result.coverageAssignments[0].status,'remanejamento');assert.equal(result.coverageAssignments[0].absentName,'Ausente');
 });
+
+test('external approvals from before publication need a revalidated snapshot',()=>{
+ const external={...proposal,external:true,decidedAt:'2026-12-03T13:00:00Z'};
+ const record={...plan,publishedAt:'2026-12-03T14:00:00Z'};
+ assert.equal(publishedCoverages(record,[external]).coverageAssignments.length,0);
+ assert.equal(publishedCoverages({...record,coverageReinforcements:[{id:external.id}]},[external]).coverageAssignments.length,1);
+ assert.equal(publishedCoverages(record,[{...external,decidedAt:'2026-12-03T15:00:00Z'}]).coverageAssignments.length,1);
+});

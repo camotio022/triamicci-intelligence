@@ -14,7 +14,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs tests/five-two-replacement.test.mjs tests/schedule-essential-coverage.test.mjs
+      - run: node --test tests/coverage-contract.test.mjs tests/coverage-month.test.mjs tests/coverage-board-state.test.mjs tests/operational-coverage.test.mjs tests/five-two-replacement.test.mjs tests/schedule-essential-coverage.test.mjs tests/published-coverages.test.mjs tests/external-registry.test.mjs tests/external-assignment.test.mjs tests/generate-month-coverage.test.mjs
       - run: npm run test:rules
       - run: npm run build
 
@@ -33,5 +33,5 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: node --test tests/schedule-board-mobile.test.mjs tests/coverage-interface-mobile.test.mjs tests/recurring-coverage-mobile.test.mjs
-      - run: npx firebase emulators:exec --project demo-triamicci-v31 --only auth,firestore "node --test --test-concurrency=1 tests/v4-emulator.test.mjs tests/unit-management-emulator.test.mjs tests/master-registry-emulator.test.mjs tests/recurring-coverage-emulator.test.mjs tests/v4-mobile.test.mjs"
+      - run: node --test tests/schedule-board-mobile.test.mjs tests/coverage-interface-mobile.test.mjs tests/recurring-coverage-mobile.test.mjs tests/external-registry-mobile.test.mjs
+      - run: npx firebase emulators:exec --project demo-triamicci-v31 --only auth,firestore "node --test --test-concurrency=1 tests/v4-emulator.test.mjs tests/unit-management-emulator.test.mjs tests/master-registry-emulator.test.mjs tests/recurring-coverage-emulator.test.mjs tests/external-coverage-emulator.test.mjs tests/v4-mobile.test.mjs"

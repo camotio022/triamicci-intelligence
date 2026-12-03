@@ -2,6 +2,8 @@ export const coverageColumns = {needs:'Precisa resolver',waiting:'Aguardando',re
 export const coverageCardId = row => row.sector+':'+row.shift;
 const pending = new Set(['pending_acceptance','pending_approval']);
 const approved = new Set(['approved','completed','paid']);
+const verifiedExternal = proposal=>proposal.external===true&&proposal.consentVerified===true&&proposal.legalReviewConfirmed===true&&
+ proposal.externalFit?.uid===proposal.staffId&&proposal.externalFit||null;
 // Legacy records can still be viewed. An explicit obsolete revision never covers the new plan.
 export const matchesCoverageRevision=(proposal,plan)=>proposal.planRevision==null||plan?.revision==null||proposal.planRevision===plan.revision;
 
@@ -16,7 +18,7 @@ export function remainingCoverageIntervals(row,matches,intervals){
   const workers=new Set(interval.uids);
   for(const proposal of matches){
    if(!approved.has(proposal.status)||workers.has(proposal.staffId))continue;
-   const person=candidates.get(proposal.staffId);
+   const person=verifiedExternal(proposal)||(!proposal.external&&candidates.get(proposal.staffId));
    if(!person||person.sector!==interval.sector||interval.skill&&!(person.certifications||[]).includes(interval.skill))continue;
    const start=proposal.actualStart||proposal.second?.start,end=proposal.actualEnd||proposal.second?.end;
    if(!clock(start)||!clock(end)||start===end)continue;
@@ -48,8 +50,9 @@ export function projectCoverage(row, matches, intervals, recurring, extraCandida
  let added=0, roleGap=row.roleGap, skillGap=row.skillGap;
  const credit=(proposal,person)=>{
   const start=proposal.actualStart||proposal.second?.start, end=proposal.actualEnd||proposal.second?.end;
-  if(!person||people.has(person.uid)||!row.window||!start||!end||end<row.window.end||
-   (start>row.window.start&&(!proposal.coveredStart||proposal.actualStart&&proposal.actualStart>proposal.second?.start)))return;
+  const window=row.window||(verifiedExternal(proposal)&&proposal.window);
+  if(!person||people.has(person.uid)||!window||!start||!end||end<window.end||
+   (start>window.start&&(!proposal.coveredStart||proposal.actualStart&&proposal.actualStart>proposal.second?.start)))return;
   people.add(person.uid);
   const resolvesHeadcount=proposal.headcountGap===undefined?person.countsForMinimum:Boolean(proposal.headcountGap&&person.countsForMinimum);
   const resolvesRole=proposal.roleGap===undefined?person.matchesRole:Boolean(proposal.roleGap&&person.matchesRole);
@@ -59,7 +62,7 @@ export function projectCoverage(row, matches, intervals, recurring, extraCandida
   if(resolvesSkill)skillGap=Math.max(0,skillGap-1);
  };
  for(const proposal of matches.filter(item=>approved.has(item.status))){
-  credit(proposal,row.candidates.find(candidate=>candidate.uid===proposal.staffId));
+  credit(proposal,verifiedExternal(proposal)||(!proposal.external&&row.candidates.find(candidate=>candidate.uid===proposal.staffId)));
  }
  if(extraCandidate&&!people.has(extraCandidate.uid)){
   if(extraCandidate.countsForMinimum)added++;
@@ -69,7 +72,7 @@ export function projectCoverage(row, matches, intervals, recurring, extraCandida
  const count=row.count+added, headcountGap=row.minimum===null?0:Math.max(0,row.minimum-count);
  // Interval and station requirements remain open until backed by staffing evidence.
  const remainingIntervals=remainingCoverageIntervals(row,matches,intervals);
- const open=Boolean(headcountGap||roleGap||skillGap||row.uncertain||remainingIntervals.length||recurring.some(item=>!item.available&&!people.has(item.uid)));
+ const open=Boolean(headcountGap||roleGap||skillGap||row.uncertain||remainingIntervals.length||recurring.some(item=>!item.available&&!people.has(item.uid)&&!matches.some(p=>approved.has(p.status)&&p.absentId===item.forUid&&people.has(p.staffId))));
  const waiting=matches.filter(item=>pending.has(item.status));
  return {count,headcountGap,roleGap,skillGap,remainingIntervals,open,waiting,column:open?(waiting.length?'waiting':'needs'):'resolved'};
 }

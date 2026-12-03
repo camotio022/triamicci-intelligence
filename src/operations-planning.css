@@ -147,3 +147,24 @@
 .ti-current-draft{gap:6px;margin-bottom:12px}.ti-current-draft small{color:#617080}.ti-recurring-review{margin-bottom:14px}.ti-recurring-review-list{display:grid;gap:6px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}.ti-recurring-review-list .ti-schedule-list-item{padding:9px 4px}.ti-recurring-review-list .ti-schedule-list-item>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.ti-recurring-review-list p{margin:0}.ti-recurring-state{font-size:12px;font-weight:700;color:#5e6875}.ti-recurring-state[data-state=ready],.ti-recurring-state[data-state=scheduled]{color:#087443}.ti-recurring-state[data-state=blocked]{color:#925016}.ti-recurring-filters{display:flex;flex-wrap:wrap;gap:5px}.ti-recurring-filters button{min-height:34px;padding:6px 10px}.ti-recurring-filters button[aria-pressed=true]{border-color:#087443;background:#e9f5ee;color:#087443}.ti-planning-card label.ti-recurring-confirm{display:flex;flex-direction:row;align-items:center;gap:10px}.ti-planning-card input[type=checkbox]{width:18px;height:18px;min-height:0;min-width:18px;padding:0;flex-shrink:0;accent-color:#087443}.ti-recurring-review-list:empty{display:none}
 
 .ti-recurring-hours{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:8px;border:1px solid #e1e6eb;border-radius:8px;background:#f6f8fa;font-size:12px}.ti-recurring-hours small{flex-basis:100%}.ti-recurring-hours strong{font-size:12px}.ti-recurring-review-list button{justify-self:start;font-size:12px;min-height:34px}.ti-recurring-state[data-state=extra_review]{color:#075a32}
+
+/* Unified recurring coverage cards */
+.ti-recurring-review .ti-coverage-intro{color:#617080;font-size:13px}
+.ti-coverage-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.ti-coverage-summary>div{display:grid;align-content:start;gap:5px;padding:12px;border:1px solid #e1e6eb;background:#f7f9f8;border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.ti-coverage-summary strong{font-size:clamp(16px,2vw,23px);color:#087443}
+.ti-coverage-summary small,.ti-coverage-card small{display:block;color:#617080;font-size:12px}
+.ti-recurring-review-list.ti-coverage-unified{max-height:560px;gap:9px;padding:4px;align-content:start}
+.ti-coverage-date{font-size:12px;text-transform:capitalize;color:#617080;margin:10px 0 0;font-weight:600}
+.ti-coverage-card{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere;padding:14px;border:1px solid #e1e6eb;border-radius:12px;background:#fff}
+.ti-coverage-card-head,.ti-coverage-card-status{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ti-coverage-card-head>div{display:grid;gap:4px;min-width:0}
+.ti-coverage-price{text-align:right;color:#087443}
+.ti-coverage-card-status{align-items:center}
+.ti-coverage-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px solid #e9edef;padding-top:10px}
+.ti-coverage-slots>div{display:grid;gap:4px;min-width:0}
+.ti-coverage-card-details{border-top:1px solid #e9edef;padding-top:8px}
+.ti-coverage-card-details summary{font-size:13px;color:#617080;cursor:pointer}
+.ti-coverage-card-details[open]{display:grid;gap:8px}
+.ti-coverage-card-details[open]>p{margin:6px 0;font-size:13px}
+@media(max-width:480px){.ti-coverage-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ti-coverage-summary>div:last-child{grid-column:1/-1}.ti-coverage-card{padding:10px}.ti-coverage-card-status{flex-wrap:wrap}.ti-coverage-slots strong{font-size:13px}}

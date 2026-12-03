@@ -47,3 +47,15 @@ test('approved coverage resolves only intervals with verified availability and s
  assert.equal(projectCoverage(target,[documented],[interval,{...interval,skill:'chapa'}],[]).column,'needs');
  assert.equal(projectCoverage(target,[documented], [{...interval,uids:['a','b','cook'],minimum:4}],[]).column,'needs');
 });
+
+test('only verified external coverage counts and its break leaves the interval open',()=>{
+ const row={sector:'cozinha',shift:'noite',window:{start:'12:56',end:'22:20'},minimum:1,count:0,roleGap:1,skillGap:0,candidates:[]};
+ const intervals=[{sector:'cozinha',start:'15:15',end:'15:30',minimum:1,deficit:1,uids:[]}];
+ const proposal={staffId:'outside',external:true,operational:true,status:'approved',roleGap:true,headcountGap:true,
+  second:{...row.window,breakStart:'15:00',breakEnd:'16:00'},externalFit:{uid:'outside',sector:'cozinha',matchesRole:true,countsForMinimum:true}};
+ assert.equal(projectCoverage(row,[proposal],intervals,[]).roleGap,1);
+ const verified={...proposal,consentVerified:true,legalReviewConfirmed:true};
+ assert.equal(projectCoverage(row,[verified],intervals,[]).roleGap,0);
+ assert.equal(projectCoverage(row,[verified],intervals,[]).remainingIntervals.length,1);
+ assert.equal(projectCoverage(row,[{...verified,actualStart:'14:10'}],intervals,[]).roleGap,1);
+});
