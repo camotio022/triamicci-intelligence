@@ -12,7 +12,8 @@ test('labels: search and area filters only affect displayed records',()=>{
  assert.match(src,/visibleLabels\.length\} de \{labels\.length\} etiquetas carregadas/);
 });
 test('labels: audit, printing and issuance continue to use original records',()=>{
- assert.match(src,/call\('labels','issue',\{\.\.\.form,quantity:Number\(form\.quantity\)\}\)/);
+ assert.match(src,/call\('labels','issue',\{\.\.\.form,unit:form\.quantityUnit,quantity:Number\(form\.quantity\)\}\)/);
+ assert.match(src,/if\(blocker\|\|!ready\|\|loading\)return/);
  assert.match(src,/call\('labels','replace',changing\)/);
  assert.match(src,/call\('labels','history',\{id\}\)/);
  assert.match(src,/labels\.find\(x=>x\.id===printId\)/);

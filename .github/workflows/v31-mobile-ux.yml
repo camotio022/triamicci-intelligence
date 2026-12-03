@@ -26,3 +26,7 @@ jobs:
         run: node --test tests/team-today-mobile.test.mjs
       - name: Verificar a consistência visual de Insumos, Jornadas e Recebimento
         run: node --test --test-concurrency=1 tests/audit-lote01-mobile.test.mjs tests/catalog-audit-mobile.test.mjs tests/journeys-audit-mobile.test.mjs tests/receiving-audit-mobile.test.mjs
+      - name: Verificar os sete fluxos do segundo lote visual
+        run: node --test tests/audit-lote02-mobile.test.mjs
+      - name: Verificar o Card da Semana e exportação PNG
+        run: node --test tests/weekly-card-mobile.test.mjs

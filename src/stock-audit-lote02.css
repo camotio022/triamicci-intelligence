@@ -1,0 +1,76 @@
+/* Audit batch 02: scoped components only; the shared app shell and controls are unchanged. */
+.l2-stock-hero{--l2-brand:#a71916;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:clamp(12px,2vw,20px);border:1px solid #dce4ec;border-inline-start:4px solid var(--l2-brand);border-radius:14px;background:#fff;min-width:0}
+.l2-stock-hero .ti-page-heading__copy{flex:1 1 215px;min-width:0}
+.l2-stock-hero h1{font-size:clamp(1.42rem,3vw,2.05rem);line-height:1.13;margin:0;letter-spacing:-.035em;overflow-wrap:anywhere}
+.l2-stock-hero .eyebrow{color:var(--l2-brand);font-size:.66rem;font-weight:800;letter-spacing:.09em;margin:0 0 5px}
+.l2-stock-hero .ti-page-heading__description{font-size:.84rem;color:#536379;margin:5px 0 0;line-height:1.4}
+.l2-stock-hero .ti-page-heading__actions{flex:0 0 auto;max-width:100%}
+.l2-stock-refresh,.l2-quiet-button,.l2-shortcuts button{border:1px solid #dce4ec;border-radius:9px;background:#fff;color:#35465c;min-height:40px;padding:7px 10px;font:inherit;font-size:.78rem;font-weight:750;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.l2-stock-refresh,.v3-page .l2-stock-refresh,.l2-labels .l2-stock-refresh{color:#a71916;background:#fff8f7;border-color:#eacbca}
+.l2-stock-refresh:disabled{opacity:.62;cursor:wait}
+.l2-stock-hub,.l2-stock-physical,.l2-labels,.l2-history-page{min-width:0}
+.l2-stock-hub .ti-v4-stock-nav,.l2-stock-hub .ti-v4-stock-subnav,.l2-shortcuts{display:flex;flex-wrap:wrap;gap:6px}
+.l2-stock-hub .ti-v4-stock-nav>.ti-v4-stock-group{flex:0 1 auto;min-height:40px}
+.l2-stock-hub .ti-v4-stock-subnav>button{min-height:38px}
+.l2-stock-hub .ti-v4-stock-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+.l2-stock-hub .ti-v4-stock-overview .v3-card,.l2-storage-locations,.l2-conference-list{min-width:0;border:1px solid #dce4ec;border-radius:13px;background:#fff;padding:13px}
+.l2-hub-side{min-width:0;display:grid;gap:12px}
+.l2-hub-other{grid-column:1/-1}
+.l2-hub-link{display:grid;width:100%;text-align:left;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;min-height:46px;padding:7px;border:0;border-bottom:1px solid #e8edf3;background:#fff;color:#182638;cursor:pointer;border-radius:6px}
+.l2-hub-link:last-child{border-bottom:0}.l2-hub-link:focus-visible,.l2-hub-link:hover{background:#fff5f5}.l2-hub-link small{display:block;color:#536379;font-size:.74rem;margin-top:2px}
+.l2-icon{display:grid;place-items:center;width:33px;height:33px;border-radius:8px;color:#a71916;background:#f9eeee}
+.l2-storage-columns,.l2-conference-columns,.l2-inventory-columns{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:13px;min-width:0}
+.l2-storage-locations>h2{font-size:1.06rem;margin:0 0 4px}.l2-storage-locations>p{margin:0 0 10px;color:#536379;font-size:.8rem}
+.l2-storage-locations .ti-storage-card{box-shadow:none;border-color:#e4eaf0}
+.l2-storage-count-panel.ti-storage-sheet{width:100%;max-width:none;max-height:none;padding:13px;border:1px solid #dce4ec;border-radius:13px;box-shadow:none;background:white}
+.l2-storage-count-panel .ti-storage-sheet-head{flex-wrap:wrap;gap:8px}.l2-storage-count-panel .ti-storage-count-list{max-height:none;overflow:visible}
+.l2-storage-count-panel .ti-storage-count-row{grid-template-columns:minmax(0,1fr) minmax(60px,85px) auto;padding-inline:0}.l2-storage-count-panel .ti-storage-count-row input{min-width:0}.l2-storage-count-panel .ti-storage-availability-actions{grid-column:1/-1;justify-self:start}
+.l2-conference{max-width:none;width:100%;min-width:0}.l2-conference-columns>*{min-width:0}.l2-conference-list{display:grid;gap:12px}.l2-conference-list>section:empty{display:none}
+.l2-conference .conference-list article{min-width:0}.l2-conference .conference-main-count{min-width:0}.l2-conference-item{min-width:0}.l2-conference-item .conference-progress{margin-bottom:9px}
+.l2-conference-item .conference-count-form,.l2-conference-item .conference-controls{min-width:0;max-width:100%}
+.l2-inventory-columns>.ti-inventory-v4-report{order:0}.l2-inventory-review{min-width:0;display:grid;gap:12px}.l2-inventory-review .ti-inventory-v4-summary{order:0}.l2-inventory-review .ti-v4-inventory-today{order:1}.l2-inventory-review .ti-inventory-v4-filters{flex-wrap:wrap}
+.l2-labels [hidden]{display:none!important}.l2-labels-nav{margin-block:10px}.l2-labels-nav button[aria-pressed=true]{color:#a71916;background:#fff2f1;border-color:#ebcdca}.l2-labels-grid{align-items:start}.l2-labels-records .ti-labels-counter:empty{display:none}
+.l2-labels.l2-labels-records .l2-labels-grid{grid-template-columns:minmax(0,1fr)}.l2-label-eligibility{grid-column:1/-1;display:grid;gap:6px}.l2-label-eligibility p{margin:0;padding:8px 10px;background:#fff4e2;color:#65401c;border-radius:8px;font-size:.8rem}
+.l2-stock-physical .ti-stock-overview{margin:0}.l2-stock-physical .ti-stock-overview button{min-width:0;padding-inline:7px}.l2-stock-physical .ti-stock-overview button span{overflow-wrap:anywhere}.l2-stock-physical .inventory-list-header{margin-top:7px}.l2-stock-physical .inventory-actions{margin:0}
+.l2-stock-physical .ti-stock-item-total>strong{font-size:.9rem}.l2-stock-physical .ti-stock-day-label{margin:0}
+.l2-history .ti-history-tools{padding:10px;border-radius:10px;border:1px solid #e3eaf1;background:#f9fbfd;display:grid;gap:7px;min-width:0}
+.l2-history .ti-history-toolbar,.l2-history .ti-history-periods{flex-wrap:wrap}.l2-history .ti-history-period{margin:0}.l2-history .ti-history-banner>svg,.l2-history .ti-history-banner small{display:none}.l2-history .ti-history-record-meta{min-width:0;flex-wrap:wrap}
+.l2-history .ti-history-expanded{overflow-wrap:anywhere}.l2-history-page>.receiving-card{padding:13px;min-width:0}
+@media(min-width:1050px){
+ .l2-conference-focused .l2-conference-columns,.l2-storage-count-open,.l2-inventory-columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .l2-conference-focused .l2-conference-list{grid-column:1;grid-row:1}.l2-conference-focused .l2-conference-item{grid-column:2;grid-row:1}
+ .l2-storage-count-open .ti-storage-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1049px){
+ .l2-conference-focused .l2-conference-list,.l2-stock-hub.l2-count-open>.v3-head,.l2-stock-hub.l2-count-open>.ti-v4-stock-nav,.l2-stock-hub.l2-count-open>.ti-v4-stock-subnav{display:none}
+ .l2-storage-count-open .l2-storage-locations{display:none}
+ .l2-conference .conference-count-form{margin-inline:0}
+}
+@media(max-width:720px){
+ .l2-stock-hub .ti-v4-stock-overview{grid-template-columns:minmax(0,1fr);gap:10px}.l2-stock-hub .ti-v4-stock-overview-stats button{min-width:0;padding:6px}.l2-stock-hub .ti-v4-stock-overview-stats span{font-size:.67rem}
+ .l2-stock-hub .ti-v4-stock-nav>.ti-v4-stock-group,.l2-stock-hub .ti-v4-stock-subnav>button,.l2-shortcuts button,.l2-stock-refresh,.l2-quiet-button{min-height:44px}
+ .l2-labels-issue .l2-label-records{display:none}.l2-labels-grid{grid-template-columns:minmax(0,1fr)}
+ .l2-history .ti-history-toolbar{gap:8px}.l2-history .ti-history-search{flex:1 1 100%}
+}
+@media(max-width:410px){
+ .l2-stock-hero .ti-page-heading__copy{flex-basis:100%}.l2-stock-hero .ti-storage-create{font-size:.76rem}
+ .l2-storage-count-panel .ti-storage-count-row{grid-template-columns:minmax(0,1fr) auto}.l2-storage-count-panel .ti-storage-count-row>div:first-child{grid-column:1/-1}
+ .l2-history .ti-history-period{display:flex;flex-wrap:wrap}.l2-history .ti-history-period label{flex:1 1 106px;min-width:0}
+}
+/* Local layout overrides for existing shell and component breakpoints. */
+.main-content>.l2-stock-hub>.v3-head.l2-stock-hero{padding:clamp(12px,2vw,20px);margin-bottom:0}
+.l2-stock-hub>.v3-head.l2-stock-hero{flex-direction:row;flex-wrap:wrap;align-items:center}
+.l2-stock-hub>.v3-head .ti-page-heading__actions{position:static;inset:auto;max-width:100%;margin:0;overflow:visible}
+.l2-stock-hub .ti-v4-stock-nav>.ti-v4-stock-group{padding-inline:10px}
+.l2-history .ti-history-tools>.ti-history-toolbar{display:flex;min-width:0;width:100%}
+.l2-history .ti-history-tools .ti-history-search{box-sizing:border-box;min-width:0;width:auto;max-width:100%}
+.l2-history .ti-history-tools .ti-history-search input{width:0;min-width:0;flex:1 1 0%}
+.l2-history .ti-history-tools .ti-history-periods,.l2-stock-physical .ti-stock-filters{flex-wrap:wrap;overflow:visible}
+.ti-storage-sheet.l2-storage-count-panel .ti-storage-sheet-head>button{width:auto;height:auto;min-height:40px;padding:6px 10px;white-space:nowrap;border-radius:8px}
+.l2-conference .conference-heading h1,.l2-storage-count-panel .ti-storage-sheet-head h2{scroll-margin-block-start:100px}
+@media(max-width:720px){
+ .l2-history .ti-history-tools>.ti-history-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
+ .l2-history .ti-history-tools .ti-history-search{width:100%;max-width:100%;justify-self:stretch}
+}
+
+.l2-conference>.conference-heading{justify-content:flex-start}

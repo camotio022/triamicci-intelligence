@@ -1,3 +1,4 @@
+import PageHeading from './ui/PageHeading.jsx';
 import {historyQuantity} from './operation-time.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
@@ -106,11 +107,8 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
  .filter(x=>!initialProductId||x.productId===initialProductId||x.kind==='production'&&x.items?.some(i=>i.productId===initialProductId));
  if(mode==='receive')return <section className="receiving-page receiving-audit">{status&&<p role="status">{status}</p>}<KitchenV3Workflows standalone kind="receive" approvedReceipts={history.receipts} products={operational.products} orders={operational.orders} membership={membership} initialProductId={initialProductId} onChange={load} onConfigure={()=>window.dispatchEvent(new CustomEvent('ti-navigate',{detail:'kitchen-v3'}))}/></section>;
  if(mode==='count'&&!canReceive)return <section className="ti-premium-card"><h2>Contagem oficial</h2><p>A contagem física que altera saldos é restrita à gestão. Comunique divergências pela Central de Insumos.</p></section>;
- return <section className="receiving-page">
-  <p className="eyebrow">OPERAÇÃO · FIREBASE · {membership.unitId}</p>
-  <h1>{mode==='history'?'Histórico da operação':mode==='receive'?'Recebimento de mercadorias':'Contagem diária — reserva e giro'}</h1>
-  <p>{mode==='history'?'Recebimentos, produções, contagens, transferências e saídas, com data e responsável.':mode==='receive'?'Registre a mercadoria conferida com a quantidade física efetivamente recebida.':
-    'Informe o estoque físico encontrado em cada área; confira o histórico antes de salvar.'}</p>
+ return <section className={'receiving-page'+(mode==='history'?' l2-history-page':'')}>
+  <PageHeading className="l2-stock-hero" eyebrow={'CONSULTAS · '+membership.unitId.toUpperCase()} title={mode==='history'?'Histórico da operação':'Contagem diária — reserva e giro'} description={mode==='history'?'Encontre recebimentos, contagens e movimentações por período ou produto.':'Informe o estoque físico encontrado em cada área; confira o histórico antes de salvar.'}/>
   <div className="receiving-notice">Cada operação mantém data e responsável. Após a primeira contagem, as movimentações atualizam o saldo. Quantidades antigas sem conferência ficam separadas; lotes com pendência precisam de revisão da gestão.</div>
   {mode==='history'?null:mode==='receive'&&!canReceive?<p>Somente administrador ou gerente pode registrar recebimentos.</p>:
   <form className={mode==='receive'?'ti-receive-form':'receiving-card'} onSubmit={submit}>
@@ -170,7 +168,7 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
     {lots.map(x=><tr key={x.id}><td>{x.lot}</td><td>{x.expiryDate}</td><td>{qty(x.receivedQuantity)} {x.unit}</td><td>{Number.isFinite(x.availableQuantity)?qty(x.availableQuantity)+' '+x.unit:'A conferir'}</td></tr>)}
    </tbody></table></div>
   </section>}
-  <section className="receiving-card"><TriamicciHistory title="Histórico de operações" records={rows}
+  <section className="receiving-card"><TriamicciHistory compact={mode==='history'} title="Histórico de operações" records={rows}
     getTitle={r=>r.productName||r.recipeName||(r.productId?'Produto · '+r.productId:'Produto sem identificação no registro')} getDate={r=>r.at}
     getBadge={r=>({receive:'Recebimento',count:'Contagem',dispatch:'Saída',transfer:'Transferência',production:'Produção'})[r.kind]||'Operação'}
     getQuantity={r=>historyQuantity(r.kind==='receive'?r.physicalQuantity:r.kind==='count'?(r.total??(Number.isFinite(r.reserve)&&Number.isFinite(r.rotation)?r.reserve+r.rotation:null)):r.kind==='production'?r.portions:r.quantity,r.kind==='production'?r.outputUnit||'porcao':r.unit)}
