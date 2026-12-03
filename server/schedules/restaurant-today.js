@@ -43,3 +43,39 @@ export function liveShiftState({day,clock,employee={},attendance=null,entry=null
  const badge=extended?'Prorrogação declarada':pendingExit?'Saída não confirmada':actual==='finished'?'Saída registrada':actual==='absent'?'Ausência confirmada':actual==='on_break'?'Intervalo declarado':verified?'Presença validada':actual==='working'?'Entrada declarada':'Previsto';
  return {start,end,source,label,badge,active,pendingExit,extended,attendanceStatus:actual,declared:Boolean(actual&&actual!=='absent'),verified,due,ended,upcoming:!actual&&from!==null&&current!==null&&!due&&!ended};
 }
+
+ // Freeze the published programme separately from draft entries, which remain
+ // the canonical 5x2 reconciliation input. Never infer missing legacy hours.
+export function publishedDailySnapshot(entries,people,policy={}){
+ const byId=new Map(people.flatMap(p=>[[p.uid,p],...(p.accountUid?[[p.accountUid,p]]:[])]));
+ return entries.filter(e=>e.type==='work').map(e=>{
+  const p=byId.get(e.uid),profile=p?.professional||p||{};
+  const weekday=['dom','seg','ter','qua','qui','sex','sab'][new Date(e.date+'T12:00:00Z').getUTCDay()];
+  const day=(policy.holidays||[]).includes(e.date)?'dom':weekday;
+  const shift=e.journey?.shift||e.shift||profile.shift||null;
+  const slot=e.journey||profile.availability?.find(x=>x.day===day);
+  const valid=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+  return {uid:e.uid,date:e.date,shift,sector:e.sector||profile.sector||null,
+   name:p?.name||e.name||'Colaborador',start:valid(slot?.start)?slot.start:null,end:valid(slot?.end)?slot.end:null,
+   breakStart:valid(slot?.breakStart)?slot.breakStart:null,breakEnd:valid(slot?.breakEnd)?slot.breakEnd:null};
+ });
+}
+export function currentPublishedSchedule(schedules,day){
+ return (schedules||[]).filter(s=>s.status==='published'&&!s.archivedAt&&s.period===day.slice(0,7))
+  .sort((a,b)=>String(b.publishedAt||'').localeCompare(String(a.publishedAt||''))||(b.revision||0)-(a.revision||0)||String(a.id).localeCompare(String(b.id)))[0];
+}
+export function publishedTeamToday(schedule,day,clock,presence={},directory=[]){
+ if(schedule?.status!=='published'||schedule.archivedAt||schedule.period!==day.slice(0,7))return [];
+ const snapshot=new Map((schedule.dailyProgramme||[]).filter(e=>e.date===day).map(e=>[e.uid,e]));
+ return rosterToday(schedule,day).filter(e=>e.type==='work').map(entry=>{
+  const identity=directory.find(p=>p.id===entry.uid||p.accountUid===entry.uid);
+  const saved=snapshot.get(entry.uid);
+  const slot=saved||entry.journey||entry;
+  const shift=slot.shift||entry.shift||null;
+  const sector=saved?.sector||entry.sector||null;
+  const attendance=presence[identity?.accountUid||entry.uid]||presence[identity?.id]||presence[entry.uid]||null;
+  const live=liveShiftState({day,clock,attendance,entry:{...entry,journey:undefined},employee:{availability:[{day:['dom','seg','ter','qua','qui','sex','sab'][new Date(day+'T12:00:00Z').getUTCDay()],start:slot.start,end:slot.end}]}});
+  return {...live,uid:entry.uid,name:saved?.name||entry.name||identity?.name||'Colaborador',shift,sector,
+   breakStart:slot.breakStart||null,breakEnd:slot.breakEnd||null,recurring:!!entry.journey?.recurringFor,legacy:!saved};
+ });
+}

@@ -10,7 +10,7 @@ import {useUnitLive} from './useUnitLive.js';
 import LiveStatus from './LiveStatus.jsx';
 import {noticeExpired,noticeHistorical} from '../server/workflows/notice-policy.js';
 import PublishedRoster from './PublishedRoster.jsx';
-import {rosterToday,liveShiftState} from '../server/schedules/restaurant-today.js';
+import {currentPublishedSchedule,publishedTeamToday} from '../server/schedules/restaurant-today.js';
 import './operations-planning.css';
 import './mural-v5.css';
 
@@ -49,21 +49,13 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
   !changes||changes.includes('production')?refreshProduction():true
  ]),{domains:['attendance','team','schedules','mural','production'],refreshKey:membership.role});
  useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refresh();refreshPresence();refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);return()=>clearInterval(timer)},[refresh,refreshPresence,refreshProduction]);
- const current=useMemo(()=>schedules.find(x=>x.period===today.slice(0,7)),[schedules,today]);
+ const current=useMemo(()=>currentPublishedSchedule(schedules,today),[schedules,today]);
  const selected=expanded===null?current?.id:expanded;
  const active=schedules.find(x=>x.id===selected);
- const roster=useMemo(()=>rosterToday(current,today).filter(x=>x.operationalStatus==='scheduled_unconfirmed').map(entry=>{
-  const employee=staff.find(x=>x.id===entry.uid||x.accountUid===entry.uid);
-  const shift=({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[String(entry.journey?.shift||employee?.shift||entry.shift||'').toLowerCase()]||'Turno a definir';
-  const area=({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[String(employee?.sector||entry.sector||'').toLowerCase()]||'Setor a definir';
-  const weekday=['dom','seg','ter','qua','qui','sex','sab'][new Date(today+'T12:00:00Z').getUTCDay()];
-  const habitual=Array.isArray(employee?.availability)?employee.availability.find(slot=>slot.day===weekday):null;
-  const start=/^([01]\d|2[0-3]):[0-5]\d$/.test(habitual?.start||'')?habitual.start:null;
-  const attendance=presence[employee?.accountUid||entry.uid]||presence[employee?.id]||presence[entry.uid]||null;
-  const live=liveShiftState({day:today,clock,employee:employee||{},attendance,entry});
-  return {uid:entry.uid,name:employee?.name||entry.name||'Funcionário',shift,area:area+(entry.journey?.recurringFor?' · Cobertura fixa':''),start:live.start,status:live.label,source:live.source,badge:live.badge,declared:live.declared,active:live.active,scheduledNow:live.due,ongoing:live.active,upcoming:live.upcoming};
-
- }),[current,today,staff,presence,clock]);
+ const roster=useMemo(()=>publishedTeamToday(current,today,clock,presence,staff).map(p=>({...p,
+  shift:({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[p.shift]||'Turno a definir',
+  area:((({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[p.sector])||'Setor a definir')+(p.recurring?' · Cobertura fixa':''),
+  status:p.label,scheduledNow:p.due,ongoing:p.active})),[current,today,staff,presence,clock]);
  const nowTeam=roster.filter(x=>x.ongoing);
  const nextTeam=roster.filter(x=>!x.ongoing&&x.upcoming).sort((a,b)=>a.start.localeCompare(b.start));
  const withoutTime=roster.filter(x=>!x.start&&!x.ongoing);
@@ -113,7 +105,9 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
      <div className="ti-v4-roster-metric"><Users size={18} aria-hidden="true"/><div><strong>Equipe de hoje</strong><span>{!publishedCurrent?'Sem escala publicada':`${roster.length} escalado(s) para hoje`}</span></div></div>
      <div className="ti-v4-roster-metric"><Clock3 size={18} aria-hidden="true"/><div><strong>Jornadas declaradas</strong><span>{presenceError?'Presenças indisponíveis':!publishedCurrent?'Aguardando escala':`${nowTeam.length} em trabalho ou intervalo declarado`}</span><small>{roster.filter(p=>p.scheduledNow).length} com horário previsto em curso · não confirma presença</small></div></div>
     </div>
+    {publishedCurrent&&!current.dailyProgramme&&<p role="status">Publicação anterior sem horários congelados. Horários não registrados na escala ficam a definir; revise e publique uma nova versão para completar.</p>}
     {publishedCurrent&&<div className="ti-mural-v5-shifts">{['Manhã','Noite','Intermediário','Variável','Turno a definir'].filter(shift=>roster.some(p=>p.shift===shift)).map(shift=>{const members=roster.filter(p=>p.shift===shift);const isOpen=openShifts[shift]??false;return <section key={shift} className="ti-mural-v5-shift"><button type="button" className="ti-mural-v5-shift-toggle" aria-expanded={isOpen} onClick={()=>setOpenShifts(v=>({...v,[shift]:!isOpen}))}>{shift==='Noite'?<Moon size={17}/>:<Sun size={17}/>}<strong>{shift==='Turno a definir'?shift:'Turno '+shift.toLowerCase()}</strong><span>{members.length} colaboradores</span><ChevronDown size={17}/></button>{isOpen&&<ul className="ti-mural-v5-staff">{members.map(p=><li key={p.uid} className={!presenceError&&p.active?'confirmed':''}><div className="ti-mural-v5-avatar"><UserRound size={18}/></div><div className="ti-mural-v5-person"><strong>{p.name}</strong><small>{p.area} · {p.shift}</small></div><div className="ti-mural-v5-time"><strong>{p.start||'—'}</strong><small>{p.start?'Horário previsto':'A definir'}</small></div><span className={!presenceError&&p.active?'ti-mural-v5-status confirmed':'ti-mural-v5-status'}>{presenceError?'Presença indisponível':p.badge}</span></li>)}</ul>}</section>})}</div>}
+    {!!current?.coverageReinforcements?.some(r=>r.date===today)&&<section className="ti-mural-v5-shift"><h3>Reforços adicionais publicados</h3><p>Previsão, sem confirmação de presença.</p>{current.coverageReinforcements.filter(r=>r.date===today).map(r=><p key={r.id}>{r.name} · {r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</p>)}</section>}
     <details id="mural-v5-schedule" className="ti-mural-roster-details ti-v4-roster-details"><summary><CalendarDays size={18} aria-hidden="true"/> Consultar escala mensal e folgas <ChevronRight size={17} aria-hidden="true"/></summary>
     {loading?<p role="status">Carregando escalas…</p>:schedules.length===0?<p className="ti-mural-empty">Nenhuma escala publicada.</p>:<>
      <div className="ti-mural-period-list">{schedules.slice(0,12).map(s=><button type="button" key={s.id} className={selected===s.id?'ti-mural-period active':'ti-mural-period'} aria-pressed={selected===s.id} onClick={()=>setExpanded(s.id)}>{monthLabel(s.period)}{s.id===current?.id&&<small>Mês atual</small>}</button>)}</div>
