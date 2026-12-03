@@ -319,7 +319,8 @@ export function wholeTurnAssignment(row,candidate){
  if(stop<=begin)return null;
  if(stop>=a&&stop<b&&begin<=a)return {first,second:{start:first.end,end}};
  if(begin===b)return {first,second:{start,end}};
- if(begin>a&&begin<b&&stop>=b)return {first,second:{start,end:first.start}};
+ // A shift that begins after the target can remain a planning indication,
+ // but must not become an invitation through the forward-coverage workflow.
  return null;
 }
 

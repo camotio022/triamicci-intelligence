@@ -55,6 +55,8 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  const [editedNote,setNote]=useState(null);
  const note=editedNote??explanation;
  const [coveredStart,setCoveredStart]=useState(false);
+ const [externalId,setExternalId]=useState('');
+ const external=card.externalOptions?.find(p=>p.uid===externalId);
  const [absent,setAbsent]=useState(''),[absenceReason,setAbsenceReason]=useState('');
  const person=row.candidates.find(candidate=>candidate.uid===selected);
  const assignment=person&&options(row,person).available?options(row,person).assignment:null;
@@ -62,7 +64,8 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  const fixed=recurring.find(item=>item.uid===selected&&(!focus?.absentId||item.forUid===focus.absentId))||recurring.find(item=>item.uid===selected);
  const focusedPerson=focus?.staffId&&row.candidates.find(item=>item.uid===focus.staffId);
  const focusedRule=focus?.staffId&&(card.fixed||[]).find(item=>item.staffId===focus.staffId&&(!focus.absentId||item.absentId===focus.absentId))||focus?.staffId&&recurring.find(item=>item.uid===focus.staffId&&(!focus.absentId||item.forUid===focus.absentId));
- const estimate=fixed?.paid===false?0:fixed?.paid===null?null:data.individualRates?.[selected]?.amount??data.configuredRates?.[person?.rateRole];
+ const planned=(card.fixed||[]).find(item=>item.staffId===selected&&item.absentId===focus?.absentId&&item.status==='fixed_planned'&&item.planningState!=='dismissed');
+ const estimate=planned?planned.estimate:fixed?.paid===false?0:fixed?.paid===null?null:data.individualRates?.[selected]?.amount??data.configuredRates?.[person?.rateRole];
  const partial=assignment&&assignment.second.start!==row.window.start;
  const includedWithoutFee=recurring.filter(item=>item.applied&&item.available&&item.paid===false);
  const check=(!row.window&&'Qual é o horário deste turno? Confira a jornada cadastrada.')||
@@ -111,7 +114,21 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
    <h3>Preparar reforço</h3>
    <ul className="ti-cov-team">{row.candidates.filter(item=>options(row,item).available&&!matches.some(p=>p.staffId===item.uid&&['pending_acceptance','pending_approval','approved','completed','paid'].includes(p.status))).map(item=>
     <li key={item.uid}><button type="button" aria-pressed={selected===item.uid} onClick={()=>{setSelected(item.uid);setCoveredStart(false);}}>{candidateName(item)}</button></li>)}</ul>
-   {!row.candidates.some(item=>options(row,item).available)&&<p>Sem opção de convite agora. Confira as jornadas ou procure reforço com a gestão.</p>}
+   {!!card.externalOptions?.length&&<details className="ti-cov-policy">
+    <summary>Convocar profissional externo</summary>
+    <p>Para turno integral, quando não há alternativa interna adequada. Registre a convocação depois de falar com o profissional. O sistema não envia contato.</p>
+    <label>Profissional externo<select value={externalId} onChange={event=>setExternalId(event.target.value)}>
+     <option value="">Selecione</option>{card.externalOptions.map(p=><option key={p.uid} value={p.uid}>{p.name} · {p.jobTitle}</option>)}
+    </select></label>
+    {external&&<><p>Turno integral: {hours(external.second)} · Pausa {external.second.breakStart}–{external.second.breakEnd} · {feeMoney(external.estimate)}</p>
+     <label>Motivo da convocação<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
+     <button type="button" disabled={busy||note.trim().length<10} onClick={async()=>{
+      const response=await run(()=>request('inviteExternal',{planId:plan.id,date,sector:row.sector,shift:row.shift,staffId:external.uid,reason:note,
+       ...(focus?.absentId?{absentId:focus.absentId}:{})}));
+      setFailure(!response);if(response)setExternalId('');
+     }}>Registrar convocação externa</button></>}
+   </details>}
+   {!row.candidates.some(item=>options(row,item).available)&&!card.externalOptions?.length&&<p>Sem opção de convite agora. Confira as jornadas e a disponibilidade cadastrada.</p>}
    {row.candidates.some(item=>!options(row,item).available)&&<details className="ti-cov-reasons">
     <summary>Por que alguns nomes não aparecem para convite?</summary>
     <ul className="ti-cov-team">{row.candidates.filter(item=>!options(row,item).available).map(item=><li key={item.uid}><strong>{item.name}</strong><small>{options(row,item).reason}</small></li>)}</ul>
@@ -129,7 +146,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
     {!person.hasAccount&&<p>Sem conta vinculada: registre a proposta e confirme o aceite diretamente com o colaborador antes da aprovação.</p>}
     <label>Motivo da cobertura<textarea maxLength={500} value={note} onChange={event=>setNote(event.target.value)}/></label>
     <button type="button" disabled={busy||note.trim().length<10||partial&&!coveredStart} onClick={async()=>{
-     const response=await run(()=>request('inviteShift',{planId:plan.id,date,sector:row.sector,shift:row.shift,staffId:person.uid,reason:note,coveredStart}));
+     const response=await run(()=>request('inviteShift',{planId:plan.id,date,sector:row.sector,shift:row.shift,staffId:person.uid,reason:note,coveredStart,...(planned?{absentId:planned.absentId}:{})}));
      setFailure(!response);
      if(response){setSelected('');setCoveredStart(false);}
     }}>{person.hasAccount?'Enviar convite':'Registrar proposta'}</button>
@@ -165,7 +182,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   const intervals=current.evaluation.intervals.filter(item=>item.deficit&&(item.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&
    (!row.window||item.start<row.window.end&&item.end>row.window.start));
   const impact=projectCoverage(row,matches,intervals,recurring);
-   return {row,matches,recurring,fixed:(current.fixed||[]).filter(f=>f.shift===row.shift&&(f.sector==='cozinha'?'cozinha':'frente')===row.sector),intervals:impact.remainingIntervals,impact,id:coverageCardId(row)};
+   return {row,matches,recurring,externalOptions:(current.externalOptions||[]).filter(p=>p.shift===row.shift&&p.operationalSector===row.sector&&!matches.some(m=>m.external&&m.staffId===p.uid&&['pending_approval','approved','completed','paid'].includes(m.status))),fixed:(current.fixed||[]).filter(f=>f.shift===row.shift&&(f.sector==='cozinha'?'cozinha':'frente')===row.sector),intervals:impact.remainingIntervals,impact,id:coverageCardId(row)};
  });
  const visible=cards.filter(card=>(shift==='todos'||card.row.shift===shift)&&(sector==='todos'||card.row.sector===sector)).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
  const availablePeople=new Map();
@@ -187,11 +204,11 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
   const attempt=++generation.current;
   setLoading(true);setError('');setPerson('');setOpened(null);
   try{
-   const result=await request('assessShift',{planId:id,date:day,sector:'cozinha',shift:'noite'});
+   const result=await request('assessShift',{planId:id,date:day,sector:'cozinha',shift:'noite',...(focus?.planId===id&&focus.date===day&&focus.absentId?{absentId:focus.absentId}:{})});
    if(attempt===generation.current)setResult({...result,planId:id,date:day});
   }catch(e){if(attempt===generation.current){setResult(null);setError(e.message);}}
   finally{if(attempt===generation.current)setLoading(false);}
- },[request]);
+ },[request,focus?.planId,focus?.date,focus?.absentId]);
  const activeId=plan?.id;
  const choose=(day,turn,area)=>{
   setDate(day);setPerson('');

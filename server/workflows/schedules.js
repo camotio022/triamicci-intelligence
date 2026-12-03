@@ -1,4 +1,7 @@
-import {coveragePlanningRows,reconcileCoverageDecisions} from '../schedules/coverage-contract.js';
+import {externalAssignment} from '../coverage/external-assignment.js';
+import {externalProfessionals} from '../coverage/external-registry.js';
+import {evaluateOperationalDay} from '../coverage/operational.js';
+import {coverageDecisionChanges,coveragePlanningRows,reconcileCoverageDecisions} from '../schedules/coverage-contract.js';
 import {fixedResponsibilities} from '../schedules/fixed-responsibility.js';
 import {publishedCoverages} from '../schedules/published-coverages.js';
 import {publishedDailySnapshot} from '../schedules/restaurant-today.js';
@@ -42,13 +45,34 @@ async function neighbourSchedules(tx,unit,period,includeAdjacent=false){
 }
 
 async function reviewReinforcements(tx,unit,plan,people,policy,approvedLeaves){
- if(!(policy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode)))return {reinforcements:[],proposals:[]};
  const proposals=await tx.get(unit.collection('coverageProposals').where('planId','==',plan.id).limit(301));
  if(proposals.size>300)throw Error('HISTORY_LIMIT');
  const candidates=proposals.docs.map(d=>({...d.data(),id:d.id})).filter(p=>p.status==='approved'&&p.planRevision===plan.revision);
- if(!candidates.some(p=>p.first))return {reinforcements:[],proposals:[]};
- const plans=await neighbourSchedules(tx,unit,plan.period,true);
- const reinforcements=verifiedRecurringReinforcements({plan,people,plans,policy,proposals:candidates,approvedLeaves});
+ let internal=[];
+ if(candidates.some(p=>p.first&&!p.external)&&(policy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode))){
+  const plans=await neighbourSchedules(tx,unit,plan.period,true);
+  internal=verifiedRecurringReinforcements({plan,people,plans,policy,proposals:candidates,approvedLeaves});
+ }
+ const externalCandidates=candidates.filter(p=>p.external&&p.externalFit?.uid===p.staffId&&p.legalReviewConfirmed&&p.consentVerified&&
+  p.decidedBy&&p.decidedBy!==p.createdBy&&p.acceptedAt&&p.date?.startsWith(plan.period+'-'));
+ const external=[];
+ if(externalCandidates.length){
+  const ids=[...new Set(externalCandidates.map(p=>p.staffId))];
+  const docs=await Promise.all(ids.map(id=>tx.get(externalProfessionals(unit).doc(id))));
+  const directory=new Map(docs.filter(d=>d.exists).map(d=>[d.id,{...d.data(),uid:d.id}]));
+  const dayResults=new Map();
+  const entries=[...(plan.entries||[]),...approvedLeaves.map(r=>({uid:r.uid,date:r.date,type:'leave'}))];
+  for(const p of externalCandidates){
+   if(!dayResults.has(p.date))dayResults.set(p.date,evaluateOperationalDay({date:p.date,entries,people,policy}));
+   const day=dayResults.get(p.date);
+   const row=day.shifts.find(r=>r.sector===p.sector&&r.shift===p.shift);
+   const assignment=externalAssignment({row,person:directory.get(p.staffId),date:p.date,policy,holiday:day.holiday,requireInternalExhausted:false});
+   if(!assignment||['start','end','breakStart','breakEnd'].some(k=>assignment.second[k]!==p.second?.[k]))continue;
+   external.push({id:p.id,date:p.date,staffId:p.staffId,name:assignment.candidate.name,absentId:p.absentId??null,shift:p.shift,sector:p.sector,
+    first:null,second:assignment.second,external:true,roleConfirmed:assignment.candidate.matchesRole});
+  }
+ }
+ const reinforcements=[...internal,...external];
  return {reinforcements,proposals:candidates.filter(p=>reinforcements.some(r=>r.id===p.id))};
 }
 
@@ -317,14 +341,20 @@ export default async function handler(req,res){
     if(old.exists&&(old.data().status!=='draft'||old.data().archivedAt))throw Error('LOCKED');
     if(old.exists&&old.data().revision!==expectedRevision)throw Error('CONFLICT');
     if(old.exists&&(old.data().period!==period||Boolean(old.data().roster)!==Boolean(roster)))throw Error('ROSTER_FORMAT');
-    let operatingExceptions,timeOffExceptions,storedRoster;
+    const monthlyProposals=old.exists?await tx.get(unit.collection('coverageProposals').where('planId','==',ref.id).limit(301)):null;
+    if(monthlyProposals?.size>300)throw Error('HISTORY_LIMIT');
+    const planProposals=(monthlyProposals?.docs||[]).map(doc=>doc.data()).filter(p=>p.planRevision===old.data()?.revision||['completed','paid'].includes(p.status));
+    let operatingExceptions,timeOffExceptions,storedRoster,decisionChanges=[];
     let storedEntries=entries.map(e=>({date:e.date,uid:e.uid,type:e.type}));
     if(roster){
      const requests=await tx.get(leavesForPeriod(unit,period));
      if(requests.size>500)throw Error('HISTORY_LIMIT');
      const approvedLeaves=requests.docs.map(doc=>doc.data()).filter(request=>request.status==='approved');
      const hasRecurring=(roster.journeys||[]).some(j=>j.recurringFor);
-     const hasDecisions=Object.keys(roster.coverageDecisions||{}).length>0;
+     const previousDecisions=old.data()?.roster?.coverageDecisions||{};
+     // Older clients need not send this field when editing unrelated roster details.
+     const submittedDecisions=roster.coverageDecisions??previousDecisions;
+     const hasDecisions=Object.keys(submittedDecisions).length>0;
      const plans=await neighbourSchedules(tx,unit,period,hasRecurring);
      const policy=await tx.get(unit.collection('configuration').doc('coverageRequirements'));
      operatingExceptions=operatingExceptionsForMonth(period,policy.data()?.operationalPolicy?.operatingExceptions);
@@ -342,14 +372,19 @@ export default async function handler(req,res){
      const result=reconcileFiveTwo({period,members:people,roster:storedRoster,approvedLeaves,timeOffExceptions,plans});
      if(result.conflicts.length)throw Error('ROSTER_BOUNDARY');
      storedEntries=result.entries;
-     if(hasDecisions){const rateDoc=await tx.get(unit.collection('configuration').doc('coverageRates'));const fixed=fixedResponsibilities({period,entries:storedEntries,people,policy:policy.data()?.operationalPolicy||{},rates:rateDoc.data()?.rates||{},individualRates:rateDoc.data()?.individualRates||{}});storedRoster={...storedRoster,coverageDecisions:reconcileCoverageDecisions(fixed,roster.coverageDecisions)};}
+     if(hasDecisions){const rateDoc=await tx.get(unit.collection('configuration').doc('coverageRates'));const fixed=fixedResponsibilities({period,entries:storedEntries,people,proposals:planProposals,policy:policy.data()?.operationalPolicy||{},rates:rateDoc.data()?.rates||{},individualRates:rateDoc.data()?.individualRates||{}});storedRoster={...storedRoster,coverageDecisions:reconcileCoverageDecisions(fixed,submittedDecisions)};}
      else {const {coverageDecisions,...rest}=storedRoster;storedRoster=rest;}
+     decisionChanges=coverageDecisionChanges(previousDecisions,submittedDecisions,storedRoster.coverageDecisions||{});
      if(hasRecurring&&recurringJourneyIssues({period,roster:storedRoster,entries:storedEntries,people,plans,policy:policy.data()?.operationalPolicy||{}}).length)throw Error('RECURRING_REVIEW');
     }
     revision=(old.data()?.revision||0)+1;
     tx.set(ref,{title:title.trim(),period,entries:storedEntries,...(roster?{roster:storedRoster,operatingExceptions,timeOffExceptions}:{}),status:'draft',revision,createdAt:old.data()?.createdAt||now,createdBy:old.data()?.createdBy||actor.uid,updatedAt:now,updatedBy:actor.uid,unitId:m.unitId});
     signalUnitChange(tx,db,m.unitId,['schedules', 'coverage', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'schedule.draft_saved',unitId:m.unitId,actorUid:actor.uid,scheduleId:ref.id,at:now});
+    for(let start=0;start<decisionChanges.length;start+=200)tx.create(db.collection('auditLogs').doc(),{
+     event:'schedule.coverage_decisions_changed',unitId:m.unitId,actorUid:actor.uid,scheduleId:ref.id,at:now,
+     previousRevision:old.data()?.revision??null,revision,changes:decisionChanges.slice(start,start+200),
+    });
    });
    return send(res,200,'Rascunho salvo. Ainda não está visível no Mural.',{id:ref.id,revision});
   }

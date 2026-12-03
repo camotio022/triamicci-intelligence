@@ -23,7 +23,7 @@ export function writeCoverageAlerts({tx,db,unit,unitId,planId,dates,entries,peop
    const reason=[impact.headcountGap?impact.headcountGap+' vaga(s)':'',
     impact.roleGap?(row.sector==='cozinha'?'Falta cozinheiro':'Falta gestão'):'',
     impact.skillGap?'Montagem insuficiente':'',impact.remainingIntervals.length?'Mínimo por horário em falta':'',
-    recurring.some(item=>!item.available&&!matching.some(p=>p.staffId===item.uid&&['approved','completed','paid'].includes(p.status)))?'Cobertura fixa indisponível':''].filter(Boolean).join(' · ');
+    recurring.some(item=>!item.available&&!matching.some(p=>(p.staffId===item.uid||p.absentId===item.forUid&&p.externalFit?.uid===p.staffId&&p.legalReviewConfirmed&&p.consentVerified)&&['approved','completed','paid'].includes(p.status)))?'Cobertura fixa indisponível':''].filter(Boolean).join(' · ');
    const open=(Boolean(row.window)&&Boolean(reason))||(row.uncertain&&previous?.status==='open');
    if(!open&&previous?.status!=='open')continue;
    const state=open?'open':'resolved';

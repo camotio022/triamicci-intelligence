@@ -118,7 +118,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const effectivePolicy=chosen&&chosen.status!=='draft'?policyForSchedule(chosen,coveragePolicy):coveragePolicy;
  const [reinforcementReview,setReinforcementReview]=useState(null);
  const [reinforcementError,setReinforcementError]=useState('');
- const reviewEnabled=Boolean(chosen&&!chosen.archivedAt&&['draft','in_review','approved'].includes(chosen.status)&&!hasUnsaved&&(coveragePolicy.recurring||[]).some(r=>r.planning===true&&['additional','smart'].includes(r.mode)));
+ const reviewEnabled=Boolean(chosen&&!chosen.archivedAt&&['draft','in_review','approved'].includes(chosen.status)&&!hasUnsaved);
  useEffect(()=>{
   let active=true;setReinforcementReview(null);setReinforcementError('');
   if(reviewEnabled)call('reviewReinforcements',{id:chosen.id}).then(result=>{if(active)setReinforcementReview(result)}).catch(e=>{if(active)setReinforcementError(e.message)});
@@ -146,7 +146,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  if(!allowed)return <section className="ti-planning"><h1>Escalas</h1><p>Consulte suas escalas publicadas no Mural.</p></section>;
  const generate=async()=>{
   if(!await askConfirmation('Gerar as folgas do mês? A proposta pode reorganizar folgas não travadas. Revise antes de salvar.'))return;
-  const result=generateMonth({period,roster:boardRoster,people,lockedWeeks,policy:coveragePolicy,reconcile,rates:coverageRates.rates,individualRates:coverageRates.individualRates,requirements:coverageRules});
+  const result=generateMonth({period,roster:boardRoster,people,plans,lockedWeeks,policy:coveragePolicy,reconcile,rates:coverageRates.rates,individualRates:coverageRates.individualRates,requirements:coverageRules});
   if(result.issues.length){setError(result.issues.join(' · '));return;}
   updateRoster(result.roster);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
  };

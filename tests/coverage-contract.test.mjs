@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {coverageIdentity,coveragePlanningRows,decideCoverage,reconcileCoverageDecisions,coverageFinancialSummary} from '../server/schedules/coverage-contract.js';
+import {coverageDecisionChanges,coverageIdentity,coveragePlanningRows,decideCoverage,reconcileCoverageDecisions,coverageFinancialSummary} from '../server/schedules/coverage-contract.js';
 import {fixedResponsibilities} from '../server/schedules/fixed-responsibility.js';
 import {publishedCoverages} from '../server/schedules/published-coverages.js';
 import {wholeTurnAssignment,reviewCoverageAssignment} from '../server/coverage/operational.js';
@@ -47,4 +47,44 @@ test('financial stages replace the matching forecast and retain paid history',()
  assert.equal(paid.planned.amount,120);assert.equal(paid.paid.amount,120);
  const obsolete=coverageFinancialSummary(rows,[{...proposal,status:'approved'}],4);
  assert.equal(obsolete.planned.amount,240);assert.equal(obsolete.committed.count,0);
+});
+
+test('published fixed coverage never exposes internal alternatives, rates or reasons',()=>{
+ const row=coveragePlanningRows(fixedResponsibilities(input))[0];
+ const fixed={...row,alternatives:[{staffId:'other',estimate:250}],reason:'internal note',estimate:120,first:{...row.first,estimate:140}};
+ const {coverageAssignments:[publicRow]}=publishedCoverages({id:'p',period,status:'published',entries,fixedCoveragePlan:[fixed]});
+ assert.equal(publicRow.staffId,row.staffId);
+ for(const field of ['alternatives','estimate','reason','originalStaffId'])assert.equal(Object.hasOwn(publicRow,field),false);
+ assert.equal(Object.hasOwn(publicRow.first,'estimate'),false);
+});
+
+test('an approved replacement supersedes the original forecast rather than adding a fee',()=>{
+ const rows=coveragePlanningRows(fixedResponsibilities(input));
+ const approved={id:'new',operational:true,staffId:'Darlan',absentId:'Rodolfo',date,planRevision:3,practicePayment:115,status:'approved'};
+ const summary=coverageFinancialSummary(rows,[approved],3);
+ assert.deepEqual(summary.planned,{count:1,amount:120,unknown:0});
+ assert.deepEqual(summary.committed,{count:1,amount:115,unknown:0});
+});
+
+test('public projection supersedes the original fixed indication when a different person is approved',()=>{
+ const rows=coveragePlanningRows(fixedResponsibilities(input));
+ const approved={id:'new',planId:'p',planRevision:3,operational:true,staffId:'Darlan',absentId:'Rodolfo',date,status:'approved',legalReviewConfirmed:true,consentVerified:true,second:{start:'17:24',end:'22:20'}};
+ const plan={id:'p',revision:3,period,status:'published',entries,fixedCoveragePlan:rows};
+ assert.deepEqual(publishedCoverages(plan,[approved]).coverageAssignments.filter(r=>r.absentId==='Rodolfo').map(r=>r.staffId),['Darlan']);
+});
+
+test('decision audit distinguishes invalidation from reopening and stores the previous substitute',()=>{
+ const previous={a:{state:'replaced',staffId:'other',fingerprint:'original'},b:{state:'confirmed',fingerprint:'previous'}};
+ const changes=coverageDecisionChanges(previous,{a:previous.a},{});
+ assert.deepEqual(changes.map(({id,reason})=>[id,reason]),[['a','occurrence_no_longer_matches'],['b','reopened_by_manager']]);
+ assert.deepEqual(changes[0].previous,{state:'replaced',staffId:'other'});
+});
+
+test('a legacy decision is retained under the same need when a saved draft is refreshed',()=>{
+ const rows=fixedResponsibilities(input),row=rows.find(r=>r.absentId==='Rodolfo');
+ const id=coverageIdentity(row);
+ const decision=decideCoverage(rows,{},id,'confirmed')[id];
+ const legacy={[id+'|'+row.staffId]:decision};
+ assert.deepEqual(reconcileCoverageDecisions(rows,legacy),{[id]:decision});
+ assert.equal(coveragePlanningRows(rows,legacy).find(r=>r.absentId==='Rodolfo').coverageId,id);
 });

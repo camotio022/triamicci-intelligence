@@ -33,7 +33,6 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     if(b.action==='planningRules'&&activeScreen==='Escalas')base.operationalPolicy={recurring:[{absentId:'frente-noite',coverId:'qa-user',paid:true,planning:true}]};
     if(b.module==='schedules'){
      if(activeScreen==='Escalas'&&b.action==='list'&&rejectRosterLoad){
-      rejectRosterLoad=false;
       return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Origem não autorizada.'})});
      }
      if(b.action==='saveDraft'){
@@ -62,7 +61,14 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
    for(const screen of ['Escalas','Mural','Produção','Inventário','Folgas','Minha ficha','Cozinha','Recebimento','Recebimento pendente','Recebimento com lote','Contagem','Acessos','Cadastro','Navegação'].filter(s=>!process.env.QA_SCREEN||s===process.env.QA_SCREEN)){
     activeScreen=screen;
     const beforeReads=reads.length;
-    if(screen==='Escalas')await page.clock.setFixedTime(new Date('2026-12-01T01:45:00Z'));
+    if(screen==='Escalas'){
+     await page.clock.setFixedTime(new Date('2026-12-01T01:45:00Z'));
+     if(width===390){
+      // The fixture starts in Mural, which can share its successful schedules
+      // response with the planner. Exercise a fresh planner request on this case.
+      await page.evaluate(async()=>{const {apiFetch}=await import('/src/api-fetch.js');apiFetch.clearCache();});
+     }
+    }
     await page.getByRole('navigation',{name:'Telas de teste'}).getByRole('button',{name:screen,exact:true}).click();
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${screen} overflows at ${width}`);
@@ -75,7 +81,16 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       const failure=board.getByRole('alert');
       await failure.getByText('Origem não autorizada.').waitFor();
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
+      // Live refreshes can race the initial request. Keep the endpoint failing
+      // until the user takes the recovery action, rather than failing just once.
+      const retried=page.waitForResponse(response=>{
+       if(!response.url().endsWith('/api/members/manage')||!response.ok())return false;
+       const body=response.request().postDataJSON();
+       return body?.module==='schedules'&&body?.action==='list';
+      });
+      rejectRosterLoad=false;
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
+      await retried;
      }
      await page.getByText('Coberturas e reforços previstos',{exact:true}).click();
      await page.getByText('Coberturas fixas previstas · 0',{exact:true}).waitFor();

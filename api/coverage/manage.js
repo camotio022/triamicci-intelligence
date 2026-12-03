@@ -1,5 +1,7 @@
+import {EXTERNAL_COVERAGE_ACTIONS,externalProfessionals,handleExternalCoverageRegistry} from '../../server/coverage/external-registry.js';
+import {externalAssignment} from '../../server/coverage/external-assignment.js';
 import {fixedResponsibilities} from '../../server/schedules/fixed-responsibility.js';
-import {coveragePlanningRows,coverageIdentity} from '../../server/schedules/coverage-contract.js';
+import {coveragePlanningRows,coverageNeedIdentity} from '../../server/schedules/coverage-contract.js';
 import {recurringDraftImpact} from '../../server/schedules/recurring-impact.js';
 import {alertStaff,writeCoverageAlerts} from '../../server/coverage/alerts.js';
 import {evaluateCoverageMonth} from '../../server/coverage/month.js';
@@ -22,6 +24,23 @@ import {validDate} from '../../server/schedules/rules.js';
 const cleanTime=value=>value?.toDate?.()?.toISOString?.()||null;
 const idOk=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s);
 const roles=new Set(MANAGEMENT_ROLES);
+const liveProposal=p=>['pending_acceptance','pending_approval','approved','completed','paid'].includes(p.status);
+const conflictsOnDate=(p,staffId,external,span)=>p.staffId===staffId&&Boolean(p.external)===external&&liveProposal(p)&&
+ minutes(p.second?.start)<minutes(span.end)&&minutes(p.second?.end)>minutes(span.start);
+const appliesToPlan=(p,plan,planId)=>p.operational&&p.planId===planId&&matchesCoverageRevision(p,plan);
+const sectorMatches=(row,interval)=>interval.sector===row.sector||row.sector==='frente'&&['caixa','apoio','gestao'].includes(interval.sector);
+function externalOption({row,person,date,evaluation,policy,plan,planId,existing,absentId,skipInternal=false}){
+ if(!row)return null;
+ const matches=existing.filter(p=>appliesToPlan(p,plan,planId)&&p.sector===row.sector&&p.shift===row.shift);
+ const relevant=evaluation.intervals.filter(i=>i.deficit&&sectorMatches(row,i)&&(!row.window||i.start<row.window.end&&i.end>row.window.start));
+ const recurring=evaluation.recurring.filter(r=>r.sector===row.sector&&r.shift===row.shift);
+ const impact=projectCoverage(row,matches,relevant,recurring);
+ if(!impact.open)return null;
+ const {roleGap,skillGap,headcountGap}=impact;
+ const effective={...row,roleGap,skillGap,headcountGap,candidates:row.candidates.filter(p=>p.uid!==absentId&&(!row.window||!existing.some(x=>conflictsOnDate(x,p.uid,false,row.window))))};
+ const assignment=externalAssignment({row:effective,person,date,policy,holiday:evaluation.holiday,requireInternalExhausted:!skipInternal});
+ return assignment&&!existing.some(p=>conflictsOnDate(p,person.uid,true,assignment.second))?{...assignment,roleGap,skillGap,headcountGap}:null;
+}
 const validTime=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 const clean=d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString?.()||null,updatedAt:d.data().updatedAt?.toDate?.()?.toISOString?.()||null});
 const rateKeys=Object.keys(DEFAULT_RATES);
@@ -39,10 +58,23 @@ export default async function handler(req,res){
   if(!member)return send(res,403,'Sem vínculo ativo.');
   const db=getDb(),unit=db.collection('units').doc(member.unitId),manager=roles.has(member.role),action=req.body?.action;
   const proposals=unit.collection('coverageProposals'),staffRequests=unit.collection('coverageRequestsV31'),settings=unit.collection('configuration').doc('coverageRates'),policyRef=unit.collection('configuration').doc('coverageRequirements');
+  if(EXTERNAL_COVERAGE_ACTIONS.has(action)){
+   if(!manager)return send(res,403,'Apenas gerência.');
+   const result=await handleExternalCoverageRegistry({action,body:req.body,db,unit,actor,member,hasRole,signalChange:tx=>signalUnitChange(tx,db,member.unitId,['coverage'])});
+   return send(res,result.status,result.message,result.data);
+  }
   if(action==='planningRules'){
    if(!manager)return send(res,403,'Apenas gerência.');
    const [policy,rateSnap]=await Promise.all([policyRef.get(),settings.get()]);
    return send(res,200,'Regras carregadas.',{requirements:policy.data()?.requirements||[],operationalPolicy:policy.data()?.operationalPolicy||{},configuredRates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}});
+  }
+  if(action==='history'){
+   if(!manager)return send(res,403,'Apenas gerência.');
+   const {period}=req.body||{};
+   if(typeof period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))return send(res,400,'Selecione um mês válido.');
+   const snap=await proposals.where('date','>=',period+'-01').where('date','<=',period+'-31').orderBy('date','desc').limit(301).get();
+   if(snap.size>300)throw Error('ASSESSMENT_LIMIT');
+   return send(res,200,'Histórico do mês carregado.',{proposals:snap.docs.map(clean)});
   }
   if(action==='dashboard'){
    if(!manager)return send(res,403,'Apenas gerência.');
@@ -62,7 +94,7 @@ export default async function handler(req,res){
    const [linked,all]=await Promise.all([unit.collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get(),staffRequests.where('accountUid','==',actor.uid).limit(100).get()]);
    const ids=[...new Set([actor.uid,...linked.docs.map(d=>d.id)])];
    const snap=await proposals.where('staffId','in',ids).limit(100).get();
-   return send(res,200,'Propostas consultadas.',{proposals:snap.docs.filter(d=>!d.data().accountUid||d.data().accountUid===actor.uid).map(d=>{
+   return send(res,200,'Propostas consultadas.',{proposals:snap.docs.filter(d=>!(d.data().external===true&&d.data().operational===true)&&(!d.data().accountUid||d.data().accountUid===actor.uid)).map(d=>{
     const {consentEvidence,decisionNote,...record}=clean(d);return record;
    }),requests:all.docs.map(clean)});
   }
@@ -209,10 +241,11 @@ export default async function handler(req,res){
    const month=evaluateCoverageMonth({plan:record,people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policy.data()?.operationalPolicy||{},leaves,proposals:monthlyProposals.docs.map(doc=>({id:doc.id,...doc.data()})),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}});
    return send(res,200,'Mês avaliado.',{month});
   }
-  if(action==='assessShift'||action==='inviteShift'){
-   const {planId,date,sector,shift,staffId,coveredStart}=req.body||{};
-   const inviting=action==='inviteShift';
-   if(!idOk(planId)||!validDate(date)||!['cozinha','frente'].includes(sector)||!['manha','noite'].includes(shift)||inviting&&!idOk(staffId))return send(res,400,'Selecione escala, data, turno e setor.');
+  if(action==='assessShift'||action==='inviteShift'||action==='inviteExternal'){
+   const {planId,date,sector,shift,staffId,coveredStart,absentId}=req.body||{};
+   const inviting=action!=='assessShift';
+   const external=action==='inviteExternal';
+   if(!idOk(planId)||!validDate(date)||!['cozinha','frente'].includes(sector)||!['manha','noite'].includes(shift)||inviting&&(!idOk(staffId)||absentId!=null&&!idOk(absentId)))return send(res,400,'Selecione escala, data, turno e setor.');
    const planRef=unit.collection('schedules').doc(planId), directory=unit.collection('staffRegistry').limit(201), leaves=unit.collection('leaveRequests').where('date','==',date).limit(201);
    const assess=(plan,staff,policy,leavesSnap)=>{
     if(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved','published'].includes(plan.data().status)||plan.data().period!==date.slice(0,7))throw Error('PLAN_NOT_FOUND');
@@ -220,24 +253,62 @@ export default async function handler(req,res){
     return evaluateOperationalDay({date,entries:normalizePlanEntries(plan.data(),date,leavesSnap),people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy)});
    };
    if(!inviting){
-    const [plan,staff,policy,leavesSnap,rateSnap]=await Promise.all([planRef.get(),directory.get(),policyRef.get(),leaves.get(),settings.get()]);
+    const [plan,staff,policy,leavesSnap,rateSnap,externalSnap,sameDay]=await Promise.all([
+     planRef.get(),directory.get(),policyRef.get(),leaves.get(),settings.get(),
+     externalProfessionals(unit).where('status','==','active').limit(151).get(),proposals.where('date','==',date).limit(301).get()
+    ]);
+    if(externalSnap.size>150||sameDay.size>300)throw Error('ASSESSMENT_LIMIT');
     const evaluation=assess(plan,staff,policy,leavesSnap);
     const context=await readCoverageContext(unit,date);
     const record=plan.data();
-     const fixed=coveragePlanningRows(fixedResponsibilities({period:record.period,entries:normalizePlanEntries(record,date,leavesSnap),people:staff.docs.map(staffPerson),policy:policyForSchedule(record,policy.data()?.operationalPolicy),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}}),record.roster?.coverageDecisions);
-     return send(res,200,'Turno avaliado.',{evaluation,context,fixed});
+     const fixed=coveragePlanningRows(fixedResponsibilities({period:record.period,entries:normalizePlanEntries(record,date,leavesSnap),people:staff.docs.map(staffPerson),proposals:sameDay.docs.map(doc=>doc.data()).filter(p=>p.planRevision===record.revision||['completed','paid'].includes(p.status)),policy:policyForSchedule(record,policy.data()?.operationalPolicy),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}}),record.roster?.coverageDecisions);
+    const externalRate=rateSnap.data()?.rates?.external??DEFAULT_RATES.external;
+    const effectivePolicy=policyForSchedule(record,policy.data()?.operationalPolicy);
+    const existing=sameDay.docs.map(doc=>doc.data());
+    const externalOptions=evaluation.shifts.flatMap(row=>externalSnap.docs.flatMap(doc=>{
+     const assignment=externalOption({row,person:staffPerson(doc),date,evaluation,policy:effectivePolicy,plan:record,planId,existing,absentId});
+     return assignment?[{...assignment.candidate,shift:row.shift,operationalSector:row.sector,second:assignment.second,estimate:externalRate}]:[];
+    }));
+    return send(res,200,'Turno avaliado.',{evaluation,context,fixed,externalOptions});
    }
    if(pastProposal({date}))return send(res,400,'Selecione um turno de hoje em diante.');
    const {reason}=req.body;
    if(typeof reason!=='string'||reason.trim().length<10||reason.length>500)return send(res,400,'Informe o motivo da cobertura.');
    const now=new Date(), id=randomUUID();
    await db.runTransaction(async tx=>{
-    const [who,plan,staff,policy,leavesSnap,rateSnap,existing]=await Promise.all([
-     tx.get(db.doc('memberships/'+actor.uid)),tx.get(planRef),tx.get(directory),tx.get(policyRef),tx.get(leaves),tx.get(settings),tx.get(proposals.where('date','==',date))
+    const [who,plan,staff,policy,leavesSnap,rateSnap,existing,externalDoc]=await Promise.all([
+     tx.get(db.doc('memberships/'+actor.uid)),tx.get(planRef),tx.get(directory),tx.get(policyRef),tx.get(leaves),tx.get(settings),
+     tx.get(proposals.where('date','==',date).limit(301)),external?tx.get(externalProfessionals(unit).doc(staffId)):null
     ]);
     if(!hasRole(who,member))throw Error('FORBIDDEN');
+    if(existing.size>300)throw Error('ASSESSMENT_LIMIT');
     const evaluation=assess(plan,staff,policy,leavesSnap);
     const row=evaluation.shifts.find(item=>item.sector===sector&&item.shift===shift);
+    if(external){
+     const record=plan.data(), effectivePolicy=policyForSchedule(record,policy.data()?.operationalPolicy);
+     if(absentId){
+      const missing=staff.docs.find(doc=>doc.id===absentId||doc.data().accountUid===absentId)?.data();
+      if(!missing||missing.shift!==shift||(missing.sector==='cozinha'?'cozinha':'frente')!==sector||
+       !normalizePlanEntries(record,date,leavesSnap).some(e=>e.uid===absentId&&['off','monthly_sunday','leave'].includes(e.type)))throw Error('STAFF_NOT_AVAILABLE');
+     }
+     const active=externalOption({row,person:externalDoc?.exists?staffPerson(externalDoc):null,date,evaluation,policy:effectivePolicy,
+      plan:record,planId,existing:existing.docs.map(doc=>doc.data()),absentId});
+     if(!active)throw Error('EXTERNAL_UNAVAILABLE');
+     const coverageId=coverageNeedIdentity({date,absentId});
+     if(coverageId&&existing.docs.some(doc=>coverageNeedIdentity(doc.data())===coverageId&&liveProposal(doc.data())&&
+      (appliesToPlan(doc.data(),record,planId)||doc.data().planId===planId&&['completed','paid'].includes(doc.data().status))))throw Error('CONFLICT');
+     const selected=active.candidate;
+     const practicePayment=rateSnap.data()?.rates?.external??DEFAULT_RATES.external;
+     tx.create(proposals.doc(id),{staffId,accountUid:null,name:selected.name,date,planId,planRevision:record.revision||null,shift,sector,
+      window:active.window,first:null,second:active.second,coveredStart:false,external:true,rateRole:'external',reason:reason.trim(),
+      ...(coverageId?{coverageId,absentId}:{}),roleGap:Boolean(active.roleGap&&selected.matchesRole),
+      skillGap:Boolean(active.skillGap&&selected.skillConfirmed),headcountGap:Boolean(active.headcountGap&&selected.countsForMinimum),skill:row.skill||null,
+      externalFit:selected,practicePayment,operational:true,payrollSnapshot:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,
+      reviewReasons:active.reviewReasons,status:'pending_approval',consentPending:true,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
+     tx.create(db.collection('auditLogs').doc(),{event:'coverage.external_proposed',unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now});
+     signalUnitChange(tx,db,member.unitId,['coverage','schedules']);
+     return;
+    }
     const candidate=row?.candidates.find(item=>item.uid===staffId);
     const person=staff.docs.find(doc=>doc.id===staffId)?.data();
     const assignment=wholeTurnAssignment(row,candidate);
@@ -252,6 +323,21 @@ export default async function handler(req,res){
     if(review.state==='blocked')throw Error('SHIFT_REVIEW_BLOCKED');
     const rates=rateSnap.data()?.rates;
     const fixed=evaluation.recurring.find(item=>item.uid===staffId&&item.sector===sector&&item.shift===shift);
+    const linked=absentId==null?null:coveragePlanningRows(fixedResponsibilities({
+     period:plan.data().period,entries:normalizePlanEntries(plan.data(),date,leavesSnap),people:staff.docs.map(staffPerson),
+     policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}
+    }),plan.data().roster?.coverageDecisions).find(r=>r.date===date&&r.absentId===absentId&&r.staffId===staffId&&
+     r.shift===shift&&(r.sector==='cozinha'?'cozinha':'frente')===sector&&r.status==='fixed_planned'&&r.planningState!=='dismissed');
+    if(absentId!=null&&!linked&&fixed?.forUid!==absentId)throw Error('STAFF_NOT_AVAILABLE');
+    const linkedAbsence=linked?.absentId||fixed?.forUid||null;
+    const coverageId=coverageNeedIdentity({date,absentId:linkedAbsence});
+    if(coverageId&&existing.docs.some(doc=>{
+     const p=doc.data();
+     return p.operational&&p.planId===planId&&coverageNeedIdentity(p)===coverageId&&
+      ['pending_acceptance','pending_approval','approved','completed','paid'].includes(p.status)&&
+      (matchesCoverageRevision(p,plan.data())||['completed','paid'].includes(p.status));
+    }))throw Error('CONFLICT');
+    const feePolicy=linked?linked.paid:fixed?.paid;
     const targetHours=fixed?.targetHours;
     const plannedBreak=assignment.first&&['additional','smart'].includes(fixed?.mode)&&targetHours&&assignment.second.start===targetHours.start&&assignment.second.end===targetHours.end?{breakStart:targetHours.breakStart,breakEnd:targetHours.breakEnd}:{};
     const rateRole=rateRoleFor(person),override=rateSnap.data()?.individualRates?.[staffId];
@@ -263,14 +349,15 @@ export default async function handler(req,res){
     };
     tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid||null,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
      window:row.window,...assignment,second:{...assignment.second,...plannedBreak},coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
-     ...(fixed?{fixedFeePolicy:fixed.paid,absentId:fixed.forUid,coverageId:coverageIdentity({date,staffId,absentId:fixed.forUid})}:{}),
+     ...(coverageId?{fixedFeePolicy:feePolicy??null,absentId:linkedAbsence,coverageId}:{}),
      ...resolves,
-     practicePayment:fixed?.paid===false?0:fixed?.paid===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
+     practicePayment:feePolicy===false?0:feePolicy===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
      operational:true,payrollSnapshot:override?.daysAfter!=null?{daysAfter:override.daysAfter}:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:person.accountUid?'pending_acceptance':'pending_approval',consentPending:!person.accountUid,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
     signalUnitChange(tx,db,member.unitId,['coverage','schedules','notifications']);
     if(person.accountUid)queuePush(tx,db,member.unitId,'coverage_invite_'+id,{uid:person.accountUid,title:'Você recebeu um convite de cobertura',page:'my-coverage'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.proposed',unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now});
    });
+   if(external)return send(res,201,'Convocação externa registrada. Aguarda comprovação de aceite e aprovação da gestão.',{id});
    await tryDrainPush(member.unitId);
    return send(res,201,'Proposta registrada. Se houver conta, o convite será encaminhado à Minha Ficha; caso contrário, confirme o aceite presencialmente antes da aprovação.',{id});
   }
@@ -331,6 +418,7 @@ export default async function handler(req,res){
   if(action==='propose'){
    const {staffId,date,first,second,external=false,reason,rateRole}=req.body||{};
    if(!idOk(staffId)||!validDate(date)||typeof reason!=='string'||reason.trim().length<10||reason.length>500||typeof external!=='boolean'||!rateKeys.includes(rateRole)||!first||!second||![first.start,first.end,second.start,second.end].every(validTime))return send(res,400,'Proposta incompleta.');
+   if(external)return send(res,400,'Registre externos na aba Profissionais externos e selecione o turno integral no quadro.');
    if(pastProposal({date}))return send(res,400,'Não é possível propor cobertura para um dia passado.');
    const review=checkDoubleShift({first,second});
    if(review.state==='blocked')return send(res,409,'A proposta contém restrições impeditivas de jornada.',{issues:review.reasons});
@@ -364,8 +452,9 @@ export default async function handler(req,res){
     const [m,p]=await Promise.all([tx.get(db.collection('memberships').doc(actor.uid)),tx.get(ref)]);
     if(!m.exists||m.data().status!=='active'||m.data().unitId!==member.unitId||!roles.has(m.data().role))throw Error('FORBIDDEN');
     if(!p.exists||!['pending_approval','pending_acceptance'].includes(p.data().status)||decision==='approved'&&p.data().status!=='pending_approval')throw Error('CONFLICT');
-    const currentPerson=await tx.get(unit.collection('staffRegistry').doc(p.data().staffId));
-    let alertContext;
+    const separateExternal=p.data().external===true&&p.data().operational===true;
+    const currentPerson=await tx.get((separateExternal?externalProfessionals(unit):unit.collection('staffRegistry')).doc(p.data().staffId));
+    let alertContext,externalApproval=null;
     if(decision==='approved'){
      if(pastProposal(p.data()))throw Error('EXPIRED');
      if(p.data().operational){
@@ -384,11 +473,16 @@ export default async function handler(req,res){
        const entries=normalizePlanEntries(plan.data(),date,leaves);
        const evaluation=evaluateOperationalDay({date,entries,people:staff.docs.map(staffPerson),policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),requirements:policy.data()?.requirements||[],context});
        const target=evaluation.shifts.find(row=>row.shift===p.data().shift&&row.sector===p.data().sector);
-       const candidate=target?.candidates.find(item=>item.uid===p.data().staffId);
-       const fresh=wholeTurnAssignment(target,candidate);
+       const other=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data());
+       const externalCurrent=separateExternal?externalOption({row:target,person:staffPerson(currentPerson),date,evaluation,
+        policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),plan:plan.data(),planId,existing:other,skipInternal:true}):null;
+       const candidate=separateExternal?externalCurrent?.candidate:target?.candidates.find(item=>item.uid===p.data().staffId);
+       const fresh=separateExternal?externalCurrent:wholeTurnAssignment(target,candidate);
        const original=p.data();
-       if(original.second?.breakStart){const fixed=evaluation.recurring.find(r=>r.uid===original.staffId&&r.shift===original.shift&&r.sector===original.sector&&['additional','smart'].includes(r.mode));if(!fixed?.targetHours||['start','end','breakStart','breakEnd'].some(k=>fixed.targetHours[k]!==original.second[k]))throw Error('STAFF_NOT_AVAILABLE');}
-       const onApprovedLeave=leaves.docs.some(doc=>doc.data().uid===original.staffId&&doc.data().status==='approved');
+       if(separateExternal&&['breakStart','breakEnd'].some(k=>externalCurrent?.second[k]!==original.second?.[k]))throw Error('STAFF_NOT_AVAILABLE');
+       if(externalCurrent)externalApproval=externalCurrent.candidate;
+       if(!separateExternal&&original.second?.breakStart){const fixed=evaluation.recurring.find(r=>r.uid===original.staffId&&r.shift===original.shift&&r.sector===original.sector&&['additional','smart'].includes(r.mode));if(!fixed?.targetHours||['start','end','breakStart','breakEnd'].some(k=>fixed.targetHours[k]!==original.second[k]))throw Error('STAFF_NOT_AVAILABLE');}
+       const onApprovedLeave=!separateExternal&&leaves.docs.some(doc=>doc.data().uid===original.staffId&&doc.data().status==='approved');
        const otherMatches=sameDay.docs.filter(doc=>doc.id!==id).map(doc=>doc.data()).filter(item=>item.operational&&item.planId===planId&&matchesCoverageRevision(item,plan.data())&&item.date===date&&item.shift===original.shift&&item.sector===original.sector);
        const rowIntervals=target?evaluation.intervals.filter(item=>item.deficit&&(item.sector===target.sector||target.sector==='frente'&&['caixa','apoio','gestao'].includes(item.sector))&&(!target.window||item.start<target.window.end&&item.end>target.window.start)):[];
        const rowRecurring=target?evaluation.recurring.filter(item=>item.sector===target.sector&&item.shift===target.shift):[];
@@ -409,7 +503,8 @@ export default async function handler(req,res){
        if(plan.data().status==='published')alertContext={tx,db,unit,unitId:member.unitId,planId,dates:[date],
         entries,people:staff.docs.map(alertStaff),
         policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy),requirements:policy.data()?.requirements||[],prior,now,notify:false,
-        proposals:sameDay.docs.map(doc=>doc.id===id?{...doc.data(),status:'approved'}:doc.data())};
+        proposals:sameDay.docs.map(doc=>doc.id===id?{...doc.data(),status:'approved',legalReviewConfirmed:true,consentVerified:true,
+         ...(externalApproval?{externalFit:externalApproval}:{} )}:doc.data())};
       }
      }
      const gate=approvalGate({status:p.data().status,createdBy:p.data().createdBy,actorUid:actor.uid,
@@ -418,7 +513,7 @@ export default async function handler(req,res){
      if(gate)throw Error(gate);
     }
     if(alertContext)writeCoverageAlerts(alertContext);
-    tx.update(ref,{status:decision,decisionNote:note.trim(),legalValidated:false,legalReviewConfirmed:decision==='approved',consentVerified:decision==='approved',consentEvidence:decision==='approved'?req.body.consentEvidence.trim():null,decidedBy:actor.uid,decidedAt:now,updatedAt:now});
+    tx.update(ref,{status:decision,decisionNote:note.trim(),legalValidated:false,legalReviewConfirmed:decision==='approved',consentVerified:decision==='approved',...(externalApproval?{externalFit:externalApproval,acceptedAt:now,consentPending:false}:{}),consentEvidence:decision==='approved'?req.body.consentEvidence.trim():null,decidedBy:actor.uid,decidedAt:now,updatedAt:now});
     if(currentPerson.data()?.accountUid)queuePush(tx,db,member.unitId,'coverage_decision_'+id,{uid:currentPerson.data().accountUid,title:'Sua proposta de cobertura ou dobra foi analisada',page:'my-coverage'});
     signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.'+decision,unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now,note:note.trim()});
@@ -436,6 +531,7 @@ export default async function handler(req,res){
   if(e.message==='PLAN_NOT_FOUND')return send(res,404,'Escala não encontrada para a data.');
   if(e.message==='ASSESSMENT_LIMIT')return send(res,409,'A equipe ou o volume de ausências excede o limite da avaliação.');
   if(e.message==='STAFF_NOT_AVAILABLE')return send(res,409,'O turno ou a disponibilidade mudou, ou o colaborador ainda não vinculou sua conta.');
+  if(e.message==='EXTERNAL_UNAVAILABLE')return send(res,409,'Não há externo apto para o turno integral ou existe alternativa interna confirmável.');
   if(e.message==='SHIFT_REVIEW_BLOCKED')return send(res,409,'Os horários informados precisam de revisão de jornada antes de prosseguir.');
   if(e.message==='FEE_UNAVAILABLE')return send(res,409,'Confira a data de realização e se a taxa já foi apurada.');
   if(e.message==='CONFLICT')return send(res,409,'A proposta foi alterada ou está indisponível.');
