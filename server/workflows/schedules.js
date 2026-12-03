@@ -102,7 +102,7 @@ export default async function handler(req,res){
    }
    const registry=await unit.collection('staffRegistry').limit(200).get();
    for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
-   const enriched=await Promise.all(records.map(async r=>({...r,...await livePublishedCoverage(unit,r,byId),entries:(r.entries||[]).map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))})));
+   const enriched=await Promise.all(records.map(async r=>{const {fixedCoveragePlan,...safe}=r;return {...(manager?r:safe),...await livePublishedCoverage(unit,r,byId),entries:(r.entries||[]).map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))};}));
    return send(res,200,'Escalas carregadas.',{schedules:enriched});
   }
   if(action==='reviewReinforcements'){
