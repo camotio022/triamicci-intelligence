@@ -95,7 +95,7 @@ export default async function handler(req,res) {
         const [p,q,a,lock]=await Promise.all([tx.get(ref),tx.get(claim),tx.get(account),tx.get(linkLock)]);
         if(lock.exists&&lock.data().registryId!==id||(!p.exists&&!seed)||(p.exists&&(p.data().status!=='active'||p.data().accountUid))||!q.exists||q.data().status!=='pending'||q.data().accountUid!==uid||!a.exists||a.data().unitId!==actingMember.unitId||a.data().status!=='active')throw Error('CONFLICT');
         if(p.exists)tx.update(ref,{accountUid:uid,linkedAt:now,linkedBy:actor.uid,updatedAt:now});
-        else tx.create(ref,{...seed,availability:defaultStaffAvailability(seed.shift,seed.fixedWeekday),normalizedName:normalizeStaffName(seed.name),status:'active',skills:[],certifications:[],accountUid:uid,linkedAt:now,linkedBy:actor.uid,createdAt:now,createdBy:actor.uid,updatedAt:now,source:'levantamento_escala_2026'});
+        else tx.create(ref,{...seed,availability:defaultStaffAvailability(seed.shift,null),normalizedName:normalizeStaffName(seed.name),status:'active',skills:[],certifications:[],accountUid:uid,linkedAt:now,linkedBy:actor.uid,createdAt:now,createdBy:actor.uid,updatedAt:now,source:'levantamento_escala_2026'});
         if(!lock.exists)tx.create(linkLock,{registryId:id,accountUid:uid,linkedAt:now,linkedBy:actor.uid});
         tx.update(claim,{status:'approved',reviewedAt:now,reviewedBy:actor.uid});
         signalUnitChange(tx,db,actingMember.unitId,['team', 'profile', 'schedules', 'notifications']);
@@ -186,7 +186,7 @@ export default async function handler(req,res) {
         const sector=changes.sector||before.sector,skills=changes.skills||before.skills||[],certifications=changes.certifications||before.certifications||[];
         if(!skills.every(s=>eligibleSkills(sector).includes(s))||!certifications.every(s=>skills.includes(s)))throw Error('Habilidades incompatíveis com setor ou certificações.');
         if(changes.availability!==undefined&&!validateProfessionalProfile({sector,jobTitle:changes.jobTitle||before.jobTitle,skills,certifications,sectorExceptions:[],shift:changes.shift||before.shift,availability:changes.availability,notes:changes.notes||before.notes||''}))throw Error('Horários ou intervalos inválidos.');
-        tx.update(ref,{...changes,...(changes.availability!==undefined?{}:(changes.shift!==undefined&&changes.shift!==before.shift)||(changes.fixedWeekday!==undefined&&changes.fixedWeekday!==before.fixedWeekday)?{availability:defaultStaffAvailability(changes.shift||before.shift,changes.fixedWeekday||before.fixedWeekday)}:{}),updatedBy:actor.uid,updatedAt:now});
+        tx.update(ref,{...changes,...(changes.availability!==undefined?{}:(changes.shift!==undefined&&changes.shift!==before.shift)?{availability:defaultStaffAvailability(changes.shift||before.shift,null)}:{}),updatedBy:actor.uid,updatedAt:now});
         signalUnitChange(tx,db,actingMember.unitId,['team', 'profile', 'schedules', 'notifications']);
         tx.create(db.collection('auditLogs').doc(),{event:'staff.registry_updated',unitId:actingMember.unitId,actorUid:actor.uid,registryId:id,before:Object.fromEntries(Object.keys(changes).map(k=>[k,before[k]??null])),changes,at:now});
       });
@@ -212,7 +212,7 @@ export default async function handler(req,res) {
       const batch=db.batch();
       for(const p of chosen){
         const ref=registryRef.doc('staff_'+createHash('sha256').update(normalizeStaffName(p.name)).digest('hex').slice(0,40));
-        batch.create(ref,{name:p.name,normalizedName:normalizeStaffName(p.name),jobTitle:p.jobTitle,sector:p.sector,shift:p.shift,fixedWeekday:p.fixedWeekday,availability:defaultStaffAvailability(p.shift,p.fixedWeekday),status:'active',accountUid:null,skills:[],createdBy:actor.uid,createdAt:now,updatedAt:now,source:'levantamento_escala_2026'});
+        batch.create(ref,{name:p.name,normalizedName:normalizeStaffName(p.name),jobTitle:p.jobTitle,sector:p.sector,shift:p.shift,fixedWeekday:p.fixedWeekday,availability:defaultStaffAvailability(p.shift,null),status:'active',accountUid:null,skills:[],createdBy:actor.uid,createdAt:now,updatedAt:now,source:'levantamento_escala_2026'});
       }
       await batch.commit();
       return send(res,201,'Fichas criadas sem contas de acesso. Nenhum perfil anterior foi modificado.',{created:chosen.length});
