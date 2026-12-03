@@ -42,7 +42,7 @@ const actionData={
  assessMonth:{month:{days:[{date:day,sunday:false,recurring:[],shifts}],extra:1}}
 };
 
-test('planejamento aprovado navega entre rotas reais, mantém histórico e respeita acesso', {timeout:110000}, async()=>{
+test('planejamento aprovado navega entre rotas reais, mantém histórico e respeita acesso', {timeout:125000}, async()=>{
  const vite=await createServer({server:{host:'127.0.0.1',port:0},plugins:[{
   name:'approved-planning-navigation-fixture',
   configureServer(server){
@@ -61,6 +61,7 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
    const mobile=width<=900;
    const page=await browser.newPage({viewport:{width,height:920},isMobile:mobile,hasTouch:mobile});
    page.setDefaultTimeout(9000);
+   let officialMode=false;
    const calls=[];
    const errors=[];
    page.on('pageerror',error=>errors.push(error.message));
@@ -70,7 +71,10 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
     if(!url.pathname.startsWith('/api/'))return route.continue();
     const action=route.request().postDataJSON()?.action||url.pathname;
     calls.push(action);
-    return route.fulfill({json:actionData[action]||{}});
+    const monthOfficial={...plan,id:'official-dec',title:'Escala oficial QA',status:'published',revision:4,publishedAt:day+'T09:00:00Z',
+     entries:[{date:day,uid:'qa-a',type:'work',name:'Rita Fictícia'}],
+     dailyProgramme:[{date:day,uid:'qa-a',name:'Rita Fictícia',shift:'manha',start:'08:00',end:'16:20'}]};
+    return route.fulfill({json:officialMode&&action==='list'?{schedules:[plan,monthOfficial]}:actionData[action]||{}});
    });
    await page.clock.setFixedTime(new Date(day+'T15:00:00Z'));
    await page.goto(new URL(route+'?page=schedule-planning',base).href);
@@ -161,6 +165,22 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
    await page.goForward();
    await page.getByRole('heading',{name:'Operação do dia',exact:true}).waitFor();
    assert.ok(calls.includes('list')&&calls.includes('dashboard')&&calls.includes('history'),calls.join(','));
+   if(width===1280){
+    officialMode=true;
+    await page.goto(new URL(route+'?page=schedule-planning',base).href);
+    await page.getByText('Escala publicada.',{exact:true}).waitFor();
+    await page.getByText('1 pessoa na escala do dia',{exact:true}).waitFor();
+    assert.equal(await page.getByText('14 pessoas na escala do dia',{exact:true}).count(),0);
+    await page.getByRole('button',{name:/Ver cobertura deste dia/}).click();
+    await page.waitForURL(url=>url.searchParams.get('plan')==='official-dec');
+    await page.goto(new URL(route+'?page=schedule-planning&schedule=qa-dec',base).href);
+    await page.getByText('Planejamento da escala.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Enviar para análise',exact:true}).waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'Título da escala',exact:true}).inputValue(),'Escala QA');
+    await page.getByRole('button',{name:'Novo rascunho',exact:true}).click();
+    await page.getByText('Novo rascunho (ainda não salvo)',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Escala publicada.',{exact:true}).count(),0);
+   }
    assert.deepEqual(errors,[]);
    await page.close();
   }
