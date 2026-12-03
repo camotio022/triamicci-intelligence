@@ -6,7 +6,7 @@ import {shiftsOperatingOn} from './operating-days.js';
 
 // Fill missing choices first, then improve unlocked choices. Never change published
 // boundary weeks, approved absences, explicitly locked Sundays or existing journeys.
-export function generateMonth({period,roster,people,lockedWeeks=[],policy={},reconcile,rates={},individualRates={}}){
+export function generateMonth({period,roster,people,lockedWeeks=[],policy={},reconcile,rates={},individualRates={},requirements=[]}){
  const active=people.filter(p=>p.status==='active');
  const weeks=fiveTwoWeeks(period),sundays=fiveTwoSundays(period);
  let next={...roster,sundayPolicy:'replacement',weekly:Object.fromEntries(weeks.map(w=>[w,{...roster.weekly?.[w]}])),sundays:{...roster.sundays},sundayFixed:{...roster.sundayFixed}};
@@ -19,13 +19,19 @@ export function generateMonth({period,roster,people,lockedWeeks=[],policy={},rec
   const critical=essentialCoverageIssues({period,entries,people:active,operatingExceptions:policy.operatingExceptions}).length;
   let cost=0;
   const map=new Map(active.map(p=>[p.uid,p]));
-  const days=new Map();
-  for(const e of entries){if(e.type!=='work')continue;const p=map.get(e.uid);if(!p)continue;const key=e.date+'|'+(e.journey?.shift||profile(p).shift)+'|'+(profile(p).sector==='cozinha'?'cozinha':'frente');days.set(key,(days.get(key)||0)+1);}
+  const days=new Map(),workersByDay=new Map();
+  for(const e of entries){if(e.type!=='work')continue;const p=map.get(e.uid);if(!p)continue;const key=e.date+'|'+(e.journey?.shift||profile(p).shift)+'|'+(profile(p).sector==='cozinha'?'cozinha':'frente');days.set(key,(days.get(key)||0)+1);const workers=workersByDay.get(e.date)||[];workers.push({person:p,shift:e.journey?.shift||profile(p).shift});workersByDay.set(e.date,workers);}
   for(const date of [...new Set(entries.map(e=>e.date))]){
    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+   for(const rule of requirements.filter(rule=>rule.weekday===weekday&&rule.skill)){
+    const shifts=shiftsOperatingOn(date,policy.operatingExceptions);
+    if(!shifts.length)continue;
+    const qualified=(workersByDay.get(date)||[]).filter(({person,shift})=>shifts.includes(shift)&&profile(person).sector===rule.sector&&(profile(person).certifications||[]).includes(rule.skill));
+    cost+=Math.max(0,rule.minimum-qualified.length)*5;
+   }
    const peak=weekday===0||weekday===6||(policy.holidays||[]).includes(date)||(policy.peakPeriods||[]).some(p=>p.start<=date&&date<=p.end);
    for(const shift of shiftsOperatingOn(date,policy.operatingExceptions))for(const sector of ['cozinha','frente']){
-    const min=sector==='cozinha'?(peak?4:2):(peak?3:policy.frontWeekdayMinimum??0);
+    const min=sector==='cozinha'?(peak?4:3):(peak?3:policy.frontWeekdayMinimum??0);
     cost+=Math.max(0,min-(days.get(date+'|'+shift+'|'+sector)||0));
    }
   }
