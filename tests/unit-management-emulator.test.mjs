@@ -90,20 +90,48 @@ test('gestão completa da própria unidade sem conceder acesso à equipe ou a ou
  await call(applyPackages,manager,'apply',{productId,conferenceId,requestId:randomUUID(),expected},409);
  await call(reviewPackages,foreign,'preview',{productId,conferenceId,unitId},404);
 
- // Real schedule approval and publication, with a different reviewer and valid coverage.
+ // Approval may be done by the schedule author, but only by active management.
  const {unitDay}=await import('../server/schedules/temporal-policy.js');
  const period=unitDay().slice(0,7);
  await installScheduleTeam(unit);
  const entries=generateMonthlyRoster({period,members:scheduleTeam,autoSunday:true,
   fixedOffDays:Object.fromEntries(scheduleTeam.map(person=>[person.uid,person.fixedWeekday]))});
- for(const [author,approver] of [[manager,submanager],[submanager,manager]]){
-  const id=randomUUID();await unit.collection('schedules').doc(id).set({title:'Escala de teste',period,entries,status:'in_review',revision:1,createdBy:author.uid});
-  await call(schedules,author,'approve',{id},409);
+ const inactive=await signup('manager');
+ await db.doc('memberships/'+inactive.uid).update({status:'inactive'});
+ const inbox=person=>unit.collection('memberNotifications').doc(person.uid).collection('items');
+ const publicationNotices=person=>inbox(person).where('title','==','Nova escala publicada').get();
+ for(const [index,author] of [manager,submanager,people.admin].entries()){
+  const id=randomUUID();await unit.collection('schedules').doc(id).set({title:'Escala de teste',period,entries,status:'draft',revision:1,createdBy:author.uid});
+  await call(schedules,author,'approve',{id},409); // Cannot skip the review stage.
+  await call(schedules,author,'submit',{id});
   await call(schedules,cook,'approve',{id},403);
+  await call(schedules,inactive,'approve',{id},403);
   await call(schedules,foreign,'approve',{id,unitId},404);
-  await call(schedules,approver,'approve',{id});
+  await call(schedules,author,'publish',{id},409); // Still requires explicit approval.
+  await call(schedules,author,'approve',{id});
+  const approved=(await unit.collection('schedules').doc(id).get()).data();
+  assert.equal(approved.status,'approved');
+  assert.equal(approved.updatedBy,author.uid);
+  assert.equal((await publicationNotices(cook)).size,index);
   await call(schedules,author,'publish',{id});
-  assert.equal((await unit.collection('schedules').doc(id).get()).data().status,'published');
+  const official=(await unit.collection('schedules').doc(id).get()).data();
+  assert.equal(official.status,'published');
+  assert.equal(official.publishedBy,author.uid);
+  const eventId='schedule_'+id+'_'+official.publishedAt.toMillis();
+  const push=(await unit.collection('pushOutbox').doc(eventId).get()).data();
+  assert.equal(push.audience,'unit');
+  assert.equal(push.page,'mural');
+  for(const member of Object.values(people)){
+   const notice=(await inbox(member).doc(eventId).get()).data();
+   assert.equal(notice?.title,'Nova escala publicada');
+   assert.equal(notice.recipientUid,member.uid);
+  }
+  for(const person of [inactive,foreign])assert.equal((await inbox(person).doc(eventId).get()).exists,false);
+  const audit=await db.collection('auditLogs').where('scheduleId','==',id).get();
+  for(const event of ['schedule.submit','schedule.approve','schedule.publish']){
+   const entry=audit.docs.find(doc=>doc.data().event===event)?.data();
+   assert.equal(entry?.actorUid,author.uid);
+  }
  }
  // Fotos usam a mesma fonte da Minha ficha e nunca expõem os campos pessoais.
  const {default:membersHandler}=await import('../api/members/manage.js');
