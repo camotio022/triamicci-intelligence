@@ -77,7 +77,9 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
      }
+     await page.getByText('Coberturas e reforços previstos',{exact:true}).click();
      await page.getByText('Coberturas fixas previstas · 0',{exact:true}).waitFor();
+     await page.getByText('Coberturas e reforços previstos',{exact:true}).click();
      assert.equal(await page.locator('.roster-board:visible').count(),1,'Não duplica o quadro quando carrega as regras');
      const month=board.locator('.month-control select');
      assert.equal(await month.inputValue(),'2026-11','O mês inicial segue a data da unidade, inclusive na virada UTC');
