@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../../server/permissions/role-control-store.js';
 import stockQueries from '../../server/operations/stock-queries.js';
 import {MANAGEMENT_ROLES} from '../../server/permissions/v31-policy.js';
 import {historyActor} from '../../server/operations/history-names.js';
@@ -33,7 +34,7 @@ const positive=x=>validQuantity(x);
 const physicalUnit=countUnit;
 const validText=(v,min=1,max=160)=>typeof v==='string'&&v.trim().length>=min&&v.trim().length<=max;
 function error(res,e){
- const errors={UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],
+ const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],
  NOT_FOUND:[404,'Produto não vinculado à unidade.'],INACTIVE:[409,'Produto inativo.'],
  CONFLICT:[409,'Esta operação já foi registrada com outros dados.'],
  INVALID:[400,'Dados inválidos. Confira unidades, quantidades e campos obrigatórios.']};
@@ -93,6 +94,7 @@ export default async function handler(req,res){
    const current=actorSnap.data();
    if(!current||current.status!=='active'||current.unitId!==m.unitId||
     !MANAGEMENT_ROLES.includes(current.role))throw Error('FORBIDDEN');
+   if(action==='count')await requireRoleAction(tx,unit,current,'stock.count.official');
    if(!pSnap.exists)throw Error('NOT_FOUND');
    const p=pSnap.data();if(!isOperationalProduct(p))throw Error('INACTIVE');
    const central=p.catalogId?await tx.get(db.collection('productCatalog').doc(p.catalogId)):null;

@@ -1,3 +1,4 @@
+import roleControlHandler from '../../server/permissions/role-control-handler.js';
 import {sundayFixedWeekday} from '../../server/schedules/five-two.js';
 import notifications from '../../server/team/notifications-handler.js';
 import terminals from '../../server/terminals/handler.js';
@@ -34,6 +35,7 @@ const cleanMember = (doc) => {
 };
 
 export default async function handler(req,res) {
+  if(req.body?.module==='roleControls')return roleControlHandler(req,res);
   if(req.body?.module==='terminals')return terminals(req,res);
   if(['pushConfiguration','pushSubscribe','pushUnsubscribe','pushTest'].includes(req.body?.action))return pushWorkflow(req,res);
   if(req.body?.module==='checklists')return checklistsWorkflow(req,res);

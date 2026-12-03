@@ -1,3 +1,4 @@
+import {requireRoleAction,canUseAction} from '../../server/permissions/role-control-store.js';
 import {EXTERNAL_COVERAGE_ACTIONS,externalProfessionals,handleExternalCoverageRegistry} from '../../server/coverage/external-registry.js';
 import {externalAssignment} from '../../server/coverage/external-assignment.js';
 import {fixedResponsibilities} from '../../server/schedules/fixed-responsibility.js';
@@ -94,7 +95,7 @@ export default async function handler(req,res){
    const [linked,all]=await Promise.all([unit.collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get(),staffRequests.where('accountUid','==',actor.uid).limit(100).get()]);
    const ids=[...new Set([actor.uid,...linked.docs.map(d=>d.id)])];
    const snap=await proposals.where('staffId','in',ids).limit(100).get();
-   return send(res,200,'Propostas consultadas.',{proposals:snap.docs.filter(d=>!(d.data().external===true&&d.data().operational===true)&&(!d.data().accountUid||d.data().accountUid===actor.uid)).map(d=>{
+   return send(res,200,'Propostas consultadas.',{canRequestChange:await canUseAction(unit,member,'coverage.request'),proposals:snap.docs.filter(d=>!(d.data().external===true&&d.data().operational===true)&&(!d.data().accountUid||d.data().accountUid===actor.uid)).map(d=>{
     const {consentEvidence,decisionNote,...record}=clean(d);return record;
    }),requests:all.docs.map(clean)});
   }
@@ -109,6 +110,7 @@ export default async function handler(req,res){
    await db.runTransaction(async tx=>{
     const who=await tx.get(db.collection('memberships').doc(actor.uid));
     if(!who.exists||who.data().status!=='active'||who.data().unitId!==member.unitId)throw Error('FORBIDDEN');
+    await requireRoleAction(tx,unit,who.data(),'coverage.request');
     tx.create(staffRequests.doc(requestId),{staffId:linked.docs[0].id,accountUid:actor.uid,name:linked.docs[0].data().name||'',kind,date,reason:reason.trim(),status:'pending',createdAt:now,updatedAt:now,unitId:member.unitId});
     signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     queuePush(tx,db,member.unitId,'coverage_request_'+requestId,{audience:'managers',title:'Nova solicitação de troca ou cobertura',page:'people'});
@@ -525,6 +527,7 @@ export default async function handler(req,res){
   return send(res,400,'Ação desconhecida.');
  }catch(e){
   if(e.message==='UNAUTHENTICATED')return send(res,401,'Faça login novamente.');
+  if(e.message==='ROLE_ACTION_DISABLED')return send(res,403,'A gestão desativou esta ação para o seu perfil nesta unidade.');
   if(e.message==='FORBIDDEN')return send(res,403,'Operação não autorizada.');
   if(e.message==='EXPIRED')return send(res,409,'O turno desta proposta já passou. Consulte a gestão.');
   if(e.message==='PLAN_CHANGED')return send(res,409,'A escala mudou desde o convite. Reavalie o turno antes de convidar novamente.');

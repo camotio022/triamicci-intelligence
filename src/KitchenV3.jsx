@@ -34,6 +34,8 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
  const {notify}=useFeedback();
  const [hasData,setHasData]=useState(false);
  const canManage=isManagement(membership.role);
+ const [controls,setControls]=useState({});
+ const canReport=controls.canReportStock!==false,canCount=canManage&&controls.canCountOfficial!==false,canProduce=controls.canRecordProduction!==false;
  const [tab,setTab]=useViewState('KitchenV3.jsx:tab',membership.unitId,'overview'),[products,setProducts]=useState([]),[catalogPending,setCatalogPending]=useState([]),[signals,setSignals]=useState([]),[orders,setOrders]=useState([]);
  const panelRef=useRef(null);
  const alertsRef=useRef(null);
@@ -71,7 +73,7 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
  const [supplier,setSupplier]=useState(''),[eta,setEta]=useState(''),[orderLines,setOrderLines]=useState([{productId:'',quantity:'',unit:'kg'}]),[orderNote,setOrderNote]=useState('');
  const load=useCallback(async(silent=false)=>{
   if(!silent)setLoading(true);setError('');
-  try{const d=await api('v3Dashboard');setProducts(d.products||[]);setCatalogPending(d.catalogPending||[]);setSignals(d.signals||[]);setOrders(d.orders||[]);setHasData(true);}
+  try{const d=await api('v3Dashboard');setProducts(d.products||[]);setCatalogPending(d.catalogPending||[]);setSignals(d.signals||[]);setOrders(d.orders||[]);setControls({canReportStock:d.canReportStock,canCountOfficial:d.canCountOfficial,canRecordProduction:d.canRecordProduction});setHasData(true);}
   catch(e){setError(e.message);return false;}
   finally{setLoading(false);}
  },[]);
@@ -118,7 +120,7 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
  if(!hasData)return <DataState title="Estoque e insumos" error={error} onRetry={()=>{apiFetch.clearCache();load()}}/>;
  const canOpen=page=>Boolean(onOpenStockPage&&canOpenStockPage?.(page));
  const shortcuts=[
-  ...(canManage?[['count','Contagem oficial','Contagem física de Giro e Reserva',ClipboardCheck,()=>selectTab('count',true)]]:[]),
+  ...(canCount?[['count','Contagem oficial','Contagem física de Giro e Reserva',ClipboardCheck,()=>selectTab('count',true)]]:[]),
   ['receive','Recebimento','Conferir entregas e aprovações',Truck,()=>canOpen('receiving')?onOpenStockPage('receiving'):selectTab('receive',true)],
   ...(canOpen('inventory')?[['inventory','Estoque físico','Consultar contagem e saldo por área',Package,()=>onOpenStockPage('inventory')]]:[]),
  ];
@@ -129,7 +131,7 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
   <nav className="ti-v4-stock-nav" aria-label="Seções de estoque e insumos">
    {[
     {id:'today',name:'Hoje',items:[['overview','Visão geral']]},
-    {id:'operations',name:'Operações',items:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canManage?[['count','Contagem oficial']]:[])]},
+    {id:'operations',name:'Operações',items:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canCount?[['count','Contagem oficial']]:[])]},
     {id:'management',name:'Consultas e gestão',items:consultationItems}
    ].map(group=>{
     const activeGroup=group.items.some(([key])=>key===tab);
@@ -137,7 +139,7 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
    })}
   </nav>
   {tab!=='overview'&&<nav className="ti-v4-stock-subnav" aria-label="Operações e consultas de estoque">
-   {(consulting?consultationItems:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canManage?[['count','Contagem oficial']]:[])]).map(([key,label])=><button type="button" key={key} className={tab===key?'selected':''} aria-current={tab===key?'page':undefined} onClick={()=>selectTab(key,true)}>{label}</button>)}
+   {(consulting?consultationItems:[['availability','Avisar falta'],['orders','Entregas'],['receive','Recebimento'],['produce','Produção'],['transfer','Abastecer Giro'],['loss','Perdas e avarias'],...(canCount?[['count','Contagem oficial']]:[])]).map(([key,label])=><button type="button" key={key} className={tab===key?'selected':''} aria-current={tab===key?'page':undefined} onClick={()=>selectTab(key,true)}>{label}</button>)}
    {consulting&&canOpen('inventory')&&<button type="button" onClick={()=>onOpenStockPage('inventory')}>Estoque físico</button>}
    {consulting&&canOpen('daily-inventory')&&<button type="button" onClick={()=>onOpenStockPage('daily-inventory')}>Inventário inteligente</button>}
    {consulting&&canOpen('labels')&&<button type="button" onClick={()=>onOpenStockPage('labels')}>Etiquetas e validades</button>}
@@ -149,8 +151,8 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
    {tab==='loss'&&<KitchenV3Loss membership={membership} products={products} onChange={load}/>}
    {tab==='count'&&<StockConference membership={membership} onCountFocus={setCountFocus}/>}
    {tab==='storages'&&canManage&&<StorageManager membership={membership} initialProducts={products}/>}
-   {tab==='produce'&&onOpenProduction&&<section className="v3-card"><h2>Produção da cozinha</h2><button type="button" className="v3-secondary" onClick={onOpenProduction}>Abrir Produção</button><details className="ti-stock-direct-production"><summary>Transformação direta de estoque</summary><KitchenV3Workflows kind="produce" products={products} orders={orders} membership={membership} onChange={()=>load(true)}/></details></section>}
-   {(['receive','transfer'].includes(tab)||(tab==='produce'&&!onOpenProduction))&&<KitchenV3Workflows key={tab} kind={tab} products={products} orders={orders} membership={membership} onChange={()=>load(true)} onConfigure={p=>{selectTab('catalog',!p);if(p)begin(p)}}/>}
+   {tab==='produce'&&onOpenProduction&&<section className="v3-card"><h2>Produção da cozinha</h2><button type="button" className="v3-secondary" onClick={onOpenProduction}>Abrir Produção</button>{canProduce?<details className="ti-stock-direct-production"><summary>Transformação direta de estoque</summary><KitchenV3Workflows kind="produce" products={products} orders={orders} membership={membership} onChange={()=>load(true)}/></details>:<p>Seu perfil pode consultar a produção, mas não registrar novas execuções.</p>}</section>}
+   {(['receive','transfer'].includes(tab)||(tab==='produce'&&!onOpenProduction&&canProduce))&&<KitchenV3Workflows key={tab} kind={tab} products={products} orders={orders} membership={membership} onChange={()=>load(true)} onConfigure={p=>{selectTab('catalog',!p);if(p)begin(p)}}/>}
    {tab==='overview'&&<div className="ti-v4-stock-overview">
     <div className="ti-v4-stock-overview-stats" aria-label="Resumo de estoque">
      <button type="button" onClick={()=>setOverviewFilter('alerts')} aria-pressed={overviewFilter==='alerts'} className={overviewFilter==='alerts'?'selected':''}><strong>{signals.length}</strong><span>Avisos da equipe</span></button>
@@ -182,13 +184,13 @@ export default function KitchenV3({membership,onOpenProduction,initialTab,onOpen
      {active.length>30&&<p className="ti-v4-stock-hint">Exibindo até 30 insumos. Use a busca para localizar um produto específico.</p>}
     </section>
    </div>}
-   {tab==='availability'&&<div className="v3-card v3-narrow"><h2>Sinalizar falta ou estoque baixo</h2><p>Qualquer membro da equipe pode avisar. O aviso não zera nem altera o saldo.</p>
-    <form onSubmit={e=>{e.preventDefault();update('v3Signal',{productId:selected,location,observation,note},'Equipe avisada.').then(ok=>{if(ok)setNote('')});}} className="v3-form">
+   {tab==='availability'&&<div className="v3-card v3-narrow"><h2>Sinalizar falta ou estoque baixo</h2><p>{canReport?'O aviso não zera nem altera o saldo.':'Seu perfil não pode enviar avisos nesta unidade.'}</p>
+    <form onSubmit={e=>{e.preventDefault();if(!canReport)return;update('v3Signal',{productId:selected,location,observation,note},'Equipe avisada.').then(ok=>{if(ok)setNote('')});}} className="v3-form">
      <label>Insumo<select required value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{products.filter(p=>p.status==='active').map(p=><option value={p.id} key={p.id}>{productName(p)}</option>)}</select></label>
      <label>Onde procurou?<select value={location} onChange={e=>setLocation(e.target.value)}><option value="reserva">Reserva · 2º piso</option><option value="giro">Giro · 1º piso</option></select></label>
      <label>Situação<select value={observation} onChange={e=>setObservation(e.target.value)}><option value="missing">Não encontrei</option><option value="low">Está acabando</option><option value="available">Encontrei disponível</option></select></label>
      <label>Observação (opcional)<textarea maxLength={240} value={note} onChange={e=>setNote(e.target.value)} placeholder="Ex.: procurei nas duas geladeiras"/></label>
-     <button type="submit" disabled={busy}>{busy?'Enviando…':'Avisar equipe'}</button>
+     <button type="submit" disabled={busy||!canReport}>{busy?'Enviando…':'Avisar equipe'}</button>
     </form>
     {chosen&&signals.some(s=>s.productId===selected&&s.location===location)&&<p className="v3-info" role="status">Já existe um aviso sobre esse produto neste local.</p>}
    </div>}

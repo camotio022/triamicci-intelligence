@@ -9,9 +9,10 @@ import {useOperationDay} from './useOperationDay.js';
 export default function MyCoverageProposals({unitId}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const today=useOperationDay();
+ const [canRequest,setCanRequest]=useState(true);
  const [items,setItems]=useState([]),[scheduled,setScheduled]=useState([]),[requests,setRequests]=useState([]),[requestKind,setRequestKind]=useState('coverage'),[requestDate,setRequestDate]=useState(''),[requestReason,setRequestReason]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState('');
  async function api(action,extra={}){const token=await auth.currentUser?.getIdToken();if(!token)throw Error('Sessão expirada');const r=await apiFetch('/api/coverage/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.message);return d;}
- async function load(){try{const d=await api('myProposals');setItems(d.proposals||[]);setRequests(d.requests||[]);setError('')}catch(e){setError(e.message)}}
+ async function load(){try{const d=await api('myProposals');setItems(d.proposals||[]);setRequests(d.requests||[]);setCanRequest(d.canRequestChange!==false);setError('')}catch(e){setError(e.message)}}
  async function loadSchedule(){
   try{
    const token=await auth.currentUser?.getIdToken();if(!token)return;
@@ -22,7 +23,7 @@ export default function MyCoverageProposals({unitId}){
  }
  useUnitLive(unitId,()=>Promise.all([load(),loadSchedule()]),{domains:['coverage','schedules']});
 
- async function sendRequest(e){e.preventDefault();if(busy)return;setBusy('request');setError('');setNotice('');try{const d=await api('requestChange',{kind:requestKind,date:requestDate,reason:requestReason.trim()});setNotice(d.message);setRequestReason('');setRequestDate('');await load()}catch(e){setError(e.message)}finally{setBusy('')}}
+ async function sendRequest(e){e.preventDefault();if(busy||!canRequest)return;setBusy('request');setError('');setNotice('');try{const d=await api('requestChange',{kind:requestKind,date:requestDate,reason:requestReason.trim()});setNotice(d.message);setRequestReason('');setRequestDate('');await load()}catch(e){setError(e.message)}finally{setBusy('')}}
  async function respond(id,decision){if(!await askConfirmation(decision==='accepted'?'Confirmar aceite desta proposta?':'Recusar esta proposta?'))return;setBusy(id);try{await api('respond',{id,decision});await load()}catch(e){setError(e.message)}finally{setBusy('')}}
  const active=p=>!pastProposal(p,today)&&['pending_acceptance','pending_approval','accepted','approved'].includes(p.status);
  const current=items.filter(active),past=items.filter(p=>!active(p)&&!['completed','paid'].includes(p.status));
@@ -32,8 +33,8 @@ export default function MyCoverageProposals({unitId}){
  const fees=items.filter(p=>['completed','paid'].includes(p.status)&&p.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date));
  const money=n=>n==null?'Valor a definir':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  return <section className="ti-premium-card"><h2>Trocas de turno e coberturas</h2>
- <p>Você pode solicitar cobertura ou troca de turno. A gestão analisa e publica a alteração posteriormente.</p>
- <details><summary>Solicitar troca ou cobertura</summary><form className="ti-cov-fields" onSubmit={sendRequest}><label>Tipo de solicitação<select value={requestKind} onChange={e=>setRequestKind(e.target.value)}><option value="coverage">Precisarei de cobertura</option><option value="swap">Solicitar troca de turno</option></select></label><label>Data solicitada<input type="date" required value={requestDate} onChange={e=>setRequestDate(e.target.value)}/></label><label>Motivo<textarea required minLength={10} maxLength={500} value={requestReason} onChange={e=>setRequestReason(e.target.value)}/></label><button type="submit" disabled={busy==='request'||requestReason.trim().length<10}>{busy==='request'?'Enviando…':'Enviar solicitação'}</button></form></details>
+ <p>{canRequest?'A gestão analisa pedidos de troca ou cobertura antes de publicar uma alteração.':'Seu perfil pode acompanhar pedidos existentes, mas não abrir novos pedidos nesta unidade.'}</p>
+ {canRequest&&<details><summary>Solicitar troca ou cobertura</summary><form className="ti-cov-fields" onSubmit={sendRequest}><label>Tipo de solicitação<select value={requestKind} onChange={e=>setRequestKind(e.target.value)}><option value="coverage">Precisarei de cobertura</option><option value="swap">Solicitar troca de turno</option></select></label><label>Data solicitada<input type="date" required value={requestDate} onChange={e=>setRequestDate(e.target.value)}/></label><label>Motivo<textarea required minLength={10} maxLength={500} value={requestReason} onChange={e=>setRequestReason(e.target.value)}/></label><button type="submit" disabled={busy==='request'||requestReason.trim().length<10}>{busy==='request'?'Enviando…':'Enviar solicitação'}</button></form></details>}
  {notice&&<p role="status">{notice}</p>}
  <details><summary>Minhas solicitações ({requests.length})</summary><h3>Minhas solicitações</h3>{requests.length===0?<p>Nenhuma solicitação registrada.</p>:requests.map(r=><article key={r.id}><strong>{r.date} · {r.kind==='swap'?'Troca de turno':'Cobertura'}</strong><p>Situação: {({pending:'Em análise',approved:'Aprovada pela gestão',rejected:'Recusada'})[r.status]||r.status}</p>{r.note&&<p>Retorno gerencial: {r.note}</p>}</article>)}
  </details><h3>Convites para dobra · {current.filter(x=>x.status==='pending_acceptance').length} aguardando resposta</h3><p>O aceite não confirma regularidade da jornada nem publica uma escala. A gerência precisa validar e aprovar a cobertura.</p>

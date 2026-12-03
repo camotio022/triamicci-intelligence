@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../permissions/role-control-store.js';
 import {conferenceProfile} from './conference-profile.js';
 import {historyActor} from './history-names.js';
 import {sendQuotaError} from '../quota-error.js';
@@ -286,6 +287,7 @@ export default async function v3Ledger(req,res){
    await db.runTransaction(async tx=>{
     const [a,p,cfg,balance,record]=await Promise.all([tx.get(actorRef),tx.get(pr),tx.get(cfgRef),operationalBalance(tx,balanceRef),tx.get(ref)]);
     if(!active(a,m.unitId,MANAGEMENT_ROLES))throw Error('FORBIDDEN');
+    await requireRoleAction(tx,unit,a.data(),'stock.count.official');
     if(record.exists){const old=record.data();if(old.kind==='count'&&old.actorUid===actor.uid&&old.sessionId===sessionId&&old.productId===productId&&old.location===location&&old.quantity===quantity&&old.notes===notes)return;throw Error('CONFLICT');}
     const config=conferenceProfile(p.data(),cfg.data());
     if(!p.exists||!isOperationalProduct(p.data())||config?.controlMode!=='quantitative'||!config.locations?.includes(location))throw Error('MISSING');
@@ -371,6 +373,7 @@ export default async function v3Ledger(req,res){
      ...sourceRefs.map(r=>tx.get(r)),...sourceProfiles.map(r=>tx.get(r)),...sourceBalances.map(r=>operationalBalance(tx,r))]);
     const [a,existing,outProduct,outProfile,outBalance]=snaps;
     if(!active(a,m.unitId,TEAM_ROLES))throw Error('FORBIDDEN');
+    await requireRoleAction(tx,unit,a.data(),'production.record');
     if(existing.exists){if(existing.data().fingerprint!==fingerprint||existing.data().actorUid!==actor.uid)throw Error('CONFLICT');duplicate=true;return;}
     if(!outProduct.exists||!isOperationalProduct(outProduct.data())||!outProfile.exists||!['internal','both'].includes(outProfile.data().origin)||
       outProfile.data().controlMode!=='quantitative'||!outProfile.data().locations.includes(outputLocation))throw Error('MISSING');
@@ -434,7 +437,7 @@ export default async function v3Ledger(req,res){
   }
   return send(res,400,'Ação não suportada.');
  }catch(e){
-  const errors={RECEIVING_UNIT:[409,'A unidade recebida difere da configuração do produto.'],RECEIVING_QUANTITY:[409,'Na mesma unidade, as quantidades recebida e física devem coincidir.'],UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],MISSING:[409,'Produto não configurado ou saldo indisponível.'],
+  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],RECEIVING_UNIT:[409,'A unidade recebida difere da configuração do produto.'],RECEIVING_QUANTITY:[409,'Na mesma unidade, as quantidades recebida e física devem coincidir.'],UNAUTHENTICATED:[401,'Faça login.'],FORBIDDEN:[403,'Sem permissão.'],MISSING:[409,'Produto não configurado ou saldo indisponível.'],
    CONFLICT:[409,'Operação já registrada ou identificador repetido.'],UNIT:[409,'Unidades incompatíveis; revisão necessária.'],
    QUANTITY:[409,'Quantidade inválida ou saldo insuficiente.'],LOT:[409,'Lotes e validade precisam ser reconciliados.'],
    RECEIPT_ORIGIN:[409,'Este produto é de produção interna e não pode entrar como entrega de fornecedor.'],RECEIPT_REASON:[409,'Explique a entrega não prevista ou o excedente com pelo menos oito caracteres.'],

@@ -1,3 +1,4 @@
+import {requireRoleAction} from '../../server/permissions/role-control-store.js';
 import photoOcrHandler from '../../server/production/photo-ocr-handler.js';
 import chatHandler from '../../server/ai/chat-handler.js';
 import historyHandler from '../../server/ai/history-handler.js';
@@ -126,6 +127,7 @@ export default async function handler(req,res){
     ...productRefs.map(p=>tx.get(p)),...balanceRefs.map(b=>tx.get(b))]);
    if(!a.exists||a.data().status!=='active'||a.data().unitId!==member.unitId||
      !['admin','manager','submanager','cook','auxiliar'].includes(a.data().role))throw Error('FORBIDDEN');
+   await requireRoleAction(tx,unit,a.data(),'production.record');
    if(existing.exists){
     if(existing.data().payloadHash!==payloadHash||existing.data().actorUid!==actor.uid)throw Error('CONFLICT');
     duplicate=true;return;
@@ -221,7 +223,7 @@ export default async function handler(req,res){
  }catch(e){
   if(e.message==='RECIPE_CYCLE')return send(res,409,'As fichas formam um ciclo de preparações. Revise as origens.');
   if(e.message==='RECIPE_GRAPH_LIMIT')return send(res,409,'Mais de cem fichas: revisão administrativa necessária.');
-  const errors={UNAUTHENTICATED:[401,'Faça login.'],OUTPUT_LOT_REQUIRED:[409,'Informe lote e validade reais do preparo final.'],FORBIDDEN:[403,'Sem permissão.'],PRODUCT_NOT_FOUND:[409,'Produto da receita não está ativo.'],
+  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],OUTPUT_LOT_REQUIRED:[409,'Informe lote e validade reais do preparo final.'],FORBIDDEN:[403,'Sem permissão.'],PRODUCT_NOT_FOUND:[409,'Produto da receita não está ativo.'],
    LEGACY_CUT:[409,'Alcatra genérica é cadastro legado; selecione bife ou cubos de alcatra com contagem própria.'],
    INVALID_UNIT_QUANTITY:[409,'Peças devem ser inteiras; revise a quantidade da ficha técnica.'],
    RECIPE_NOT_FOUND:[404,'Preparação não encontrada.'],MISSING_STOCK:[409,'Faça a contagem física antes de produzir.'],
