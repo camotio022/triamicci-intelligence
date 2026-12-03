@@ -3,6 +3,9 @@ import {weekdayOf} from '../server/schedules/generator.js';
 import {effectiveFiveTwoPair, FIVE_TWO_PAIRS, fiveTwoPair, fiveTwoSundays, fiveTwoWeeks, shiftScheduleDate} from '../server/schedules/five-two.js';
 import {evaluateOperationalDay,suggestSundayMove} from '../server/coverage/operational.js';
 import PageHeading from './ui/PageHeading.jsx';
+import {AlertCircle, ArrowUpRight, CalendarDays, ChevronDown, Clock3, MoonStar, Sun, UsersRound} from 'lucide-react';
+import './kitchen.css';
+import './triamicci-history.css';
 import './roster-board.css';
 import './schedule-board-compact.css';
 import WeeklyMiniature from './WeeklyMiniature.jsx';
@@ -18,6 +21,7 @@ const sectors = {cozinha:'Cozinha', frente:'Frente', caixa:'Caixa', apoio:'Apoio
 const shifts = {manha:'Manhã', noite:'Noite', intermediario:'Intermediário', variavel:'Variável', unknown:'Turno a definir'};
 const scheduleDays = ['dom','seg','ter','qua','qui','sex','sab'];
 const nameOrder = new Intl.Collator('pt-BR');
+const shiftIcons = {manha:Sun,noite:MoonStar,intermediario:Clock3,variavel:Clock3,unknown:Clock3};
 const weekDays = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const metricsLabel = {
  attention:'Dias em atenção',
@@ -77,22 +81,23 @@ function WorkingPreview({date, entries, people, holiday=false}){
  if(entries.length)for(const shift of ['manha','noite'])if(!groups.has(shift))groups.set(shift,{count:0,sectors:new Map()});
  const active=groups.get(selectedShift);
  return <div className="working-preview" role="group" aria-label="Quem trabalha">
-  <div className="working-preview-heading">
-   <strong>Quem trabalha</strong>
-   {groups.size?<div className="working-shifts">{Object.entries(shifts).filter(([shift])=>groups.has(shift)).map(([shift,label])=>
-    <button type="button" key={shift} aria-expanded={selectedShift===shift} aria-controls={panelId}
-     onClick={()=>setSelectedShift(current=>current===shift?null:shift)}>
-     {label} <span>{groups.get(shift).count}</span><span className="working-chevron" aria-hidden="true"/>
-    </button>)}</div>:<p>{entries.length?'Ninguém previsto':'Sem lançamentos'}</p>}
-  </div>
-  <div id={panelId} hidden={!active}>{active?.count>0?<ul>
-   {[...active.sectors].sort(([a],[b])=>nameOrder.compare(a,b)).map(([sector,times])=><li key={sector}>
+  <h4 className="rb-section-title">Quem trabalha</h4>
+  {groups.size?<div className="working-shifts kitchen-actions" aria-label="Turnos do dia">{Object.entries(shifts).filter(([shift])=>groups.has(shift)).map(([shift,label])=>{
+   const Icon=shiftIcons[shift],group=groups.get(shift),isOpen=selectedShift===shift;
+   return <button type="button" className="kitchen-action rb-shift-card" key={shift} aria-label={label+' '+group.count}
+    aria-expanded={isOpen} aria-controls={panelId} onClick={()=>setSelectedShift(current=>current===shift?null:shift)}>
+    <span className="rb-shift-card-top"><Icon size={22} aria-hidden="true"/><ChevronDown size={15} className="rb-shift-chevron" aria-hidden="true"/></span>
+    <strong>{label}</strong><small>{group.count} {group.count===1?'pessoa prevista':'pessoas previstas'}</small>
+   </button>;
+  })}</div>:<p className="rb-empty">{entries.length?'Ninguém previsto':'Sem lançamentos'}</p>}
+  <div id={panelId} hidden={!active}>{active?.count>0?<ul className="ti-history-summary rb-shift-list">
+   {[...active.sectors].sort(([a],[b])=>nameOrder.compare(a,b)).map(([sector,times])=><li key={sector} className="ti-history-summary-item">
     <strong>{sector}</strong>
     <span>{[...times].map(([hours,names])=><span className="working-times" key={hours}>
      {names.join(', ')} <small>· {hours}</small>
     </span>)}</span>
    </li>)}
-  </ul>:active?<p>Ninguém previsto neste turno.</p>:null}</div>
+  </ul>:active?<p className="rb-empty">Ninguém previsto neste turno.</p>:null}</div>
  </div>;
 }
 
@@ -103,7 +108,7 @@ function Avatar({person}){
 }
 
 function PersonCard({person, selected, variant='person', description, editable, onSelect}){
- return <button type="button" className={variant+(selected?' selected':'')} data-person={person.uid}
+ return <button type="button" className={variant+(variant==='assigned'?' ti-history-summary-item':'')+(selected?' selected':'')} data-person={person.uid}
   aria-pressed={selected} disabled={!editable} onClick={()=>onSelect(person.uid)}>
   <Avatar person={person}/>
   <span className="identity"><strong>{nameOf(person)}</strong>{description&&<small>{description}</small>}</span>
@@ -113,21 +118,37 @@ function PersonCard({person, selected, variant='person', description, editable, 
 
 function Coverage({rows}){
  const [expanded,setExpanded]=useState(false);
- if(!rows.length)return <p className="weekly-label">Sem regras de cobertura para este dia.</p>;
+ if(!rows.length)return null;
  const visible=expanded?rows:rows.slice(0,3);
  return <>
-  <div className="coverage">{visible.map((row,index)=><div key={row.sector+row.start+row.skill+index} className={'metric'+(row.deficit?' risk':'')}>
-   <span>{sectors[row.sector]||row.sector}{row.skill?' · '+row.skill:''} · {row.start}–{row.end}</span>
-   <strong>{row.covered} / {row.minimum} mínimo</strong>
+  <div className="coverage ti-history-summary">{visible.map((row,index)=><div key={row.sector+row.start+row.skill+index} className={'metric ti-history-summary-item'+(row.deficit?' risk':'')}>
+   <span><strong>{sectors[row.sector]||row.sector}{row.skill?' · '+row.skill:''}</strong><small>{row.start}–{row.end}</small></span>
+   <b>{row.covered} / {row.minimum} mínimo</b>
   </div>)}</div>
   {rows.length>3&&<button type="button" className="remove" onClick={()=>setExpanded(old=>!old)}>{expanded?'Ver menos':'Ver todos os horários'}</button>}
  </>;
 }
 
-function Badge({rows,attention=false}){
- if(attention||rows.some(row=>row.deficit))return <span className="badge alert">Atenção</span>;
- return rows.length?<span className="badge">Cobertura OK</span>:<span className="badge neutral">Sem mínimos</span>;
+function CoverageNotice({assessment,rows,date,canOpen,onOpenCoverage,sunday=false}){
+ const attention=Boolean(assessment?.attention||rows.some(row=>row.deficit));
+ const shifts=assessment?.shifts.filter(row=>row.shortage||row.uncertain)||[];
+ const recurring=assessment?.recurring||[];
+ const title=attention?'Cobertura a conferir':rows.length?'Mínimos atendidos':'Sem mínimos configurados';
+ return <div className={'rb-day-status'+(attention?' rb-day-status-attention':'')}>
+  {attention&&<AlertCircle className="rb-status-icon" size={19} aria-hidden="true"/>}
+  <div className="rb-status-content">
+   {attention&&(shifts.length||recurring.length)?<details className="rb-status-reasons">
+    <summary>{title}<ChevronDown aria-hidden="true" size={14}/></summary>
+    {shifts.map(row=><p key={row.shift+row.sector}><strong>{shiftsLabel(row.shift)} · {sectors[row.sector]}</strong> {row.reasons.join(' ')}</p>)}
+    {recurring.map(item=><p key={item.uid+item.forUid}>{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
+   </details>:<strong>{title}</strong>}
+   {canOpen&&<button type="button" className="rb-coverage-link" onClick={()=>onOpenCoverage(date)}>
+    {sunday?'Abrir este dia na Cobertura':'Abrir na Cobertura'} <ArrowUpRight size={15} aria-hidden="true"/>
+   </button>}
+  </div>
+ </div>;
 }
+const shiftsLabel=shift=>shifts[shift]||'Turno';
 
 export default function RosterBoard({period, currentMonth, changePeriod, roster, reconcile, updateRoster, members, entries, requirements, editable, saving, canSave, onSave, saved, onUndo, canUndo, status, loadPending, loadError, retryLoad, lockedWeeks=[], approvedLeaves=[], coveragePolicy={}, onOpenCoverage}){
  const formId=useId();
@@ -351,14 +372,14 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
     <button type="button" className="action quiet" onClick={()=>setComparison(null)}>Fechar</button>
    </section>}
    <div className="layout">
-    <aside className="panel team" aria-label="Equipe"><div className="section-head"><h2>Equipe</h2><span className="count">{people.length}</span></div><button className="sw-team-toggle" type="button" aria-expanded={teamOpen} onClick={()=>setTeamOpen(v=>!v)}>Equipe · {people.length} {person?' · '+selectedName:''} <span aria-hidden="true">{teamOpen?'−':'+'}</span></button><div className={'sw-team-content'+(teamOpen?'':' sw-team-closed')}><input className="sw-team-search" aria-label="Buscar colaboradores" placeholder="Buscar colaborador" value={teamQuery} onChange={e=>setTeamQuery(e.target.value)}/>
+    <aside className="panel team" aria-label="Equipe"><div className="section-head"><h2><UsersRound size={17} aria-hidden="true"/> Equipe</h2><span className="count">{people.length}</span></div><button className="sw-team-toggle" type="button" aria-expanded={teamOpen} onClick={()=>setTeamOpen(v=>!v)}><span className="rb-team-label"><UsersRound size={17} aria-hidden="true"/>Equipe · {people.length} {person?' · '+selectedName:''}</span><span aria-hidden="true">{teamOpen?'−':'+'}</span></button><div className={'sw-team-content'+(teamOpen?'':' sw-team-closed')}><input className="sw-team-search" aria-label="Buscar colaboradores" placeholder="Buscar colaborador" value={teamQuery} onChange={e=>setTeamQuery(e.target.value)}/>
      {editable&&<p className="tip">{isSunday?'Arraste um nome ou selecione a pessoa e o domingo.':'Selecione ou arraste um nome para um par de dias.'}</p>}
      <div className="people">{personCards(filteredPeople,'person')}</div><div className="mobile-people">{personCards(filteredPeople,'mobile-person')}</div>
      {!people.length?<p className="note">Nenhum colaborador disponível.</p>:!filteredPeople.length&&<p className="note">Nenhum colaborador encontrado.</p>}
      {isSunday&&people.length>0&&<p className="note">{fixedCount} de {people.length} com domingo definido</p>}</div>
     </aside>
-    <section className={'boards'+(isSunday?'':' weekly')}><div className="sw-board-main">
-     <div className="board-heading"><div><h2>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'O domingo mensal substitui uma folga da semana.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
+    <section className={'boards'+(isSunday?'':' weekly')}><div className="sw-board-main rb-plan-surface">
+     <div className="board-heading"><div><h2><CalendarDays size={18} aria-hidden="true"/>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'O domingo mensal substitui uma folga da semana.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
      {!isSunday&&<div className="week-select"><label htmlFor={formId+'-week'}>Semana</label><select id={formId+'-week'} value={week} onChange={event=>selectWeek(event.target.value)}>{weeks.map(date=><option key={date} value={date}>{weekLabel(date)}</option>)}</select></div>}
      {!isSunday&&<WeekNavigator weeks={weeks} week={week} signalFor={signalFor} setWeek={selectWeek}/> }
      {isSunday&&<p className="rb-touch-help">Toque num domingo para editar e ver os turnos.</p>}
@@ -375,7 +396,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
          <span className="date-name"><strong>{isSunday?'Dom. '+shortDate(date):date}</strong><small>{assigned.length} de folga</small></span>
          {issue&&<span className="badge alert" aria-label="Cobertura em atenção">!</span>}
         </button>
-        <div className="day-body">
+        <div className="day-body ti-history-summary">
          {personCards(assigned,'assigned')}
          {editable&&person?<button type="button" className="add" onClick={()=>isSunday?assignSunday(personId,date):assignWeek(personId,index)} aria-label={"Colocar "+selectedName}>Colocar {selectedName}</button>
           :!assigned.length&&<div className="empty">Sem folgas</div>}
@@ -385,15 +406,9 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
      </div>
      </div><aside className="sw-inspector" aria-label="Prévia e impacto operacional">
      {isSunday?<section className="panel detail">
-      <div className="detail-intro"><div><small className="rb-kicker">Dia em foco</small><h3>Domingo {shortDate(sunday)}</h3></div><Badge rows={coverage} attention={dayRisk.attention}/></div>
+      <div className="detail-intro"><div><small className="rb-kicker">Dia em foco</small><h3>Domingo {shortDate(sunday)}</h3></div></div>
       <WorkingPreview key={sunday} date={sunday} entries={entriesFor(sunday)} people={people}/>
-      {dayRisk.attention&&<details className="roster-operational"><summary>Avaliar cobertura do rascunho</summary>
-       {dayRisk.shifts.filter(row=>row.shortage||row.uncertain).map(row=><section key={row.shift+row.sector}>
-        <strong>{shifts[row.shift]} · {sectors[row.sector]}</strong><p>{row.reasons.join(' ')}</p>
-       </section>)}
-       {dayRisk.recurring.map(item=><p key={item.uid+item.forUid}>{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
-      </details>}
-      {onOpenCoverage&&<button type="button" className="action quiet" onClick={()=>onOpenCoverage(sunday)}>Abrir este dia na Cobertura</button>}
+      <CoverageNotice assessment={dayRisk} rows={coverage} date={sunday} canOpen={Boolean(onOpenCoverage)} onOpenCoverage={onOpenCoverage} sunday/>
       <Coverage key={'coverage-'+sunday} rows={coverage}/>
       {editable&&<>
        {person&&roster.sundays[personId]===sunday&&<div className="section-head">
@@ -416,15 +431,13 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
        const title=capitalize(formatDay.format(new Date(date+'T12:00:00Z')))+' · '+shortDate(date);
        return <section key={date} className={'panel detail rb-week-detail'+(date===focused?' rb-week-focus':' rb-week-secondary')}>
         <div className="detail-intro"><h3>{title}</h3>
-         <Badge rows={rows} attention={monthlyByDate.get(date)?.attention}/>
          {date!==focused&&<button type="button" className="rb-day-focus-action" onClick={()=>setFocusDate(date)} aria-label={'Acompanhar '+title}>Ver dia</button>}
         </div>
         <div className="rb-week-content">
          <WorkingPreview date={date} entries={entriesFor(date,override)} people={people} holiday={coveragePolicy.holidays?.includes(date)}/>
+         <CoverageNotice assessment={monthlyByDate.get(date)} rows={rows} date={date}
+          canOpen={Boolean(onOpenCoverage)&&date.startsWith(period)} onOpenCoverage={onOpenCoverage}/>
          <Coverage rows={rows}/>
-         {date.startsWith(period)&&monthlyByDate.get(date)?.recurring.map(item=>
-          <p key={item.uid+item.forUid} className="weekly-label">{item.name} · {item.available?'cobertura habitual prevista':'cobertura habitual a confirmar'}</p>)}
-         {onOpenCoverage&&date.startsWith(period)&&<button type="button" className="action quiet" onClick={()=>onOpenCoverage(date)}>Abrir na Cobertura</button>}
         </div>
        </section>;
       })}

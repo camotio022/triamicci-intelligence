@@ -1,7 +1,8 @@
 import React,{useEffect,useState} from 'react';
+import {Activity,CircleAlert} from 'lucide-react';
 import {restaurantDay} from '../shared/operation-day.js';
 import {coverageIdentity} from '../server/schedules/coverage-contract.js';
-import {area,CoverageAmount,CoverageNames,formatDate,planningStatus,shiftName} from './RecurringCoveragePlanning.jsx';
+import {area,CoverageAmount,CoverageAreaIcon,CoverageNames,CoverageStatus,formatDate,planningStatus,shiftName} from './RecurringCoveragePlanning.jsx';
 import './coverage-occurrences-compact.css';
 
 const monthLabel=period=>period.split('-').reverse().join('/');
@@ -40,16 +41,20 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
    {drafts.length>1?<label className="ti-co-plan-select">Rascunho<select value={id} onChange={e=>setSelected(e.target.value)}>{drafts.map(p=><option key={p.id} value={p.id}>{p.title} · {monthLabel(p.period)}</option>)}</select></label>
     :<p className="ti-co-plan-title"><strong>{chosen.title}</strong> <span>{monthLabel(chosen.period)}</span></p>}
    {error?<p className="ti-co-notice" role="alert">{error}</p>:!impact?<p role="status">{message||'Analisando folgas e jornadas atuais…'}</p>:<>
-    <div className="ti-co-metrics">{[['Elegíveis',impact.counts.eligible],['A revisar',impact.counts.blocked],['Aplicadas',impact.counts.scheduled],['Já cobertas',impact.counts.covered]].map(([label,count])=><div key={label}><strong>{count}</strong><small>{label}</small></div>)}</div>
-    <div className="ti-co-impact-score">
-     <span>Pendências essenciais simuladas</span><strong>{impact.essential.before} → {impact.essential.after}</strong>
-     <small>Não inclui todas as vagas extras nem habilidades exigidas.</small>
+    <div className="ti-co-overview ti-operations-primary" role={!impact.canApply||impact.issues.length>0?'alert':undefined}>
+     <span className="ti-operations-status-icon">{!impact.canApply||impact.issues.length>0?<CircleAlert size={23} aria-hidden="true"/>:<Activity size={23} aria-hidden="true"/>}</span>
+     <div className="ti-operations-status-copy">
+      <strong>Pendências essenciais simuladas</strong>
+      <span>Não inclui todas as vagas extras nem habilidades exigidas.</span>
+      {!impact.canApply&&<span>Há conflitos que impedem aplicar o conjunto automaticamente.</span>}
+      {impact.issues.map((d,i)=><span key={i}>{d}</span>)}
+     </div>
+     <span className="ti-operations-fraction">{impact.essential.before} → {impact.essential.after}</span>
     </div>
+    <div className="ti-co-totals" aria-label="Resultados da simulação">{[['Elegíveis',impact.counts.eligible],['A revisar',impact.counts.blocked],['Aplicadas',impact.counts.scheduled],['Já cobertas',impact.counts.covered]].map(([label,count])=><div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>
     {impact.fixed?.length>0&&<p className="ti-co-muted">{impact.fixed.filter(r=>r.planningState==='confirmed').length} planejamento(s) confirmado(s) · {impact.fixed.filter(r=>r.planningState==='unavailable').length} indisponível(is) · {impact.fixed.filter(r=>r.planningState==='proposed').length} a confirmar.</p>}
     {impact.counts.extraReview>0&&<p className="ti-co-muted">{impact.counts.extraReview} reforço(s) adicional(is) a validar no quadro. Não contam como pendências resolvidas.</p>}
-    {!impact.canApply&&<p role="alert" className="ti-co-notice">Há conflitos que impedem aplicar o conjunto automaticamente.</p>}
     {impact.diagnostics.map((d,i)=><p className="ti-co-muted" key={i}>{d}</p>)}
-    {impact.issues.map((d,i)=><p role="alert" className="ti-co-notice" key={i}>{d}</p>)}
     {occurrences.length>0&&<details className="ti-co-impact-list" open={!compact&&impact.counts.eligible===0||undefined}>
      <summary>Ver datas e motivos ({occurrences.length})</summary>
      <div className="ti-co-list">
@@ -58,11 +63,11 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
        const label=area(fixed?.sector||row?.sector)+' · '+shiftName(fixed?.shift||row?.shift);
        const hasDetails=Boolean(row?.reason||fixed?.reason||row?.alternatives?.length||fixed?.alternatives?.length);
        const heading=<>
+        <CoverageAreaIcon sector={fixed?.sector||row?.sector}/>
         <span className="ti-co-main">
          <CoverageNames absent={fixed?.absentName||row?.absentName} replacement={fixed?.name||row?.coverName}/>
-         <span className="ti-co-meta"><span>{label}</span><span className="ti-co-badge" data-tone={status.tone}>{status.text}</span>
-          {fixed&&row?.state==='blocked'&&status.tone!=='warning'&&<span className="ti-co-badge" data-tone="warning">Revisar execução</span>}
-         </span>
+         <span className="ti-co-meta">{label}</span>
+         <CoverageStatus status={status} blocked={fixed&&row?.state==='blocked'}/>
         </span>
         {(fixed||row?.estimate!=null)&&<CoverageAmount estimate={fixed?.estimate??row?.estimate}/>}
        </>;
@@ -86,7 +91,7 @@ export default function RecurringDraftImpact({plans=[],preferredId,policy,reques
     </details>}
     <p className="ti-co-muted">Remanejamento troca o turno habitual. Reforço mantém o turno original e precisa de validação e aceite.</p>
    </>}
-   <div className="ti-co-impact-actions"><button type="button" className="ti-co-primary" onClick={()=>onOpenDraft?.(id)} disabled={!onOpenDraft}>Revisar e aplicar ao rascunho existente</button><button className="ti-co-quiet" type="button" onClick={()=>retry(v=>v+1)}>Recalcular impacto</button></div>
+   <div className="ti-co-impact-actions"><button type="button" className="ti-co-primary" onClick={()=>onOpenDraft?.(id)} disabled={!onOpenDraft}>Abrir rascunho para revisão</button><button className="ti-co-quiet" type="button" onClick={()=>retry(v=>v+1)}>Recalcular impacto</button></div>
   </>}
  </section>;
 }

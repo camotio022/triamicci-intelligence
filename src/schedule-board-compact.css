@@ -129,3 +129,166 @@
   .roster-board.roster-board-compact .sw-inspector .roster-mini-desktop .roster-mini-week header {flex-wrap:wrap;gap:2px;font-size:.67rem}
  }
 }
+
+/* Match the restaurant's Kitchen module, not a separate pill-based design. */
+.roster-board.roster-board-compact {
+  --rb-kitchen-line: var(--ui-line,#e1e5ee);
+  --rb-kitchen-ink: var(--ui-ink,#21293d);
+  --rb-kitchen-icon: #a32420;
+}
+.roster-board.roster-board-compact .roster-heading.ti-page-heading h1 {
+ color:var(--rb-kitchen-ink);font-size:clamp(1.1rem,2vw,1.35rem);font-weight:800
+}
+.roster-board.roster-board-compact .toolbar>.tabs {
+ background:transparent;border:0;border-bottom:1px solid var(--rb-kitchen-line);border-radius:0;gap:13px;padding:0
+}
+.roster-board.roster-board-compact .toolbar>.tabs .tab {
+ border-radius:0;padding:3px 1px;border-bottom:2px solid transparent;line-height:1.2
+}
+.roster-board.roster-board-compact .toolbar>.tabs .tab[aria-pressed=true] {
+ background:transparent;color:var(--rb-accent);border-bottom-color:var(--rb-accent)
+}
+.roster-board.roster-board-compact :is(.team,.rb-month-status,.roster-mini-panel) {
+ border-color:var(--rb-kitchen-line);border-radius:16px;box-shadow:none
+}
+.roster-board.roster-board-compact .rb-month-status.roster-impact {padding:9px 12px}
+.roster-board.roster-board-compact .rb-month-status .action.quiet {
+ color:var(--rb-accent);background:transparent;border:0;font-weight:700
+}
+.roster-board.roster-board-compact .team .section-head h2,.rb-team-label,.roster-board.roster-board-compact .board-heading h2 {
+ display:flex;align-items:center;gap:7px;color:var(--rb-kitchen-ink)
+}
+.roster-board.roster-board-compact :is(.rb-team-label,.section-head h2,.board-heading h2) svg {
+ color:var(--rb-kitchen-icon);flex:none
+}
+.roster-board.roster-board-compact .rb-plan-surface {
+ border:1px solid var(--rb-kitchen-line);border-radius:17px;background:var(--white);padding:12px
+}
+.roster-board.roster-board-compact .rb-plan-surface>.board-heading {margin:0 0 9px}
+.roster-board.roster-board-compact .rb-plan-surface>.board-heading .count {
+ background:transparent;color:var(--muted);padding:0;white-space:nowrap
+}
+.roster-board.roster-board-compact .rb-plan-surface .week-select {
+ border:0;border-radius:0;padding:0;margin:0 0 3px;background:transparent
+}
+.roster-board.roster-board-compact .rb-plan-surface .week-select select {
+ border:1px solid var(--rb-kitchen-line);border-radius:9px;padding-inline:6px;background:var(--white)
+}
+.roster-board.roster-board-compact .rb-week-nav {padding-inline:0;border-bottom:1px solid var(--rb-kitchen-line);margin-bottom:6px}
+.roster-board.roster-board-compact .rb-week-nav button {
+ border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent
+}
+.roster-board.roster-board-compact .rb-week-nav button[aria-pressed=true] {
+ color:var(--rb-accent);background:transparent;border-bottom-color:var(--rb-accent)
+}
+.roster-board.roster-board-compact .rb-week-nav button:hover {background:var(--rb-neutral)}
+.rb-week-dots [data-signal=assessed] {background:#9ba7b6}
+.rb-week-dots [data-signal=attention] {background:var(--warn)}
+.roster-board.roster-board-compact .rb-focus-head {
+ padding:0 0 5px;background:transparent;border-bottom:1px solid var(--rb-kitchen-line);margin-bottom:7px
+}
+.roster-board.roster-board-compact .rb-day-nav button {border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent}
+.roster-board.roster-board-compact .rb-day-nav button[aria-pressed=true] {background:transparent;border-bottom-color:var(--rb-accent)}
+.roster-board.roster-board-compact .rb-focus-head .rb-kicker {text-transform:none;letter-spacing:0;font-size:.83rem;color:var(--rb-kitchen-ink)}
+.roster-board.roster-board-compact .sw-inspector .detail {
+ background:transparent;border:0;border-radius:0;padding:0;margin-block:5px 9px;box-shadow:none
+}
+.roster-board.roster-board-compact .sw-inspector .detail h3 {color:var(--rb-kitchen-ink);font-size:1.05rem;font-weight:800}
+.roster-board.roster-board-compact .sw-inspector .rb-week-secondary {border-top:1px solid var(--rb-kitchen-line);padding-top:8px}
+.roster-board.roster-board-compact .sw-inspector .rb-week-secondary h3 {font-size:.88rem}
+.roster-board.roster-board-compact .working-preview {border:0;margin:5px 0 7px;padding:0}
+.rb-section-title {font-size:.82rem;color:var(--rb-kitchen-ink);margin:0 0 6px;font-weight:760;line-height:1.2}
+.roster-board.roster-board-compact .working-preview .working-shifts {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0
+}
+.roster-board.roster-board-compact .working-preview .working-shifts .rb-shift-card {
+ min-width:0;min-height:86px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;
+ gap:3px;text-align:left;background:var(--white);border:1px solid var(--rb-kitchen-line);border-radius:15px;
+ padding:10px 12px;color:var(--rb-kitchen-ink);box-shadow:0 2px 6px #1c2d3b06
+}
+.roster-board.roster-board-compact .working-preview .working-shifts .rb-shift-card:hover,
+.roster-board.roster-board-compact .working-preview .working-shifts .rb-shift-card[aria-expanded=true] {
+ background:var(--white);color:var(--rb-kitchen-ink);border-color:#ad302b;box-shadow:0 3px 12px #71231c12
+}
+.roster-board.roster-board-compact .working-preview .rb-shift-card strong {font-size:.91rem;font-weight:800}
+.roster-board.roster-board-compact .working-preview .rb-shift-card small {font-size:.7rem}
+.roster-board.roster-board-compact .working-preview .rb-shift-card-top {display:flex;justify-content:space-between;align-items:start;gap:6px}
+.roster-board.roster-board-compact .working-preview .rb-shift-card-top svg:first-child {color:var(--rb-kitchen-icon)}
+.roster-board.roster-board-compact .working-preview .rb-shift-card-top .rb-shift-chevron {color:var(--muted)}
+.rb-shift-card[aria-expanded=true] .rb-shift-chevron {transform:rotate(180deg)}
+.roster-board.roster-board-compact .working-preview .ti-history-summary.rb-shift-list {
+ border:1px solid var(--rb-kitchen-line);border-radius:13px;overflow:hidden;gap:0;margin-top:8px;background:var(--white)
+}
+.roster-board.roster-board-compact .working-preview .rb-shift-list .ti-history-summary-item {
+ cursor:default;display:grid;grid-template-columns:minmax(51px,.35fr) minmax(0,1fr);gap:6px;
+ border-bottom:1px solid var(--rb-kitchen-line);padding:8px 9px
+}
+.roster-board.roster-board-compact .working-preview .rb-shift-list .ti-history-summary-item:last-child {border-bottom:0}
+.roster-board.roster-board-compact .working-preview .rb-shift-list :is(strong,span) {font-size:.75rem;line-height:1.3}
+.roster-board.roster-board-compact .working-preview .rb-shift-list .working-times {display:block}
+.rb-empty {padding:5px 0;color:var(--muted)}
+.roster-board.roster-board-compact .rb-day-status {
+ margin:7px 0 6px;display:flex;align-items:flex-start;gap:8px;padding:2px 0;font-size:.75rem;color:var(--muted)
+}
+.roster-board.roster-board-compact .rb-day-status.rb-day-status-attention {
+ color:var(--rb-kitchen-ink);background:var(--white);padding:7px 9px;border-radius:12px;
+ border:1px solid var(--rb-kitchen-line);border-inline-start:3px solid var(--rb-accent)
+}
+.rb-day-status .rb-status-icon {color:var(--rb-kitchen-icon);flex:none;margin-top:3px}
+.rb-status-content {min-width:0;flex:1}
+.rb-status-reasons {min-width:0}
+.rb-status-reasons summary {
+ list-style:none;display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;
+ min-height:36px;font-weight:760;color:var(--rb-kitchen-ink)
+}
+.rb-status-reasons[open] summary svg {transform:rotate(180deg)}
+.rb-status-reasons p {padding-block:4px;border-top:1px solid var(--rb-kitchen-line);line-height:1.4;font-size:.73rem}
+.roster-board.roster-board-compact .rb-coverage-link {
+ display:flex;align-items:center;gap:5px;margin-top:1px;padding:0;
+ min-height:44px;color:var(--rb-accent);font-size:.75rem;font-weight:710;text-align:left
+}
+.roster-board.roster-board-compact .rb-coverage-link:hover {text-decoration:underline}
+.roster-board.roster-board-compact .coverage.ti-history-summary {
+ display:block;margin:5px 0 7px;border-color:var(--rb-kitchen-line);border-radius:12px
+}
+.roster-board.roster-board-compact .coverage .ti-history-summary-item {
+ border:0;border-radius:0;border-bottom:1px solid var(--rb-kitchen-line);background:var(--white);color:var(--rb-kitchen-ink);cursor:default
+}
+.roster-board.roster-board-compact .coverage .ti-history-summary-item:last-child {border-bottom:0}
+.roster-board.roster-board-compact .coverage .ti-history-summary-item strong {font-size:.75rem}
+.roster-board.roster-board-compact .coverage .ti-history-summary-item b {font-size:.73rem;white-space:nowrap}
+.roster-board.roster-board-compact .coverage .risk b {color:var(--warn)}
+.roster-board.roster-board-compact .sw-board-main .day-body .ti-history-summary-item {
+ background:var(--white);border:0;border-radius:0;border-bottom:1px solid var(--rb-kitchen-line);padding:6px 7px
+}
+.roster-board.roster-board-compact .sw-board-main .day-body .ti-history-summary-item:last-of-type {border-bottom:0}
+.roster-board.roster-board-compact .sw-board-main .day-body .ti-history-summary-item:hover {background:#fff8f8}
+.roster-board.roster-board-compact .sw-board-main .day-body .avatar {display:none}
+.roster-board.roster-board-compact .sw-board-main .day-body .identity strong {font-size:.77rem}
+.roster-board.roster-board-compact .rb-plan-surface .day {border-color:var(--rb-kitchen-line);background:var(--white)}
+.roster-board.roster-board-compact .rb-plan-surface .day.active {box-shadow:none;border-color:var(--rb-kitchen-line)}
+.roster-board.roster-board-compact .rb-plan-surface .day.active>.day-title {color:var(--rb-accent);background:var(--rb-neutral);box-shadow:inset 0 -2px var(--rb-accent)}
+.roster-board.roster-board-compact .rb-plan-surface .day-body {box-shadow:none;border-color:var(--rb-kitchen-line);margin:0}
+@media(max-width:720px) {
+ .roster-board.roster-board-compact .rb-plan-surface {padding:9px}
+ .roster-board.roster-board-compact .toolbar>.tabs {gap:6px}
+ .roster-board.roster-board-compact .boards .rb-plan-surface :is(.month-grid,.week-grid)>.day>.day-title {
+  background:transparent;border-color:transparent;border-bottom:1px solid var(--rb-kitchen-line);border-radius:0
+ }
+ .roster-board.roster-board-compact .boards .rb-plan-surface :is(.month-grid,.week-grid)>.day.active>.day-title {
+  color:var(--rb-accent);background:transparent;border-color:transparent;border-bottom:2px solid var(--rb-accent);box-shadow:none
+ }
+ .roster-board.roster-board-compact .boards .rb-plan-surface :is(.month-grid,.week-grid)>.day.active>.day-body {
+  grid-template-columns:minmax(0,1fr);gap:0;padding:0;border:0;border-radius:0;box-shadow:none
+ }
+ .roster-board.roster-board-compact .rb-plan-surface .day.active>.day-body>.assigned {
+  min-height:44px;padding:6px 2px;text-align:left
+ }
+ .roster-board.roster-board-compact .rb-plan-surface .day-title .badge.alert {background:transparent;color:var(--warn)}
+ .roster-board.roster-board-compact .sw-inspector .detail {margin-block:5px 8px}
+ .roster-board.roster-board-compact .working-preview .working-shifts .rb-shift-card {min-height:83px;padding:9px 10px}
+ .roster-board.roster-board-compact .mobile-person {background:var(--rb-neutral);border:0}
+ .roster-board.roster-board-compact .mobile-person.selected {background:var(--rb-accent-soft);color:var(--rb-accent)}
+ .roster-board.roster-board-compact .mobile-person .avatar {background:transparent;color:var(--muted)}
+ .roster-board.roster-board-compact .rb-day-nav button {min-height:44px}
+}

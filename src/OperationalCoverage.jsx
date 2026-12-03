@@ -1,7 +1,9 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {CalendarDays} from 'lucide-react';
+import {AlertCircle,CalendarDays,CheckCircle2,ConciergeBell,CookingPot,GripVertical} from 'lucide-react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
+import './kitchen.css';
+import './triamicci-history.css';
 import './coverage-workbench.css';
 import CoverageMonth from './CoverageMonth.jsx';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
@@ -284,32 +286,43 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
     {Object.entries({todos:'Todos',...shifts}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
    <label>Setor <select value={sector} onChange={event=>{prefer({sector:event.target.value});setPerson('');setColumn('all');}}>
     {Object.entries({todos:'Todos',...sectors}).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-   {activePlans.length>1&&<label>Escala <select value={activeId} onChange={event=>{setPlanId(event.target.value);setDate(null);setPerson('');setColumn('all');}}>
+   {current&&<div role="group" aria-label="Colunas do quadro"><label>Situação <select aria-label="Situação do turno" value={column} onChange={event=>setColumn(event.target.value)}>
+    <option value="all">Todas ({visible.length})</option>
+    {Object.entries(coverageColumns).map(([id,label])=><option value={id} key={id}>{label} ({statusCounts[id]})</option>)}
+   </select></label></div>}
+   {activePlans.length>1&&<label className="ti-cwb-plan-control">Escala <select value={activeId} onChange={event=>{setPlanId(event.target.value);setDate(null);setPerson('');setColumn('all');}}>
     {activePlans.map(item=><option value={item.id} key={item.id}>{item.title} · {item.period}</option>)}</select></label>}
   </div>
   {!activeId&&<p className="panel ti-cov-feedback" role="status">{data?'Nenhuma escala disponível para avaliar.':'Carregando a escala…'}</p>}
   {loading&&<p className="panel ti-cov-feedback" role="status">Conferindo o turno…</p>}
   {error&&<p className="team-error" role="alert">{error} {activeId&&<button type="button" className="action quiet" onClick={()=>evaluate(activeId,date)}>Tentar novamente</button>}</p>}
   {current&&<div className="ti-cwb-day">
-   <header className="ti-cwb-day-head"><h2 ref={dayHeading} tabIndex={-1}>Turnos de {shortDate(date)}</h2><span>{plan.status==='published'?'Escala publicada':'Escala em preparação'}</span></header>
-   <div className="ti-cwb-filters" role="group" aria-label="Colunas do quadro">
-    <button type="button" aria-pressed={column==='all'} onClick={()=>setColumn('all')}>Todos <b>{visible.length}</b></button>
-    {Object.entries(coverageColumns).map(([id,label])=><button key={id} type="button" data-status={id} aria-pressed={column===id} onClick={()=>setColumn(id)}>{label} <b>{statusCounts[id]}</b></button>)}
-   </div>
-   <div className="ti-cwb-shifts">
+   <section className="ti-operations-overview ti-cwb-overview" aria-label="Resumo da cobertura">
+    <h2 ref={dayHeading} tabIndex={-1}>Turnos de {shortDate(date)}</h2>
+    <div className="ti-operations-primary" role="status">
+     <div className="ti-operations-status-icon">{statusCounts.needs>0||statusCounts.waiting>0?<AlertCircle size={26} aria-hidden="true"/>:<CheckCircle2 size={26} aria-hidden="true"/>}</div>
+     <div className="ti-operations-status-copy">
+      <strong>{!visible.length?'Nenhum turno nos filtros':statusCounts.needs===1?'1 turno precisa de atenção':statusCounts.needs>1?statusCounts.needs+' turnos precisam de atenção':statusCounts.waiting>0?'Há coberturas em andamento':'Nenhuma pendência no quadro'}</strong>
+      <span>{statusCounts.waiting} aguardando · {statusCounts.resolved} {statusCounts.resolved===1?'resolvido':'resolvidos'} · {plan.status==='published'?'Escala publicada':'Escala em preparação'}</span>
+     </div>
+    </div>
+   </section>
+   <div className="kitchen-actions ti-cwb-shifts">
     {displayed.map(card=>{
      const countInColumn=visible.filter(item=>item.impact.column===card.impact.column).length;
      const statuses=proposalOrder.flatMap(key=>{const count=card.matches.filter(proposal=>proposal.status===key).length;return count?[{key,count}]:[];});
-     return <article key={card.id} className="ti-cwb-shift" data-cov-drop={card.id} data-selected={!!personId} data-status={card.impact.column}>
+     const ShiftIcon=card.row.sector==='cozinha'?CookingPot:ConciergeBell;
+     return <article key={card.id} className="kitchen-action ti-cwb-shift" data-cov-drop={card.id} data-selected={!!personId} data-status={card.impact.column}>
+      <header className="ti-cwb-shift-head">
+       <ShiftIcon size={24} aria-hidden="true"/>
+       {countInColumn>1&&<button type="button" className="ti-cwb-reorder" aria-label={'Reordenar '+sectors[card.row.sector]+' '+shifts[card.row.shift]} title="Arrastar para reordenar" data-cov-drag={card.id} data-cov-kind="card"
+        onClick={()=>{const peers=visible.filter(item=>item.impact.column===card.impact.column);const i=peers.indexOf(card);const other=peers[i===0?1:i-1];if(other)prefer({order:moveCoverageCard(order,card.id,other.id)});}}><GripVertical size={16} aria-hidden="true"/></button>}
+      </header>
       <div className="ti-cwb-shift-title"><h3>{sectors[card.row.sector]} · {shifts[card.row.shift]}</h3><small>{hours(card.row.window)} · {card.row.minimum===null?card.impact.count+' com horário':card.impact.count+'/'+card.row.minimum+' na equipe'}</small></div>
-      <div className="ti-cwb-shift-info"><span className="ti-cwb-status" data-status={card.impact.column}>{coverageColumns[card.impact.column]}</span><span>{problems(card.row,card.impact)}</span>
+      <div className="ti-cwb-shift-info"><span className="ti-cwb-turn-state">{coverageColumns[card.impact.column]}</span><span>{problems(card.row,card.impact)}</span>
        {statuses.length>0&&<ul className="ti-cwb-stage-list" aria-label="Andamento das coberturas">{statuses.map(({key,count})=><li key={key}>{count} {proposalState[key].toLowerCase()}</li>)}</ul>}
       </div>
-      <div className="ti-cwb-shift-actions">
-       {countInColumn>1&&<button type="button" className="ti-cwb-reorder" aria-label={'Reordenar '+sectors[card.row.sector]+' '+shifts[card.row.shift]} title="Arrastar para reordenar" data-cov-drag={card.id} data-cov-kind="card"
-        onClick={()=>{const peers=visible.filter(item=>item.impact.column===card.impact.column);const i=peers.indexOf(card);const other=peers[i===0?1:i-1];if(other)prefer({order:moveCoverageCard(order,card.id,other.id)});}}>⠿</button>}
-       <button type="button" className="ti-cwb-shift-open" onClick={()=>open(card,personId)}>{personId?'Ver prévia':card.impact.column==='needs'?'Ver opções':card.impact.column==='waiting'?'Acompanhar':'Ver cobertura'}</button>
-      </div>
+      <button type="button" className="ti-cwb-shift-open" onClick={()=>open(card,personId)}>{personId?'Ver prévia':card.impact.column==='needs'?'Ver opções':card.impact.column==='waiting'?'Acompanhar':'Ver cobertura'}</button>
      </article>;
     })}
     {!displayed.length&&<p className="ti-cwb-empty">{visible.length?'Nenhum turno neste estado.':'Nenhum turno para os filtros escolhidos.'}</p>}

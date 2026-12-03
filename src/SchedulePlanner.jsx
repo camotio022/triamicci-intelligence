@@ -8,7 +8,10 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
-import {CalendarDays,ChevronDown,Clock3,FolderOpen,Plus,Sparkles} from 'lucide-react';
+import PageHeading from './ui/PageHeading.jsx';
+import './kitchen.css';
+import './triamicci-history.css';
+import {AlertCircle,CalendarDays,Clock3,FolderOpen,Plus,Sparkles} from 'lucide-react';
 import './schedule-workspace.css';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import RecurringCoveragePlanning from './RecurringCoveragePlanning.jsx';
@@ -174,34 +177,38 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const draftChoices=activePlans.filter(p=>p.status==='draft'||p.id===selected);
  return <section className="ti-roster-planner ti-schedule-workspace sw-compact">
  <header className="sw-command" aria-label="Controle de Escalas">
-  <div className="sw-command-head">
-   <div><span className="sw-eyebrow">GESTÃO DE PESSOAS</span><h1>Escalas e folgas</h1></div>
-   <div className="sw-header-actions">
-    <button type="button" onClick={()=>jumpTo('sw-library')}><FolderOpen size={16} aria-hidden="true"/> <span>Escalas</span></button>
-    <button type="button" className="sw-create" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala"><Plus size={16} aria-hidden="true"/> <span>Nova escala</span></button>
-   </div>
-  </div>
-  {loaded&&<div className="sw-context">
-   <div className="sw-context-name">
-    <span className="sw-context-icon"><CalendarDays size={17} aria-hidden="true"/></span>
-    <div><strong>{draftName}</strong><span>{period.split('-').reverse().join('/')} · Planejamento 5×2</span></div>
-    {draftStatus&&<span className="sw-status" data-state={chosen.status}>{draftStatus} · v{draftRevision||chosen.revision}</span>}
-   </div>
-   {draftChoices.some(p=>p.status==='draft')&&<label className="sw-draft-select">
-    <span>Rascunho em edição</span>
-    <select value={selected} onChange={e=>{const draft=draftChoices.find(p=>p.id===e.target.value);if(draft)void open(draft);}}>
-     <option value="" disabled>Selecione um rascunho salvo</option>{draftChoices.map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}
-    </select>
-   </label>}
-   {validMonth&&canPlan&&<button className="sw-generate sw-command-action" type="button" disabled={busy||loading||!canSave} onClick={generate}>
-    <Sparkles size={16} aria-hidden="true"/><span>Gerar escala do mês</span>
+  <PageHeading className="kitchen-header ti-compact-heading sw-page-heading" title="Escalas e folgas"
+   actions={<button type="button" className="sw-library-link" onClick={()=>jumpTo('sw-library')}><FolderOpen size={17} aria-hidden="true"/> Escalas</button>}/>
+  {loaded&&<div className="kitchen-actions sw-kitchen-actions" aria-label="Ações de Escalas">
+   <button type="button" className="kitchen-action sw-create" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala"><Plus size={24} aria-hidden="true"/><strong>Nova escala</strong></button>
+   {validMonth&&canPlan?<button type="button" className="kitchen-action sw-command-action" disabled={busy||loading||!canSave} onClick={generate}>
+    <Sparkles size={24} aria-hidden="true"/><strong>Gerar escala do mês</strong>
+   </button>:<button type="button" className="kitchen-action sw-command-action" disabled={!chosen} onClick={()=>jumpTo('sw-workflow')}>
+    <CalendarDays size={24} aria-hidden="true"/><strong>Revisão e publicação</strong>
    </button>}
   </div>}
-  {loaded&&validMonth&&<nav className="sw-context-nav" aria-label="Atalhos do planejamento">
-   {canPlan&&<button type="button" onClick={()=>jumpTo('sw-coverage')}>Coberturas{critical.length>0&&<span className="sw-counter" aria-label={critical.length+' pendências'}>{critical.length}</span>}<ChevronDown size={13} aria-hidden="true"/></button>}
-   <button type="button" onClick={()=>jumpTo('sw-hours')}><Clock3 size={14} aria-hidden="true"/> Jornadas<ChevronDown size={13} aria-hidden="true"/></button>
-   {chosen&&<button type="button" onClick={()=>jumpTo('sw-workflow')}>Revisão e publicação<ChevronDown size={13} aria-hidden="true"/></button>}
-  </nav>}
+  {loaded&&<section className="ti-operations-overview sw-overview" aria-label="Resumo da escala">
+   <h2>Resumo da escala</h2>
+   <div className="ti-operations-primary sw-context" data-attention={critical.length>0&&canPlan} role="status">
+    <div className="ti-operations-status-icon"><CalendarDays size={24} aria-hidden="true"/></div>
+    <div className="ti-operations-status-copy"><strong>{draftName}</strong><span>{period.split('-').reverse().join('/')} · Planejamento 5×2</span>
+     {draftStatus&&<small>{draftStatus} · v{draftRevision||chosen.revision}</small>}
+    </div>
+    {critical.length>0&&canPlan&&<span className="ti-operations-fraction sw-overview-count"><strong>{critical.length}</strong><small>pendências</small></span>}
+   </div>
+   <div className="sw-overview-tools">
+    {draftChoices.some(p=>p.status==='draft')&&<label className="sw-draft-select"><span>Rascunho em edição</span>
+     <select value={selected} onChange={e=>{const draft=draftChoices.find(p=>p.id===e.target.value);if(draft)void open(draft);}}>
+      <option value="" disabled>Selecione um rascunho salvo</option>{draftChoices.map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}
+     </select>
+    </label>}
+    {validMonth&&<nav className="sw-context-nav" aria-label="Atalhos do planejamento">
+     {canPlan&&<button type="button" onClick={()=>jumpTo('sw-coverage')}><AlertCircle size={15} aria-hidden="true"/> Coberturas</button>}
+     <button type="button" onClick={()=>jumpTo('sw-hours')}><Clock3 size={15} aria-hidden="true"/> Jornadas</button>
+     {canPlan&&chosen&&<button type="button" onClick={()=>jumpTo('sw-workflow')}>Publicação</button>}
+    </nav>}
+   </div>
+  </section>}
  </header>
  {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}

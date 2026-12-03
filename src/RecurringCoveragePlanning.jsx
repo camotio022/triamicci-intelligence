@@ -1,8 +1,10 @@
 import {coverageIdentity,coveragePlanningRows,decideCoverage,replaceCoverage} from '../server/schedules/coverage-contract.js';
 import {fixedResponsibilities} from '../server/schedules/fixed-responsibility.js';
 import React,{useMemo,useState} from 'react';
+import {ArrowRight,CalendarClock,ChefHat,CircleAlert,ShieldCheck,Store} from 'lucide-react';
 import {recurringCoverageForecast,recurringJourneyIssues} from '../server/schedules/recurring-coverage.js';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
+import './triamicci-history.css';
 import './coverage-occurrences-compact.css';
 const labels={ready:'Remanejamento possível',blocked:'Revisão necessária',scheduled:'Jornada planejada',covered:'Turno já coberto',extra_review:'Reforço adicional a revisar'};
 const duration=n=>Math.floor(n/60)+'h'+String(n%60).padStart(2,'0');
@@ -19,11 +21,20 @@ export function planningStatus(f,state){
  return {text:labels[state]||'Em revisão',tone:state==='blocked'||state==='extra_review'?'warning':state==='scheduled'||state==='covered'?'positive':'neutral'};
 }
 export function CoverageNames({absent,replacement}){
- return <span className="ti-co-names"><span>{absent&&<span className="ti-co-sr">Ausência: </span>}{absent||'Ausência sem identificação'}</span><span aria-hidden="true">→</span><strong>{replacement&&<span className="ti-co-sr">Substituto: </span>}{replacement||'Sem substituto'}</strong></span>;
+ return <span className="ti-co-names"><span>{absent&&<span className="ti-co-sr">Ausência: </span>}{absent||'Ausência sem identificação'}</span><ArrowRight size={15} aria-hidden="true"/><strong>{replacement&&<span className="ti-co-sr">Substituto: </span>}{replacement||'Sem substituto'}</strong></span>;
 }
 export function CoverageAmount({estimate}){
  return <span className="ti-co-money">{estimate===0?'Sem taxa':money(estimate)}{estimate!=null&&estimate!==0&&<small> previstos</small>}</span>;
 }
+export function CoverageAreaIcon({sector}){
+ const Icon=sector==='cozinha'?ChefHat:sector==='gestao'?ShieldCheck:Store;
+ return <span className="ti-co-area-icon"><Icon size={21} strokeWidth={1.65} aria-hidden="true"/></span>;
+}
+export function CoverageStatus({status,blocked}){
+ return <span className="ti-co-status" data-tone={status.tone}>{status.text}{blocked&&status.tone!=='warning'&&<span className="ti-co-status-note">Revisar execução</span>}</span>;
+}
+const areaChoices=[['all','Todas as áreas'],['cozinha','Cozinha'],['gestao','Gestão'],['frente','Frente']];
+const statusChoices=[['all','Todas'],['ready','Elegíveis'],['blocked','Bloqueadas'],['extra_review','Reforços'],['scheduled','Aplicadas'],['covered','Já cobertas']];
 export default function RecurringCoveragePlanning({period,people,entries,plans,policy,rates,individualRates,roster,editable,updateRoster,reconcile,initialOpen=false,onSave,hasUnsaved=false,canSave=true,onReviewExtra}){
  const [reviewKey,setReviewKey]=useState(''),[message,setMessage]=useState(''),[filter,setFilter]=useState('all');
  const today=restaurantDay();
@@ -62,15 +73,18 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  return <details id="recurring-coverage-review" className="ti-planning-card ti-roster-record ti-recurring-review ti-co-panel" open={initialOpen||undefined}>
   <summary className="ti-co-panel-heading">Coberturas fixas previstas · {cards.length}</summary>
   <p className="ti-co-muted">Planejamento não altera a jornada habitual nem confirma execução ou pagamento.</p>
-  <section aria-label="Resumo das coberturas" className="ti-co-metrics">
-   <div><strong>{cards.length}</strong><small>Ocorrências previstas</small></div>
-   <div><strong>{assigned.length}</strong><small>Substitutos definidos</small></div>
-   <div><strong>{money(forecastTotal)}</strong><small>Taxas previstas{forecastMissing>0&&<span> · {forecastMissing} sem valor</span>}</small></div>
+  <section aria-label="Resumo das coberturas" className="ti-co-overview ti-operations-primary" role={issues.length>0?'alert':undefined}>
+   <span className="ti-operations-status-icon">{issues.length>0||blocked.length>0?<CircleAlert size={23} aria-hidden="true"/>:<CalendarClock size={23} aria-hidden="true"/>}</span>
+   <div className="ti-operations-status-copy">
+    <strong>{issues.length>0?'Jornadas a revisar':'Planejamento de coberturas'}</strong>
+    <span><span>Substitutos definidos</span>: {assigned.length} de {cards.length}</span>
+    {issues.length>0&&<span>{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</span>}
+   </div>
+   <div className="ti-co-overview-amount"><strong>{money(forecastTotal)}</strong><small>Taxas previstas{forecastMissing>0&&<span> · {forecastMissing} sem valor</span>}</small></div>
   </section>
-  {issues.length>0&&<p role="alert" className="ti-co-notice">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
   <div className="ti-co-filters">
-   <nav className="ti-recurring-filters" aria-label="Filtrar por área">{[['all','Todas as áreas'],['cozinha','Cozinha'],['gestao','Gestão'],['frente','Frente']].map(([id,label])=><button key={id} type="button" aria-pressed={sector===id} onClick={()=>setSector(id)}>{label}</button>)}</nav>
-   <nav className="ti-recurring-filters" aria-label="Filtrar coberturas previstas">{[['all','Todas'],['ready','Elegíveis'],['blocked','Bloqueadas'],['extra_review','Reforços'],['scheduled','Aplicadas'],['covered','Já cobertas']].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</nav>
+   <label>Área<select aria-label="Área" value={sector} onChange={e=>setSector(e.target.value)}>{areaChoices.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+   <label>Situação<select aria-label="Situação" value={filter} onChange={e=>setFilter(e.target.value)}>{statusChoices.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
   </div>
   <section aria-label="Substitutos fixos definidos" className="ti-recurring-review-list ti-coverage-unified ti-co-list">
    {visible.map((c,i)=>{
@@ -93,9 +107,11 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
      {(i===0||visible[i-1].date!==c.date)&&<h4 className="ti-co-date"><time dateTime={c.date}>{formatDate(c.date)}</time></h4>}
      <article className="ti-co-row">
       <header className="ti-co-row-heading">
+       <CoverageAreaIcon sector={c.sector}/>
        <div className="ti-co-main">
         <CoverageNames absent={f?.absentName||r?.absentName} replacement={f?.name||r?.coverName}/>
-        <div className="ti-co-meta"><span>{area(c.sector)} · {shiftName(f?.shift||r?.shift)}</span><span className="ti-co-badge" data-tone={status.tone}>{status.text}</span>{f&&r?.state==='blocked'&&status.tone!=='warning'&&<span className="ti-co-badge" data-tone="warning">Revisar execução</span>}</div>
+        <span className="ti-co-meta">{area(c.sector)} · {shiftName(f?.shift||r?.shift)}</span>
+        <CoverageStatus status={status} blocked={f&&r?.state==='blocked'}/>
        </div>
        <CoverageAmount estimate={c.estimate}/>
       </header>

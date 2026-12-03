@@ -4,6 +4,8 @@ import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES,isManagement} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useState} from 'react';
+import './kitchen.css';
+import './triamicci-history.css';
 import './coverage.css';
 import './coverage-workbench.css';
 import PageHeading from './ui/PageHeading.jsx';
@@ -11,7 +13,7 @@ import {matchesCoverageRevision} from './coverage-board-state.js';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
 import OperationalCoverage,{CoverageSettlement} from './OperationalCoverage.jsx';
 import {CoveragePolicyForm,coverageSettingsSections} from './CoveragePolicyForm.jsx';
-import {Plus,X,Check} from 'lucide-react';
+import {Plus,X,Check,ClipboardList,History,UserRoundPlus,Settings2,RefreshCw} from 'lucide-react';
 import {skillCatalog} from '../server/team/profile-rules.js';
 const sectors={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
 const roleNames={manager:'Gerente',submanager:'Subgerente',head_cook:'Cozinheiro-chefe',cook:'Cozinheiro',other:'Outros funcionários',external:'Convocado de fora'};
@@ -67,11 +69,17 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft}){
  },[screen,historyMonth,impactVersion]);
  const run=async(fn)=>{setBusy(true);setError('');setNotice('');try{const d=await fn();setNotice(d.message);await load(true);return d}catch(e){setError(e.message)}finally{setBusy(false)}};
  if(!MANAGEMENT_ROLES.includes(membership.role))return <p>Somente a gerência consulta esta área.</p>;
- return <section className="ti-coverage ti-cwb-console">
- <PageHeading title="Cobertura" actions={<nav className="ti-cov-page-tabs" aria-label="Áreas de cobertura">
-  {[['board','Quadro'],['history','Pendências e histórico'],['external','Profissionais externos'],...(isManagement(membership.role)?[['settings','Configurações']]:[])].map(([id,label])=>
-   <button type="button" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}>{label}</button>)}
- </nav>}/>
+ const pages=[
+  ['board','Quadro',ClipboardList],['history','Pendências e histórico',History],['external','Profissionais externos',UserRoundPlus],
+  ...(isManagement(membership.role)?[['settings','Configurações',Settings2]]:[]),
+ ];
+ return <section className="kitchen-home ti-coverage ti-cwb-console">
+ <PageHeading className="kitchen-header ti-compact-heading" title="Cobertura" actions={
+  <button type="button" className="ti-compact-refresh" aria-label="Atualizar cobertura" title="Atualizar" disabled={busy} onClick={()=>load(true)}><RefreshCw size={18} aria-hidden="true"/></button>
+ }/>
+ <nav className="kitchen-actions ti-cwb-nav" aria-label="Áreas de cobertura">
+  {pages.map(([id,label,Icon])=><button type="button" className="kitchen-action" key={id} aria-pressed={screen===id} onClick={()=>setScreen(id)}><Icon size={24} aria-hidden="true"/><strong>{label}</strong></button>)}
+ </nav>
  {error&&<p role="alert" className="team-error">{error}</p>}{notice&&<p role="status" className="team-notice">{notice}</p>}
  <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} active={screen==='board'} openToday actionError={error} showImpact={screen==='board'} impactVersion={impactVersion}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}

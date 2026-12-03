@@ -1,11 +1,17 @@
 # Auditoria visual · Escalas e Cobertura
 
+## Referência visual observada no app oficial
+
+A tela **Operação da cozinha** organiza a entrada com título simples, cards de ação brancos independentes, ícones lineares vinho e títulos fortes. O estado principal aparece em **Resumo operacional**, num único bloco, com texto explicando o que pede atenção. As listas abaixo têm um título por item e metadados em segundo plano.
+
+A primeira versão compacta não foi aprovada visualmente: filtros com aparência de botões principais, contornos repetidos, estados empilhados e espaçamento curto demais. A PR ficou em rascunho. A revisão usa os próprios padrões de cards e resumo da Cozinha, não apenas suas cores. A compactação vem de agrupar controles e recolher detalhes, não de reduzir tudo.
+
 ## Decisão de layout
 
 1. **Painel compacto com miniaturas e detalhe sob demanda (escolhido):** mantém período, versão, alertas e próxima ação à vista. No celular, dá contexto semanal sem exigir uma matriz horizontal; no desktop, permite comparar setores e turnos com pouco deslocamento.
 2. **Calendário amplo com painel lateral:** dá mais peso ao mês inteiro. Bom para exploração, mas adiciona uma etapa para selecionar a data e, no celular, aumenta a competição por espaço com a equipe e o detalhe de execução.
 
-O estilo continua o do Triamicci: vinho `#a71916` para ações e seleção, superfícies neutras, títulos curtos e cores de estado acompanhadas de texto. Prioridade de leitura: **onde estou → o que precisa de atenção → como agir → qual é a evidência**. O redesenho não altera permissões, cálculo de taxas, horário, folga, ponto ou validação de jornada.
+O estilo parte da Cozinha do Triamicci: card branco com raio e espaçamento consistentes, ícone linear vinho `#a71916` para ações e seleção, superfícies neutras, títulos curtos e cores de estado acompanhadas de texto. Prioridade de leitura: **onde estou → o que precisa de atenção → como agir → qual é a evidência**. O redesenho não altera permissões, cálculo de taxas, horário, folga, ponto ou validação de jornada.
 
 ## Diagnóstico e mudança por superfície
 
