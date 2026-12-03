@@ -1,0 +1,38 @@
+.app-shell .topbar .ti-context-back{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;
+ min-height:34px;padding:5px 10px;border:1px solid #ebceca;border-radius:9px;
+ background:#fff6f5;color:#9e1916;font-size:13px;font-weight:750;white-space:nowrap;cursor:pointer;
+}
+.app-shell .topbar .ti-context-back:hover{background:#f9e9e7}
+.app-shell .topbar .ti-context-back:focus-visible{outline:2px solid #a71916;outline-offset:2px}
+.app-shell .topbar .ti-context-back:disabled{opacity:.55;cursor:not-allowed}
+.app-shell .topbar .ti-context-back svg{flex:none}
+@media(min-width:901px){
+ .app-shell>.main-content>.topbar[data-context-back]{position:sticky;top:0;z-index:20;background:var(--ap-canvas,#f4f5f8)}
+ .app-shell>.main-content>.topbar[data-context-back] .breadcrumb,
+ .app-shell>.main-content>.topbar[data-context-back] .ap-top-start{display:none}
+ .app-shell>.main-content>.topbar[data-context-back] .top-actions{margin-inline-start:auto}
+}
+@media(min-width:761px) and (max-width:900px){
+ .app-shell:not([data-approved-workspace])>.main-content>.topbar[data-context-back] .breadcrumb{display:none}
+ .app-shell:not([data-approved-workspace])>.main-content>.topbar[data-context-back] .top-actions{margin-inline-start:auto}
+}
+@media(max-width:760px){
+ .app-shell>.main-content>.topbar[data-context-back]{position:sticky!important;top:0;z-index:20;background:var(--ap-canvas,#f4f5f8)}
+ .app-shell>.main-content>.topbar[data-context-back] .breadcrumb{display:flex;flex:1 1 0;align-items:center;min-width:0;margin:0}
+ .app-shell>.main-content>.topbar[data-context-back] .breadcrumb>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#25334a}
+ .app-shell>.main-content>.topbar[data-context-back] .breadcrumb>span,
+ .app-shell>.main-content>.topbar[data-context-back] .ap-top-start{display:none}
+ .app-shell>.main-content>.topbar[data-context-back] .ti-context-back{width:44px;height:44px;padding:0}
+ .app-shell>.main-content>.topbar[data-context-back] .ti-context-back>span{display:none}
+}
+@media print{.app-shell .topbar .ti-context-back{display:none}}
+
+@media(min-width:761px) and (max-width:900px){
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back]{position:sticky!important;top:0;z-index:20;background:var(--ap-canvas)}
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back] .ap-top-start,
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back] .breadcrumb>span,
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back] .ti-context-back>span{display:none}
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back] .ti-context-back{width:44px;height:44px;padding:0}
+ .app-shell[data-approved-workspace]>.main-content>.topbar[data-context-back] .breadcrumb{display:flex;min-width:0;overflow:hidden}
+}
