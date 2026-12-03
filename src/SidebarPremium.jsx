@@ -32,6 +32,7 @@ const quick=[
  {id:'production',label:'Produção',icon:ChefHat}
 ];
 const roleName={admin:'Administrador',manager:'Gerente',submanager:'Subgerente',cook:'Cozinheiro',auxiliar:'Auxiliar'};
+const isPeopleItem=(item,page)=>item.id==='people'&&['team','master-registry','skills','shifts','schedule-planning','coverage','team-today','people-access'].includes(page);
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
 export default function SidebarPremium({open,onClose,user,membership,avatar,logout,page,navigate,onMentorReset,modal=false}){
@@ -50,7 +51,7 @@ export default function SidebarPremium({open,onClose,user,membership,avatar,logo
  const go=item=>{if(item.id==='mentor')onMentorReset?.();navigate(item.id)};
  const navItem=item=>{
   const Icon=item.icon;
-  const active=page===item.id||item.id==='people'&&['team','master-registry','skills','shifts','schedule-planning','coverage','team-today','people-access'].includes(page);
+  const active=page===item.id||isPeopleItem(item,page);
   return <button key={item.id} type="button" data-mentor={item.mentor||undefined} className={'nav-item ti-sidebar-link'+(active?' active is-active':'')} aria-current={active?'page':undefined} onClick={()=>go(item)}><Icon aria-hidden="true" size={20} strokeWidth={1.9}/><span>{item.label}</span></button>;
  };
  return <aside className={'sidebar ti-sidebar-premium'+(open?' sidebar-open':'')} id="primary-sidebar" role={modal?'dialog':undefined} aria-modal={modal||undefined} aria-label="Menu principal">
@@ -70,9 +71,12 @@ export default function SidebarPremium({open,onClose,user,membership,avatar,logo
   <nav className="ti-sidebar-scroll" aria-label="Funcionalidades">
    {quickMatches.length>0&&<div className="ti-sidebar-quick"><p className="ti-sidebar-caption">ACESSO RÁPIDO</p>{quickMatches.map(navItem)}</div>}
    {groups.map(section=>{
-    const Icon=section.icon,visible=!!query.trim()||!!expanded[section.id],active=section.items.some(item=>page===item.id);
+    const Icon=section.icon;
+    const showPlanningGroup=section.id==='management'&&!modal&&['schedule-planning','coverage'].includes(page);
+    const visible=!!query.trim()||(expanded[section.id]??showPlanningGroup);
+    const active=section.items.some(item=>page===item.id||isPeopleItem(item,page));
     return <section className="ti-sidebar-group" key={section.id}>
-     <button type="button" className={'ti-sidebar-group-toggle'+(active?' has-active':'')} aria-expanded={visible} aria-controls={'sidebar-group-'+section.id} onClick={()=>setExpanded(old=>({...old,[section.id]:!old[section.id]}))}>
+     <button type="button" className={'ti-sidebar-group-toggle'+(active?' has-active':'')} aria-expanded={visible} aria-controls={'sidebar-group-'+section.id} onClick={()=>setExpanded(old=>({...old,[section.id]:!visible}))}>
       <Icon size={20} aria-hidden="true"/><span>{section.title}</span><ChevronDown size={17} aria-hidden="true" className={visible?'rotated':''}/>
      </button>
      {visible&&<div id={'sidebar-group-'+section.id} className="ti-sidebar-group-items">{section.items.map(navItem)}</div>}

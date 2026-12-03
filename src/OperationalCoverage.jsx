@@ -160,7 +160,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
  </dialog>;
 }
 
-export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,active=true,showImpact=true,impactVersion=0,openToday=false,actionError,actionNotice,onPeriodChange}){
+export default function OperationalCoverage({data,request,run,busy,focus,preferenceKey,renderProposal,recordAbsence,onOpenDraft,active=true,showImpact=true,impactVersion=0,openToday=false,actionError,actionNotice,onPeriodChange,filtersRef}){
  const [planId,setPlanId]=useState(focus?.planId||'');
  const [chosenDate,setDate]=useState(validDate(focus?.date)?focus.date:null);
  const [preferences,setPreferences]=useState(()=>{
@@ -300,7 +300,7 @@ export default function OperationalCoverage({data,request,run,busy,focus,prefere
    open={card=>open(card,personId)} select={chooseInspector} canReorder={card=>peers(card).length>1} reorder={reorder}
    problem={card=>problems(card.row,card.impact)} candidate={candidate} headingRef={dayHeading} inspectorRef={inspectorRef} personSelected={Boolean(personId)}/>}
   <div className="secondary-tools">
-   {activeId&&<details><summary>Data, escala e filtros</summary>
+   {activeId&&<details ref={filtersRef}><summary>Data, escala e filtros</summary>
     <div className="secondary-fields">
      <label>Data <input type="date" required value={date} min={period?period+'-01':undefined} max={period?monthDates(period).at(-1):undefined} onChange={event=>choose(event.target.value)}/></label>
      {activePlans.length>1&&<label>Escala <select value={activeId} onChange={event=>{setPlanId(event.target.value);setDate(null);setOpened(null);setInspected('');setPerson('');setColumn('all');}}>

@@ -4,7 +4,7 @@ import {validDate} from '../server/schedules/rules.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES,isManagement} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './coverage.css';
 import './coverage-operacao.css';
 import {matchesCoverageRevision} from './coverage-board-state.js';
@@ -41,7 +41,8 @@ function BoardProposal({item,run,busy}){
   <CoverageSettlement proposal={item} busy={busy} run={run} request={request}/>
  </section>;
 }
-export default function CoverageConsole({membership,focus,userId,onOpenDraft,onNavigate,unitLabel,requestedSection,onOpenHistory}){
+export default function CoverageConsole({membership,focus,userId,onOpenDraft,onNavigate,unitLabel,requestedSection,onOpenHistory,planningShortcuts}){
+ const filtersRef=useRef(null);
  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [requestNotes,setRequestNotes]=useState({});
  const [screen,setScreen]=useState(requestedSection==='history'||focus?.section==='history'?'history':'board');
@@ -83,10 +84,14 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft,onN
  <header className="intro">
   <div><div className="eyebrow"><MapPin className="i" aria-hidden="true"/>{unitLabel||membership.unitName||membership.unitLabel||'Unidade atual'} · {monthLabel}</div><h1>{title}</h1><p>{intro}</p></div>
   <div className="intro-side">
-   <nav className="switch" aria-label="Escalas ou Cobertura">
+   {planningShortcuts&&screen==='board'&&<button className="ap-desktop-action" type="button" disabled={!data?.plans?.length} onClick={()=>{
+    const filters=filtersRef.current;if(!filters)return;
+    filters.open=true;filters.querySelector('summary')?.focus({preventScroll:true});filters.scrollIntoView({block:'nearest'});
+   }}><Settings2 size={16} aria-hidden="true"/>Filtros</button>}
+   {!planningShortcuts&&<nav className="switch" aria-label="Escalas ou Cobertura">
     <button type="button" aria-pressed="false" disabled={!onNavigate} onClick={()=>onNavigate?.('schedule-planning')}><CalendarDays className="i" aria-hidden="true"/>Escalas</button>
     <button type="button" className={screen==='board'?'active':''} aria-pressed={screen==='board'} onClick={board}><ArrowLeftRight className="i" aria-hidden="true"/>Cobertura</button>
-   </nav>
+   </nav>}
    <details className="tools"><summary className="jump" aria-label="Mais opções de cobertura"><Ellipsis className="i" aria-hidden="true"/></summary>
     <nav className="tools-menu" aria-label="Áreas de cobertura">
      <button type="button" onClick={event=>openSection('history',event)}><History className="i" aria-hidden="true"/>Pendências e histórico</button>
@@ -97,8 +102,9 @@ export default function CoverageConsole({membership,focus,userId,onOpenDraft,onN
    </details>
   </div>
  </header>
+ {planningShortcuts?.(board)}
  {error&&<p role="alert" className="status-notice">{error}</p>}{notice&&<p role="status" className="status-notice">{notice}</p>}
- <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} active={screen==='board'} openToday onPeriodChange={setViewPeriod} showImpact={screen==='board'} impactVersion={impactVersion}
+ <div hidden={screen!=='board'}><OperationalCoverage focus={focus} data={data} request={request} run={run} busy={busy} onOpenDraft={onOpenDraft} active={screen==='board'} openToday onPeriodChange={setViewPeriod} showImpact={screen==='board'} impactVersion={impactVersion} filtersRef={filtersRef}
   actionError={error} actionNotice={notice}
   recordAbsence={isManagement(membership.role)?payload=>run(()=>requestJson('/api/members/manage',{module:'schedules',action:'recordPublishedAbsence',...payload})):null}
   preferenceKey={'ti:coverage-board:'+userId+':'+membership.unitId} renderProposal={item=><BoardProposal key={item.id} item={item} run={run} busy={busy}/>}/></div>
