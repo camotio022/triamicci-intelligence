@@ -91,6 +91,11 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    assert.equal(await page.getByLabel('Rascunho aberto').textContent(),'old-draft');
    await page.getByText('Coberturas fixas previstas · 2',{exact:true}).click();
    await page.getByText('2 possível(is) · 0 para revisão',{exact:true}).waitFor();
+   const fixed=page.getByRole('region',{name:'Substitutos fixos definidos'});
+   await fixed.getByText('Responsabilidades de cobertura · 2 indicadas',{exact:true}).waitFor();
+   assert.equal(await fixed.locator('article').count(),2);
+   assert.equal(await fixed.getByText('Substituto definido · execução a validar',{exact:true}).count(),2);
+   assert.equal(await page.getByLabel('Jornadas gravadas').textContent(),'0');
    const apply=page.getByRole('button',{name:'Aplicar remanejamentos elegíveis'});
    assert.equal(await apply.isEnabled(),false);
    const box=await page.getByLabel(/Conferi disponibilidade/).boundingBox();assert.ok(box.width<=22&&box.height<=22,'checkbox compacto');

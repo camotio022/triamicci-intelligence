@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixedResponsibilities} from '../server/schedules/fixed-responsibility.js';
+import {publishedCoverages} from '../server/schedules/published-coverages.js';
+const date='2026-12-03',period='2026-12',morning={day:'qui',start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24'},night={day:'qui',start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'};
+const person=(uid,jobTitle,shift,sector)=>({uid,name:uid,status:'active',jobTitle,shift,sector,availability:[shift==='manha'?morning:night]});
+const people=[person('Rodolfo','Cozinheiro','noite','cozinha'),person('Suberlanio','Cozinheiro','manha','cozinha'),person('Edielson','Gerente','manha','gestao'),person('Judson','Subgerente','noite','gestao')];
+const entries=people.map(p=>({uid:p.uid,date,type:['Rodolfo','Edielson'].includes(p.uid)?'off':'work'}));
+const policy={managementPaid:true,recurring:[{absentId:'Rodolfo',coverId:'Suberlanio',planning:true,mode:'smart',paid:true}]};
+test('fixed cook and management responsibilities are forecast independently of actual work authorization',()=>{const input={period,entries,people,policy,rates:{cook:120,submanager:120}};const rows=fixedResponsibilities(input);assert.equal(rows.length,2);assert.ok(rows.every(r=>r.status==='fixed_planned'&&r.estimate===120));assert.equal(rows.find(r=>r.staffId==='Suberlanio').first.end,'17:24');assert.equal(rows.find(r=>r.staffId==='Suberlanio').second.end,'22:20');assert.equal(entries[0].type,'off');const projection=publishedCoverages({id:'p',period,status:'published',entries,fixedCoveragePlan:rows});assert.equal(projection.coverageAssignments.length,2);assert.ok(projection.coverageAssignments.every(r=>r.status==='fixed_planned'&&r.estimate===undefined));});
+test('absence of fixed substitute stays unavailable',()=>{const rows=fixedResponsibilities({period,people,policy,entries:entries.map(e=>e.uid==='Suberlanio'?{...e,type:'off'}:e)});assert.equal(rows.find(r=>r.staffId==='Suberlanio').status,'fixed_unavailable');});
