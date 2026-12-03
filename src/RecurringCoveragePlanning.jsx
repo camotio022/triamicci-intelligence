@@ -1,3 +1,4 @@
+import {fixedResponsibilities} from '../server/schedules/fixed-responsibility.js';
 import React,{useMemo,useState} from 'react';
 import {recurringCoverageForecast,recurringJourneyIssues} from '../server/schedules/recurring-coverage.js';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
@@ -9,6 +10,8 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  const today=restaurantDay();
  const input={period,people,plans,policy,rates,individualRates,today};
  const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries,today]);
+ const fixed=useMemo(()=>fixedResponsibilities({...input,entries}).filter(r=>r.date>=today),[period,people,plans,policy,rates,individualRates,entries,today]);
+ const assigned=fixed.filter(r=>r.status==='fixed_planned');
  const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
  const extra=rows.filter(r=>r.state==='extra_review');
  const visible=rows.filter(r=>filter==='all'||r.state===filter);
@@ -17,7 +20,7 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  const missing=costRows.filter(r=>r.estimate==null).length;
  const reviewSignature=JSON.stringify([period,ready.map(r=>[r.journey,r.estimate]),entries]);
  const reviewed=reviewKey===reviewSignature;
- if(!(policy.recurring||[]).some(r=>r.planning===true)&&!(roster.journeys||[]).some(j=>j.recurringFor))return null;
+ if(!fixed.length&&!(policy.recurring||[]).some(r=>r.planning===true)&&!(roster.journeys||[]).some(j=>j.recurringFor))return null;
  const issues=recurringJourneyIssues({...input,roster,entries});
  const apply=()=>{
   if(!editable||!reviewed)return;
@@ -31,7 +34,7 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  return <details id="recurring-coverage-review" className="ti-planning-card ti-roster-record ti-recurring-review" open={initialOpen||undefined}>
   <summary>Coberturas fixas previstas · {rows.length}</summary>
   <p>A previsão acompanha as folgas reais. Remanejamento troca o turno; reforço adicional mantém a jornada habitual e exige revisão no quadro de Cobertura. Previsões de taxa não alteram as folgas 5×2 nem confirmam presença, pagamento ou autorização de horas adicionais.</p>
-  <p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong>{rows.some(r=>r.state==='scheduled')&&<span> · {rows.filter(r=>r.state==='scheduled').length} aplicada(s)</span>}</p>
+  <section aria-label="Substitutos fixos definidos"><h4>Responsabilidades de cobertura · {assigned.length} indicadas</h4><p>Indicação automática pela regra cadastrada, sem alterar a jornada habitual. Não autoriza trabalho, não confirma presença e não gera pagamento.</p><div className="ti-recurring-review-list">{fixed.map(r=><article className="ti-schedule-list-item" key={r.id}><div><strong>{r.date.split('-').reverse().join('/')} · {r.name}</strong><small>Substituto de {r.absentName}</small><span className="ti-recurring-state" data-state={r.status==='fixed_planned'?'extra_review':'blocked'}>{r.status==='fixed_planned'?'Substituto definido · execução a validar':'Indicação indisponível'}</span><small>{r.reason}</small>{r.first&&<small>Habitual: {r.first.start}–{r.first.end} · pausa {r.first.breakStart}–{r.first.breakEnd}</small>}{r.second&&<small>Turno de referência: {r.second.start}–{r.second.end} · pausa {r.second.breakStart}–{r.second.breakEnd}</small>}<small>Taxa prevista: {money(r.estimate)}</small><button type="button" disabled={!onReviewExtra} onClick={()=>onReviewExtra({...r,sector:r.sector==='cozinha'?'cozinha':'frente'})}>Analisar execução da cobertura</button></div></article>)}</div></section><p><strong>{ready.length} possível(is) · {blocked.length} para revisão</strong>{rows.some(r=>r.state==='scheduled')&&<span> · {rows.filter(r=>r.state==='scheduled').length} aplicada(s)</span>}</p>
   <p>Taxas estimadas das jornadas previstas/elegíveis: {money(total)}{missing?' + '+missing+' sem valor definido':''}. Não gera cobrança automaticamente.</p>
   {rows.length===0&&<p>Nenhuma ocorrência nas folgas deste mês. Confira as regras em Cobertura → Configurações.</p>}
   {issues.length>0&&<p role="alert">{issues.join(' · ')} Remova ou revise as jornadas antigas antes de salvar.</p>}
