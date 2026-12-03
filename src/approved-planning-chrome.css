@@ -21,7 +21,7 @@
 .ap-rail-tail{margin-top:auto;border-top:1px solid var(--ap-border);padding-top:10px;font-size:12px;color:var(--ap-copy)}
 .ap-rail-tail p{padding:0 9px;margin:0 0 4px;overflow-wrap:anywhere}
 .ap-rail-tail button{width:100%}
-.ap-bottom{display:none}
+.ap-top-shortcuts{display:none}
 .app-shell[data-approved-workspace]>.main-content>.topbar{border:0;height:auto;min-height:35px;margin:0 0 23px;background:transparent;box-shadow:none}
 .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{color:var(--ap-copy);white-space:normal;font-size:12px}
 .app-shell[data-approved-workspace] .topbar .ap-brand{display:none}
@@ -30,14 +30,15 @@
 @media(max-width:1180px){.app-shell[data-approved-workspace]{--ap-rail-size:185px}.app-shell[data-approved-workspace]>.main-content{padding-inline:23px}}
 @media(max-width:860px){
   .ap-rail{display:none}
-  .app-shell[data-approved-workspace]>.main-content{overflow-x:clip;margin:0;padding:16px 16px calc(83px + env(safe-area-inset-bottom,0px));min-height:100vh;min-height:100dvh}
+  .app-shell[data-approved-workspace]>.main-content{overflow-x:clip;margin:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));min-height:100vh;min-height:100dvh}
   .app-shell[data-approved-workspace]>.main-content>.topbar{position:relative!important;min-height:34px;margin:0 0 15px;padding:0;display:flex;align-items:center}
   .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{display:none}
   .app-shell[data-approved-workspace] .topbar .ap-brand{display:flex;padding:0;gap:7px}
   .app-shell[data-approved-workspace] .topbar .ap-brand .ap-brand-mark{width:30px;height:30px;border-radius:8px}
   .app-shell[data-approved-workspace] .topbar .ap-brand small{display:none}
-  .ap-bottom{position:fixed;inset:auto 0 0;z-index:19;display:flex;align-items:stretch;gap:4px;border-top:1px solid var(--ap-border);background:#fff;padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px))}
-  .ap-bottom .ap-route{flex:1 1 0;display:grid;justify-items:center;align-content:center;text-align:center;gap:3px;min-height:48px;padding:3px;font-size:10px;white-space:nowrap}
+  .ap-top-shortcuts{display:flex;align-items:stretch;gap:4px;margin:0 0 16px;border:1px solid var(--ap-border);border-radius:13px;background:#fff;padding:4px;min-width:0}
+  .app-shell[data-approved-workspace="coverage"] .ti-operation-daily .intro-side .switch{display:none}
+  .ap-top-shortcuts .ap-route{flex:1 1 0;display:grid;justify-items:center;align-content:center;text-align:center;gap:3px;min-height:48px;padding:3px;font-size:10px;white-space:nowrap}
 }
 .app-shell[data-approved-workspace="schedule"]{--ap-rail-size:186px;--ap-canvas:#f4f6f9}
 .app-shell[data-approved-workspace="schedule"]>.ap-rail{background:#fff}
@@ -54,3 +55,18 @@
 }
 
 .app-shell[data-approved-workspace] .topbar .top-actions{margin-inline-start:auto}
+
+/* The local shortcuts complement the normal app menu; they never replace it. */
+.ap-top-start{display:flex;align-items:center;gap:9px;min-width:0;flex:none}
+.ap-menu-trigger{display:grid;place-items:center;width:44px;height:44px;flex:none;padding:0;border:1px solid var(--ap-border);border-radius:10px;background:#fff;color:var(--ap-wine)}
+.ap-menu-trigger:hover{background:#f9e9e7}
+.ap-menu-trigger:focus-visible{outline:2px solid var(--ap-wine);outline-offset:2px}
+.app-shell[data-approved-workspace]>.sidebar.sidebar-open{position:fixed;inset:0 auto 0 0;z-index:31;width:min(350px,86vw);max-width:86vw;transform:none}
+.app-shell[data-approved-workspace]>.sidebar.sidebar-open .ti-sidebar-close{display:grid}
+.app-shell[data-approved-workspace]>.sidebar-backdrop{display:block;position:fixed;inset:0;z-index:30;border:0;background:#18202b84}
+@media(min-width:861px){
+ .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{margin-inline-start:12px;margin-inline-end:auto}
+}
+@media(max-width:860px){
+ .ap-top-start{gap:7px}
+}

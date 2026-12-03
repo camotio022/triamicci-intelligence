@@ -164,3 +164,32 @@
  .tif-editor .roster-board .toolbar>.tabs>.tab{flex:1 1 0;white-space:normal}
  .tif-editor .roster-board .toolbar>.actions{margin-inline-start:auto}
 }
+
+/* One zero-minimum track: an intrinsic width inside the editor must not stretch
+   the whole editor and get clipped by the app shell on small screens. */
+.tif-editor-content{grid-template-columns:minmax(0,1fr)}
+.tif-editor-content>*{min-width:0;max-width:100%}
+.tif-editor-content .ti-roster-attention :is(span,li){overflow-wrap:anywhere}
+@container (max-width:450px){
+ .tif-editor-content .roster-board .suggestions{grid-template-columns:minmax(0,1fr)}
+ .tif-editor-content .roster-board .suggestion{min-width:0}
+ .tif-editor-content .roster-board .toolbar{min-width:0}
+}
+.tif-editor-shortcuts{display:flex;align-items:stretch;gap:5px;padding:5px;background:var(--tif-canvas,#f4f6f9);border:1px solid var(--tif-line);border-radius:12px}
+.tif-editor-shortcuts button{min-width:0;min-height:44px;border:0;border-radius:8px;background:#fff;color:var(--tif-wine);font:inherit;font-size:13px;font-weight:750;padding:7px 12px;text-align:center}
+.tif-editor-shortcuts button:hover{background:var(--tif-rose,#faeeee)}
+.tif-editor-content :is(.tif-editor-roster,.sw-secondary){scroll-margin-top:18px}
+.tif-editor-roster:focus-visible{outline:2px solid var(--tif-wine);outline-offset:3px;border-radius:8px}
+@media(max-width:720px){
+ .tif-editor-shortcuts button{flex:1 1 0;padding-inline:4px;font-size:12px}
+ .tif-editor-content .sw-header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .tif-editor-content .sw-header-actions>button{min-width:0;white-space:normal}
+ .tif-editor-content .sw-header-actions>button:last-child{grid-column:1/-1}
+ .tif-editor-content .ti-current-draft select{display:block;width:100%;min-width:0}
+}
+.tif-heading-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.tif-plan-link{display:inline-flex;gap:5px;align-items:center;min-height:44px;padding:6px 11px;border:1px solid var(--tif-line);border-radius:10px;background:#fff;color:var(--tif-wine);font:inherit;font-size:13px;font-weight:750;white-space:nowrap}
+.tif-plan-link:hover{background:var(--tif-wine-faint)}
+.tif-plan-link:focus-visible{outline:2px solid var(--tif-wine);outline-offset:2px}
+@media(max-width:720px){.tif-planner .tif-pagehead{align-items:start;gap:8px}.tif-heading-actions{padding-top:8px}}
+@media print{.tif-heading-actions{display:none}}

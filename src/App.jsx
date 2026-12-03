@@ -16,7 +16,7 @@ import TeamManagement from './TeamManagement.jsx';
 import PeopleHub from './PeopleHub.jsx';
 import TeamTodayV31 from './TeamTodayV31.jsx';
 import CoverageConsole from './CoverageConsole.jsx';
-import ApprovedPlanningChrome,{PlanningBrand} from './ApprovedPlanningChrome.jsx';
+import ApprovedPlanningChrome,{PlanningBrand,PlanningTopShortcuts} from './ApprovedPlanningChrome.jsx';
 const TriamicciMentor=lazy(()=>import('./TriamicciMentor.jsx'));
 const OperationalAI=lazy(()=>import('./OperationalAI.jsx'));
 import MasterRegistry from './MasterRegistry.jsx';
@@ -74,10 +74,11 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
  const [today,setToday]=useState(()=>restaurantDay());
  useEffect(()=>{const refresh=()=>setToday(restaurantDay());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[]);
  const [menuOpen, setMenuOpen] = useState(false);
+ const planningMenuOpen=Boolean(approvedWorkspace&&menuOpen);
  // Coordinate app chrome across mobile platforms. iOS standalone may retain its
  // installation-time native status-bar appearance; never overlay system icons.
  useEffect(()=>{
-  const mobile=window.matchMedia('(max-width: 760px)');
+  const mobile=window.matchMedia(approvedWorkspace?'(max-width: 860px)':'(max-width: 760px)');
   const root=document.documentElement;
   const theme=document.querySelector('meta[name="theme-color"]');
   const initialTheme=theme?.getAttribute('content')||'#f7f8fb';
@@ -93,17 +94,26 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
    root.classList.remove('ti-drawer-open');
    if(theme)theme.setAttribute('content',initialTheme);
   };
- },[menuOpen]);
+ },[menuOpen,approvedWorkspace]);
  // A mobile drawer is modal: prevent background scroll, close on Escape and restore focus.
  const menuTriggerRef=useRef(null);
  useEffect(()=>{
   if(!menuOpen)return;
-  const onEscape=e=>{if(e.key==='Escape'){e.preventDefault();setMenuOpen(false)}};
+  const drawer=planningMenuOpen?document.getElementById('primary-sidebar'):null;
+  const controls=()=>[...drawer?.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href]')||[]];
+  const frame=drawer?requestAnimationFrame(()=>controls()[0]?.focus()):null;
+  const onEscape=e=>{
+   if(e.key==='Escape'){e.preventDefault();setMenuOpen(false);return;}
+   if(e.key!=='Tab'||!drawer)return;
+   const items=controls(),first=items[0],last=items.at(-1);
+   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
+   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
+  };
   const oldOverflow=document.body.style.overflow;
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',onEscape);
-  return()=>{document.body.style.overflow=oldOverflow;document.removeEventListener('keydown',onEscape);menuTriggerRef.current?.focus()};
- },[menuOpen]);
+  return()=>{if(frame!==null)cancelAnimationFrame(frame);document.body.style.overflow=oldOverflow;document.removeEventListener('keydown',onEscape);menuTriggerRef.current?.focus()};
+ },[menuOpen,planningMenuOpen]);
  const [mobileExtraOpen,setMobileExtraOpen]=useState(false);
  const [mentorHint,setMentorHint]=useState(null);
  const [mentorSource,setMentorSource]=useState(null);
@@ -178,6 +188,7 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
  const openCoverage=coverage=>navigate('coverage',null,null,{coverage});
  const openCoverageHistory=()=>{if(coverageFocus?.section!=='history')openCoverage({...coverageFocus,section:'history'});};
  const planningNavigate=async target=>{
+  if(planningMenuOpen)setMenuOpen(false);
   if(target!==page&&document.querySelector('.main-content [data-unsaved-navigation="true"]')&&
    !await confirmNavigation('Sair e descartar as alterações não salvas desta tela?'))return;
   if(target==='coverage'&&coverageFocus?.section==='history')return openCoverage({...coverageFocus,section:null});
@@ -202,11 +213,13 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
   rememberRoute(window.localStorage,{uid:user.uid,unitId:membership.unitId,page:restored,scroll:fromSaved?savedRoute()?.scroll||0:0});
   const old=history.scrollRestoration;history.scrollRestoration='manual';const back=e=>{const state=e.state||{};const route=permittedRoute(state.page)?state.page:initialRoute();setLocationSearch(window.location.search);setPage(route);rememberRoute(window.localStorage,{uid:user.uid,unitId:membership.unitId,page:route,scroll:state.scroll||0});setActionProductId(state.unit===membership.unitId?state.productId||null:null);setMenuOpen(false);setProfileOpen(false);setMentorHint(null);requestAnimationFrame(()=>window.scrollTo(0,state.scroll||0));setTimeout(()=>window.scrollTo(0,state.scroll||0),250);};window.addEventListener('popstate',back);return()=>{window.removeEventListener('popstate',back);history.scrollRestoration=old}},[membership.unitId,membership.role]);
  const openMentorStep = item => {navigate(item.page);setMentorHint({title:item.title,body:item.body,target:item.target})};
- return <div className={"app-shell"+(page==="notifications"?" ti-notifications-active":"")} data-mentor-current={mentorHint?.target||""} data-approved-workspace={approvedWorkspace||undefined}>
+ return <div className={"app-shell"+(page==="notifications"?" ti-notifications-active":"")} data-mentor-current={mentorHint?.target||""} data-approved-workspace={approvedWorkspace||undefined} data-planning-menu-open={planningMenuOpen||undefined}>
   {menuOpen && <button type="button" className="sidebar-backdrop" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />}
-  {approvedWorkspace?<ApprovedPlanningChrome page={page} unitLabel={unitLabel} navigate={planningNavigate} goBack={goBack} canNavigate={permittedRoute} historyActive={coverageFocus?.section==='history'} onHistory={page==='coverage'?openCoverageHistory:undefined}/>:<SidebarPremium open={menuOpen} onClose={()=>setMenuOpen(false)} user={user} membership={membership} avatar={avatar} logout={logout} page={page} navigate={navigate} onMentorReset={()=>setMentorHint(null)}/>}
-  <main className="main-content" key={membership.unitId+':'+membership.role+':'+user.uid}>
-    <header className="topbar">{approvedWorkspace?<PlanningBrand onClick={()=>planningNavigate('kitchen')}/>:<button ref={menuTriggerRef} type="button" className="mobile-menu" aria-label="Abrir menu" aria-controls="primary-sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21}/></button>}<div className="breadcrumb"><span className="ti-mobile-brand">Triamicci</span><span className="ti-desktop-crumb">Painel</span> <span>/</span> <b>{page === "notifications" ? "Notificações" : page === "checklists" ? "Checklists" : page === "storages" ? "Gestão de Estoques" : page === "kitchen-v3" ? "Estoque e insumos" : page === "receiving" ? "Recebimento" : page === "leave-requests" ? "Solicitações de folga" : page === "labels" ? "Etiquetas e validades" : page === "mural" ? "Mural da equipe" : (page === "my-profile"||page === "my-coverage") ? "Minha ficha" : page === "assistant-ai" ? "Assistente Triamicci" : page === "mentor" ? "Triamicci Mentor" : page === "people" ? "Gestão de pessoas" : Object.hasOwn(peoplePages,page) ? peoplePages[page] : page === "inventory" ? "Estoque" : page === "count" ? "Conferência de estoque" : page === "daily-inventory" ? "Inventário inteligente" : page === "production" ? "Produção" : page === "catalog" ? "Gestão de Insumos" : page === "history" ? "Histórico" : "Operação da cozinha"}</b></div>{!approvedWorkspace&&<span className="ti-current-day" aria-label={"Hoje no restaurante: "+today}>HOJE · {new Intl.DateTimeFormat("pt-BR",{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit"}).format(new Date(today+"T12:00:00Z"))}</span>}<div className="top-actions"><NotificationCenter active={page==="notifications"} onOpen={()=>{if(page!=="notifications")navigate("notifications");else window.scrollTo(0,0)}}/><div className="profile-menu-wrap" ref={profileMenuRef}><button type="button" className="top-avatar" onClick={() => setProfileOpen(open => !open)} title="Meu perfil" aria-label="Abrir meu perfil" aria-expanded={profileOpen} aria-controls="profile-menu">{avatar?<img src={avatar} alt="" className="ti-user-avatar-img"/>:(user.displayName || user.email || 'U').slice(0,2).toUpperCase()}</button>{profileOpen && <div className="profile-popover" id="profile-menu"><strong>{user.displayName || 'Meu perfil'}</strong><span className="profile-email">{user.email}</span>{isIndependentSession&&<p>Sessão independente nesta aba</p>}<a className="profile-secondary-session" href="?session=independent" target="_blank" rel="noopener noreferrer">Abrir outra conta em sessão independente</a><div className="profile-meta"><span>Função</span><b>{({admin:'Administrador',manager:'Gerente',submanager:'Subgerente',cook:'Cozinheiro',auxiliar:'Auxiliar'})[membership.role] || membership.role}</b></div><div className="profile-meta"><span>Unidade</span><b>{membership.unitId}</b></div>{openTerminals&&<button type="button" className="ti-profile-terminals" onClick={()=>{profileMenuRef.current?.querySelector('.top-avatar')?.focus();setProfileOpen(false);openTerminals()}}><Monitor size={17}/>Terminais e sessões</button>}<button type="button" className="profile-logout" onClick={logout}>Sair da conta</button></div>}</div></div></header>
+  {approvedWorkspace?<ApprovedPlanningChrome page={page} unitLabel={unitLabel} navigate={planningNavigate} goBack={goBack} canNavigate={permittedRoute} historyActive={coverageFocus?.section==='history'} onHistory={page==='coverage'?openCoverageHistory:undefined} inert={planningMenuOpen}/>:null}
+  {(!approvedWorkspace||planningMenuOpen)&&<SidebarPremium open={menuOpen} onClose={()=>setMenuOpen(false)} user={user} membership={membership} avatar={avatar} logout={logout} page={page} navigate={approvedWorkspace?planningNavigate:navigate} modal={planningMenuOpen} onMentorReset={()=>setMentorHint(null)}/>}
+  <main className="main-content" inert={planningMenuOpen||undefined} key={membership.unitId+':'+membership.role+':'+user.uid}>
+    <header className="topbar">{approvedWorkspace?<div className="ap-top-start"><button ref={menuTriggerRef} type="button" className="ap-menu-trigger" aria-label="Abrir menu" aria-controls={planningMenuOpen?'primary-sidebar':undefined} aria-expanded={planningMenuOpen} onClick={()=>setMenuOpen(true)}><Menu size={20} aria-hidden="true"/></button><PlanningBrand onClick={()=>planningNavigate('kitchen')}/></div>:<button ref={menuTriggerRef} type="button" className="mobile-menu" aria-label="Abrir menu" aria-controls="primary-sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21}/></button>}<div className="breadcrumb"><span className="ti-mobile-brand">Triamicci</span><span className="ti-desktop-crumb">Painel</span> <span>/</span> <b>{page === "notifications" ? "Notificações" : page === "checklists" ? "Checklists" : page === "storages" ? "Gestão de Estoques" : page === "kitchen-v3" ? "Estoque e insumos" : page === "receiving" ? "Recebimento" : page === "leave-requests" ? "Solicitações de folga" : page === "labels" ? "Etiquetas e validades" : page === "mural" ? "Mural da equipe" : (page === "my-profile"||page === "my-coverage") ? "Minha ficha" : page === "assistant-ai" ? "Assistente Triamicci" : page === "mentor" ? "Triamicci Mentor" : page === "people" ? "Gestão de pessoas" : Object.hasOwn(peoplePages,page) ? peoplePages[page] : page === "inventory" ? "Estoque" : page === "count" ? "Conferência de estoque" : page === "daily-inventory" ? "Inventário inteligente" : page === "production" ? "Produção" : page === "catalog" ? "Gestão de Insumos" : page === "history" ? "Histórico" : "Operação da cozinha"}</b></div>{!approvedWorkspace&&<span className="ti-current-day" aria-label={"Hoje no restaurante: "+today}>HOJE · {new Intl.DateTimeFormat("pt-BR",{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit"}).format(new Date(today+"T12:00:00Z"))}</span>}<div className="top-actions"><NotificationCenter active={page==="notifications"} onOpen={()=>{if(page!=="notifications")navigate("notifications");else window.scrollTo(0,0)}}/><div className="profile-menu-wrap" ref={profileMenuRef}><button type="button" className="top-avatar" onClick={() => setProfileOpen(open => !open)} title="Meu perfil" aria-label="Abrir meu perfil" aria-expanded={profileOpen} aria-controls="profile-menu">{avatar?<img src={avatar} alt="" className="ti-user-avatar-img"/>:(user.displayName || user.email || 'U').slice(0,2).toUpperCase()}</button>{profileOpen && <div className="profile-popover" id="profile-menu"><strong>{user.displayName || 'Meu perfil'}</strong><span className="profile-email">{user.email}</span>{isIndependentSession&&<p>Sessão independente nesta aba</p>}<a className="profile-secondary-session" href="?session=independent" target="_blank" rel="noopener noreferrer">Abrir outra conta em sessão independente</a><div className="profile-meta"><span>Função</span><b>{({admin:'Administrador',manager:'Gerente',submanager:'Subgerente',cook:'Cozinheiro',auxiliar:'Auxiliar'})[membership.role] || membership.role}</b></div><div className="profile-meta"><span>Unidade</span><b>{membership.unitId}</b></div>{openTerminals&&<button type="button" className="ti-profile-terminals" onClick={()=>{profileMenuRef.current?.querySelector('.top-avatar')?.focus();setProfileOpen(false);openTerminals()}}><Monitor size={17}/>Terminais e sessões</button>}<button type="button" className="profile-logout" onClick={logout}>Sair da conta</button></div>}</div></div></header>
+    {approvedWorkspace&&<PlanningTopShortcuts page={page} navigate={planningNavigate} canNavigate={permittedRoute} historyActive={coverageFocus?.section==='history'} onHistory={page==='coverage'?openCoverageHistory:undefined}/>}
     {!approvedWorkspace&&<div className="ti-mobile-context" aria-label="Data e unidade"><span>{new Intl.DateTimeFormat("pt-BR",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"}).format(new Date(today+"T12:00:00Z"))}</span><span>Unidade {membership.unitId}</span></div>}
     {!approvedWorkspace&&page!=='kitchen'&&<nav className="ti-page-back-nav" aria-label="Navegação da página"><button type="button" className="ti-page-back-button" aria-label="Voltar à tela anterior" onClick={goBack}><ArrowLeft size={19} aria-hidden="true"/><span>Voltar</span></button></nav>}
     {navigationSheet}

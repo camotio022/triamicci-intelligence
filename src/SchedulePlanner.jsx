@@ -163,34 +163,47 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
  const coverageForDate=chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null;
+ const jumpEditor=(id)=>{
+  const target=document.getElementById(id);
+  if(!target)return;
+  if(target.tagName==='DETAILS')target.open=true;
+  const heading=target.querySelector('summary')||target;
+  heading.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+ };
  const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
  return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
- <ScheduleFocusHeader status={weekStatus}/>
+ <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')}/>
  {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={chosen}
   entries={boardEntries} members={people} requirements={coverageRules} policy={effectivePolicy} onChangePeriod={startNew}
   onOpenCoverage={coverageForDate} busy={busy||loading} loading={!loaded&&loading} error={!loaded?error:''} onRetry={()=>refresh()}/>}
- <details className="tif-editor" open={initialPlanId?true:undefined} onToggle={e=>{if(e.currentTarget.open)setEditorVisited(true);}}>
+ <details className="tif-editor" id="tif-editor" open={initialPlanId?true:undefined} onToggle={e=>{if(e.currentTarget.open)setEditorVisited(true);}}>
 
   <summary><span><SlidersHorizontal size={19} aria-hidden="true"/> Planejar e gerenciar escalas</span><ChevronDown size={19} aria-hidden="true"/></summary>
   {(editorVisited||initialPlanId)&&<div className="tif-editor-content">
+  <nav className="tif-editor-shortcuts" aria-label="Atalhos do editor">
+   {validMonth&&<button type="button" onClick={()=>jumpEditor('tif-editor-roster')}>Folgas</button>}
+   <button type="button" onClick={()=>jumpEditor('tif-editor-coverage')}>Coberturas</button>
+   <button type="button" onClick={()=>jumpEditor('tif-editor-journeys')}>Jornadas</button>
+  </nav>
   <div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas salvas</button><button type="button" onClick={()=>window.print()}>Imprimir semana / PDF</button></div>
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
- {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
+ {validMonth&&<section className="tif-editor-roster" id="tif-editor-roster" tabIndex={-1} aria-label="Editar quadro de folgas"><RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
   saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
-  loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={coverageForDate}/>}
+  loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={coverageForDate}/></section>}
  {reinforcementError&&reviewEnabled&&<p role="status">Não foi possível revalidar os reforços. Nenhuma previsão adicional foi creditada. {reinforcementError}</p>}
  {reinforcements.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Reforços integrais {chosen?.status==='published'?'publicados':'aprovados'} · {reinforcements.length}</summary><p>O turno habitual continua na escala. Somente reforços integrais revalidados entram no cálculo essencial; presença e pagamento permanecem separados.</p>{reinforcements.map(r=><article key={r.id} className="ti-schedule-list-item"><strong>{r.date.split('-').reverse().join('/')} · {r.name}</strong><small>{r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</small></article>)}</details>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
  {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} necessidade(s) de cobertura em aberto</strong><span>A escala habitual pode ser publicada com ciência explícita da gestão. As faltas de cozinheiro ou gestão continuam abertas no quadro de Cobertura até a solução real.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details>{canPlan&&(coveragePolicy.recurring||[]).some(r=>r.planning===true)&&<button type="button" onClick={()=>{const section=document.getElementById('recurring-coverage-review');if(section){const panel=section.closest('.sw-secondary');if(panel)panel.open=true;section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});}}}>Revisar coberturas previstas</button>}</aside>}
- <details className="sw-secondary" open={Boolean(initialPlanId&&selected===initialPlanId)}><summary>Coberturas e reforços previstos</summary> {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector==='cozinha'?'cozinha':'frente',coverageId:row.coverageId,staffId:row.staffId||row.coverId,absentId:row.absentId}):null}/>}
+ <details className="sw-secondary" id="tif-editor-coverage" open={Boolean(initialPlanId&&selected===initialPlanId)}><summary>Coberturas e reforços previstos</summary> {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector==='cozinha'?'cozinha':'frente',coverageId:row.coverageId,staffId:row.staffId||row.coverId,absentId:row.absentId}):null}/>}
 </details>
- <details className="sw-secondary"><summary>Jornadas e horários</summary> {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
+ <details className="sw-secondary" id="tif-editor-journeys"><summary>Jornadas e horários</summary> {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
   entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
 </details>
  {chosen&&<section className="ti-planning-card ti-roster-record sw-workflow">
