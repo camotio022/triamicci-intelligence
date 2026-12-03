@@ -1,11 +1,12 @@
 import useAppConfirmation from './useAppConfirmation.jsx';
+import SchedulePrintSheet from './SchedulePrintSheet.jsx';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {apiFetch} from './api-fetch.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
-import {restaurantDay} from '../server/schedules/restaurant-today.js';
+import {currentPublishedSchedule,restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
 import ScheduleWeekFocus,{ScheduleFocusHeader} from './ScheduleWeekFocus.jsx';
@@ -34,7 +35,7 @@ async function membersApi(){
  return {activated:!!sd.activated,registeredCount:registry.length,people};
 }
 const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
-export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId,planningShortcuts}){
+export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId,planningShortcuts,unitLabel}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const {notify}=useFeedback(),[plans,setPlans]=useState([]),[people,setPeople]=useState([]),[selected,setSelected]=useState(''),[title,setTitle]=useState('Escala da equipe'),[period,setPeriod]=useState(restaurantDay().slice(0,7)),[entries,setEntries]=useState([]);
  const [coveragePolicy,setCoveragePolicy]=useState({});
@@ -44,6 +45,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [titleDirty,setTitleDirty]=useState(false);
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
+ const [printPlan,setPrintPlan]=useState(null);
  const [editorVisited,setEditorVisited]=useState(Boolean(initialPlanId));
  const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
  const [approvedLeaves,setApprovedLeaves]=useState([]);
@@ -75,8 +77,10 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
  const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
  const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
- const open=async p=>{
+ const autoOpenedDraft=useRef(null);
+ const open=async(p,automatic=false)=>{
   if(hasUnsaved&&!await askConfirmation('Abrir outra escala e descartar as alterações deste rascunho?'))return;
+  autoOpenedDraft.current=automatic?p.id:null;
   setSelected(p.id);setDraftRevision(p.revision);setTitle(p.title);setPeriod(p.period);setEntries(p.entries||[]);
   setBoard(p.roster);setError('');
  };
@@ -87,7 +91,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   const drafts=plans.filter(item=>item.roster&&item.status==='draft'&&!item.archivedAt);
   const current=drafts.filter(item=>item.period===currentMonth);
   const draft=initialPlanId?drafts.find(item=>item.id===initialPlanId):!selected&&!hasUnsaved&&current.length===1?current[0]:null;
-  if(draft)void open(draft);
+  if(draft)void open(draft,!initialPlanId);
   else if(initialPlanId)setError('O rascunho selecionado não está mais disponível.');
  },[initialPlanId,loaded,plans,currentMonth]);
  const reset=(nextPeriod=period)=>{
@@ -172,6 +176,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   heading.focus({preventScroll:true});
   target.scrollIntoView({block:'start'});
  };
+ const openPrint=()=>{
+  const official=currentPublishedSchedule(plans,period+'-01');
+  const selectedForPrint=chosen&&(chosen.id!==autoOpenedDraft.current||chosen.status==='published')?chosen:official||chosen;
+  const candidate=hasUnsaved?null:selectedForPrint;
+  setPrintPlan(candidate||{period,title,status:'draft',roster:boardRoster,entries:boardEntries,operatingExceptions:effectivePolicy.operatingExceptions});
+ };
  const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
  return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
  <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')} onNew={planningShortcuts&&loaded&&!busy?async()=>{if(await startNew())jumpEditor('tif-editor');}:undefined}/>
@@ -188,7 +198,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
    <button type="button" onClick={()=>jumpEditor('tif-editor-coverage')}>Coberturas</button>
    <button type="button" onClick={()=>jumpEditor('tif-editor-journeys')}>Jornadas</button>
   </nav>
-  <div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas salvas</button><button type="button" onClick={()=>window.print()}>Imprimir semana / PDF</button></div>
+  <div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas salvas</button><button type="button" disabled={!loaded||busy||!validMonth} onClick={openPrint}>Imprimir escala / PDF</button></div>
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
@@ -229,6 +239,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  </details>
  {error&&loaded&&<p role="alert" className="team-error">{error}</p>}
   {withdrawTarget&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>Retirar do Mural</h2><p>{withdrawTarget.title} · {withdrawTarget.period}. A equipe deixará de ver esta escala oficial; o histórico será preservado.</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
+  {printPlan&&<SchedulePrintSheet plan={printPlan} members={people} policy={effectivePolicy} unit={unitLabel||membership.unitId} close={()=>setPrintPlan(null)}/>}
   {confirmationSheet}
  </section>;
 }
