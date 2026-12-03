@@ -146,7 +146,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  if(!allowed)return <section className="ti-planning"><h1>Escalas</h1><p>Consulte suas escalas publicadas no Mural.</p></section>;
  const generate=async()=>{
   if(!await askConfirmation('Gerar as folgas do mês? A proposta pode reorganizar folgas não travadas. Revise antes de salvar.'))return;
-  const result=generateMonth({period,roster:boardRoster,people,lockedWeeks,policy:coveragePolicy,reconcile,rates:coverageRates.rates,individualRates:coverageRates.individualRates});
+  const result=generateMonth({period,roster:boardRoster,people,lockedWeeks,policy:coveragePolicy,reconcile,rates:coverageRates.rates,individualRates:coverageRates.individualRates,requirements:coverageRules});
   if(result.issues.length){setError(result.issues.join(' · '));return;}
   updateRoster(result.roster);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
  };
