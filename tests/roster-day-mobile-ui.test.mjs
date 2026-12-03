@@ -24,6 +24,18 @@ test('roster: mobile filtering follows the selected day and person context',()=>
  assert.match(board,/const active=isSunday\?date===sunday:index===pair/);
  assert.match(board,/className=\{'day'\+\(active\?' active':''\)\}/);
  assert.match(board,/mobile-people/);
- assert.match(board,/personCards\(people,'mobile-person'\)/);
+ assert.match(board,/personCards\(filteredPeople,'mobile-person'\)/);
+ assert.match(board,/aria-label="Buscar colaboradores"/);
+ assert.match(board,/aria-expanded=\{teamOpen\}/);
  assert.match(board,/\[personId,setPerson\]=useState/);
+});
+
+test('workspace keeps all drop targets visible and the original drag handlers',()=>{
+ const css=readFileSync(new URL('../src/schedule-workspace.css',import.meta.url),'utf8');
+ assert.match(css, /:is\(\.month-grid,\.week-grid\)>\.day\{display:block/);
+ assert.match(board,/onPointerDown=\{pointerDown\}/);
+ assert.match(board,/onPointerUp=\{endDrag\}/);
+ assert.match(board,/data-drop-sunday=/);
+ assert.match(board,/data-drop-pair=/);
+ assert.match(planner,/sw-workflow/);
 });

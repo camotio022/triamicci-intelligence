@@ -255,7 +255,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
 
  const [teamOpen,setTeamOpen]=useState(true);
  const [teamQuery,setTeamQuery]=useState('');
- const filteredPeople=people.filter(p=>[nameOf(p),p.role,p.sector,p.shift].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(teamQuery.toLocaleLowerCase('pt-BR')));
+ const filteredPeople=people.filter(p=>[nameOf(p),p.role,roleLabel[p.role],p.professional?.sector,sectors[p.professional?.sector],p.professional?.shift,shifts[p.professional?.shift]].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(teamQuery.toLocaleLowerCase('pt-BR')));
  return <section className="roster-board" data-period={period} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
   <PageHeading title="Quadro de folgas" className="roster-heading" actions={
    <div className="month-control"><label htmlFor={formId+'-month'}>Mês da escala</label>
@@ -315,7 +315,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
         </button>
         <div className="day-body">
          {personCards(assigned,'assigned')}
-         {editable&&person?<button type="button" className="add" onClick={()=>isSunday?assignSunday(personId,date):assignWeek(personId,index)} aria-label={"Colocar "+selectedName}>＋ Colocar</button>
+         {editable&&person?<button type="button" className="add" onClick={()=>isSunday?assignSunday(personId,date):assignWeek(personId,index)} aria-label={"Colocar "+selectedName}>Colocar {selectedName}</button>
           :!assigned.length&&<div className="empty">Sem folgas</div>}
         </div>
        </article>;
