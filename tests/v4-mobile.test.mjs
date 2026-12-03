@@ -368,7 +368,8 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      await page.getByPlaceholder('Nome do insumo').fill('Frango');
      if(await page.getByRole('button',{name:'Abrir menu',exact:true}).isVisible()&&await page.getByRole('button',{name:'Abrir menu',exact:true}).getAttribute('aria-expanded')!=='true')await page.getByRole('button',{name:'Abrir menu',exact:true}).click();
      await page.locator('#primary-sidebar').getByRole('button',{name:'Produção',exact:true}).click();
-     await page.getByRole('button',{name:'Voltar à tela anterior',exact:true}).click();
+     assert.equal(await page.locator('.topbar .ti-context-back').count(),0,'Produção é uma tela principal');
+     await page.goBack();
      await page.getByPlaceholder('Nome do insumo').waitFor();
      assert.equal(await page.getByPlaceholder('Nome do insumo').inputValue(),'Frango');
     }

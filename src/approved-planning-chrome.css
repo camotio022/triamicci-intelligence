@@ -60,14 +60,13 @@
 }
 
 /* Desktop uses the same primary sidebar as the rest of Triamicci. */
-.ap-desktop-shortcuts,.ap-desktop-action,.app-shell[data-approved-workspace] .topbar .ap-desktop-back{display:none}
+.ap-desktop-shortcuts,.ap-desktop-action{display:none}
 @media(max-width:900px){
  .app-shell[data-approved-workspace]>.main-content{margin-left:0}
  .app-shell[data-approved-workspace]>.sidebar:not(.sidebar-open){display:none}
 }
 @media(min-width:901px){
  .app-shell[data-approved-workspace]>.main-content>.topbar{min-height:45px;border-bottom:1px solid var(--ap-border);padding:0 0 11px;margin-bottom:19px}
- .app-shell[data-approved-workspace] .topbar .ap-desktop-back{display:inline-flex;min-height:36px;border-radius:9px;white-space:nowrap}
  .app-shell[data-approved-workspace] :is(.ap-menu-trigger,.ap-duplicate-draft-status){display:none}
  .app-shell[data-approved-workspace] .ap-desktop-shortcuts{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:45px;padding:4px 6px;margin:0 0 13px;border:1px solid var(--ap-border);border-radius:12px;background:#fff}
  .ap-desktop-shortcuts>small{line-height:1.1;margin-inline:5px;padding-inline-end:10px;border-inline-end:1px solid var(--ap-border);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ap-copy)}

@@ -1,3 +1,5 @@
+import {useHeaderBack} from './useHeaderBack.js';
+import useAppConfirmation from './useAppConfirmation.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,ImagePlus,ScanText,ClipboardCheck,Trash2,Plus,X,AlertTriangle,CheckCircle2} from 'lucide-react';
 import {parseProductionNote,validImportRows,reviewPhotoLines} from './production-photo-parse.js';
@@ -5,11 +7,20 @@ import ProductionPhotoFrame from './ProductionPhotoFrame.jsx';
 import {initialPhotoFrame,photoJpeg} from './production-photo-image.js';
 import './ProductionPhotoImport.css';
 
-export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose}){
+export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose,onBack=onClose,backLabel='Fila de produção',registerBack}){
  const inputRef=useRef(null),galleryRef=useRef(null),idRef=useRef(null),fileUrl=useRef(null),scanRef=useRef(null);
  const [image,setImage]=useState(null),[frame,setFrame]=useState(initialPhotoFrame),[preview,setPreview]=useState(''),[text,setText]=useState(''),[rows,setRows]=useState([]);
  const [stage,setStage]=useState('photo'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reviewed,setReviewed]=useState(false),[allowDay,setAllowDay]=useState(false);
  const [showManual,setShowManual]=useState(false); const [saved,setSaved]=useState([]),[failed,setFailed]=useState(false),[uncertain,setUncertain]=useState(false);
+ const {askConfirmation,confirmationSheet}=useAppConfirmation();
+ const dirty=stage!=='done'&&Boolean(preview||text.trim()||rows.length);
+ const returnFromImport=async()=>{
+  if(busy)return;
+  if(dirty&&!await askConfirmation('Voltar e descartar a importação que ainda não foi enviada?'))return;
+  (stage==='done'?onClose:onBack)();
+ };
+ // The footer's successful “Voltar à produção do dia” remains the next step.
+ useHeaderBack(registerBack,stage==='done'?null:backLabel,returnFromImport,busy);
  const fileInput=async e=>{
   const f=e.target.files?.[0];e.target.value='';if(!f)return;
   if(!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type)&&!/\.(jpg|jpeg|png|webp|heic|heif)$/i.test(f.name)){setError('Escolha uma foto JPG, PNG ou HEIC.');return;}
@@ -68,8 +79,9 @@ export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,o
   }catch(e){setFailed(true);setError(e.message||'Falha ao adicionar. Você pode tentar novamente com segurança.');}
   finally{setBusy(false);}
  };
- return <div className="photo-import" role="region" aria-label="Importar planejamento por foto">
-  <div className="photo-import-header"><div><small>PLANEJAMENTO INTELIGENTE</small><h3>Importar por foto</h3><p>Fotografe a anotação, revise o reconhecimento e crie as tarefas de hoje.</p></div><button type="button" aria-label="Fechar importação" disabled={busy} onClick={onClose}><X size={19}/></button></div>
+ return <div className="photo-import" role="region" aria-label="Importar planejamento por foto" data-unsaved-navigation={dirty||undefined}>
+  {confirmationSheet}
+  <div className="photo-import-header"><div><small>PLANEJAMENTO INTELIGENTE</small><h3>Importar por foto</h3><p>Fotografe a anotação, revise o reconhecimento e crie as tarefas de hoje.</p></div>{!registerBack&&<button type="button" aria-label="Fechar importação" disabled={busy} onClick={returnFromImport}><X size={19}/></button>}</div>
   <div className="photo-import-steps"><span className={stage==='photo'?'active':''}>1 · Foto</span><span className={stage==='review'?'active':''}>2 · Revisar</span><span className={stage==='done'?'active':''}>3 · Concluir</span></div>
   {stage==='photo'&&<div className="photo-import-photo">
    <input ref={inputRef} type="file" accept="image/*" capture="environment" onChange={fileInput} aria-label="Tirar foto da lista" hidden/>

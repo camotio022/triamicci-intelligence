@@ -7,7 +7,7 @@ async function call(module,action,extra={}){
  return requestJson(module==='products'?'/api/products/manage':'/api/members/manage',module==='products'?{action,...extra}:{module,action,...extra},{sessionMessage:'Sessão expirada.',formatError:data=>data.message});
 }
 const cat={massas:'Massas',carnes:'Carnes',outros:'Outros'},locations={reserva:'Reserva',giro:'Giro'};
-export default function LabelsManager({membership,onBack}){
+export default function LabelsManager({membership}){
  const {notify}=useFeedback(),[labels,setLabels]=useState([]),[policies,setPolicies]=useState([]),[products,setProducts]=useState([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[details,setDetails]=useState(null);
  const [form,setForm]=useState({productId:'',category:'carnes',zone:'reserva',lot:'',quantity:'',quantityUnit:'un',startedOn:'',sourceExpiryDate:'',note:''});
  const [rule,setRule]=useState({category:'carnes',zone:'reserva',days:'',reference:'',conditions:''});
@@ -28,7 +28,7 @@ export default function LabelsManager({membership,onBack}){
  const fmtDate=date=>date?date.split('-').reverse().join('/'): '—';
  const visibleLabels=labels.filter(item=>(areaFilter==='all'||item.zone===areaFilter)&&[item.productName,item.lot].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')));
  return <section className={'ti-planning ti-labels-page l2-labels l2-labels-'+area}>
- <PageHeading className="l2-stock-hero" eyebrow="CONSULTAS E GESTÃO · TRIAMICCI" title="Etiquetas e validades" description="Emita com uma política aprovada. Trocar a etiqueta não reinicia a validade original." actions={<button className="l2-quiet-button" type="button" onClick={onBack}>Voltar ao Mural</button>}/>
+ <PageHeading className="l2-stock-hero" eyebrow="CONSULTAS E GESTÃO · TRIAMICCI" title="Etiquetas e validades" description="Emita com uma política aprovada. Trocar a etiqueta não reinicia a validade original."/>
  <nav className="l2-labels-nav l2-shortcuts" aria-label="Áreas de etiquetas">{areas.map(([id,label])=><button key={id} type="button" aria-pressed={area===id} onClick={()=>setArea(id)}>{label}</button>)}</nav>
  <div className="ti-planning-grid l2-labels-grid" hidden={area!=='issue'&&area!=='records'}><section className="ti-planning-card l2-label-issue" hidden={area!=='issue'}><h2>Nova etiqueta</h2><form className="ti-label-form" onSubmit={e=>{e.preventDefault();if(blocker||!ready||loading)return;submit(e,()=>call('labels','issue',{...form,unit:form.quantityUnit,quantity:Number(form.quantity)}));}}>
  <label>Produto<select required value={form.productId} onChange={e=>setForm(x=>({...x,productId:e.target.value}))}><option value="">Selecione</option>{products.filter(p=>p.status==='active').map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

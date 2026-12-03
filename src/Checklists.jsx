@@ -1,3 +1,4 @@
+import {useHeaderBack} from './useHeaderBack.js';
 import useAppConfirmation from './useAppConfirmation.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ClipboardCheck,Camera,ChevronLeft,Clock,Plus,AlertCircle,CheckCircle2,ChevronDown,ListChecks} from 'lucide-react';
@@ -20,9 +21,13 @@ export async function checklistCall(action,payload={}){
  const res=await apiFetch('/api/members/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({module:'checklists',action,...payload})});
  const d=await res.json();if(!res.ok)throw Error(d.message||'Não foi possível enviar. Tente novamente.');return d;
 }
-function Execution({initial,call,management,online,onBack}){
+function Execution({initial,call,management,online,onBack,registerBack}){
  const [run,setRun]=useState(initial),[index,setIndex]=useState(()=>Math.max(0,initial.model.items.findIndex(x=>!initial.answers?.[x.id]))),[status,setStatus]=useState(''),[note,setNote]=useState(''),[photoId,setPhotoId]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[resolution,setResolution]=useState('');
  const [showItems,setShowItems]=useState(false),itemTitle=useRef(null);
+ const {askConfirmation,confirmationSheet}=useAppConfirmation();
+ const dirty=Boolean(status||note.trim()||photoId||resolution.trim());
+ const returnToChecklists=async()=>{if(busy)return;if(!dirty||await askConfirmation('Voltar e descartar as alterações não enviadas deste item?'))onBack();};
+ useHeaderBack(registerBack,'Checklists',returnToChecklists,busy);
  const item=run.model.items[index],answer=run.answers?.[item.id],progress=run.progress;
  const load=async()=>{const data=await call('run',{runId:run.id});setRun(data.run);return data.run;};
  const choose=i=>{setIndex(i);setStatus('');setNote('');setPhotoId(null);setError('');setResolution('');setShowItems(false);requestAnimationFrame(()=>itemTitle.current?.focus());};
@@ -33,8 +38,9 @@ function Execution({initial,call,management,online,onBack}){
   finally{setBusy(false);}
  };
  const resolve=async e=>{e.preventDefault();if(busy||!online)return;setBusy(true);setError('');try{await call('resolveProblem',{runId:run.id,itemId:item.id,expectedRevision:run.revision,note:resolution});await load();setResolution('');}catch(e){setError(e.message);}finally{setBusy(false);}};
- return <section className="ti-check-execution">
-  <button type="button" className="secondary" onClick={onBack}><ChevronLeft size={18}/> Voltar aos checklists</button>
+ return <section className="ti-check-execution" data-unsaved-navigation={dirty||undefined}>
+  {confirmationSheet}
+  {!registerBack&&<button type="button" className="secondary" disabled={busy} onClick={returnToChecklists}><ChevronLeft size={18}/> Voltar aos checklists</button>}
   <header className="ti-check-execution-header">
    <div><small>CONFERÊNCIA DO TURNO</small><h2>{run.model.name}</h2><p>{run.day.split('-').reverse().join('/')} · Item {index+1} de {run.model.items.length}</p></div>
    <button className="secondary ti-check-item-toggle" type="button" disabled={busy} aria-expanded={showItems} aria-controls="ti-check-item-index" onClick={()=>setShowItems(v=>!v)}><ListChecks size={17} aria-hidden="true"/> {showItems?'Ocultar itens':'Ver todos os itens'} <ChevronDown size={16} aria-hidden="true"/></button>
@@ -65,7 +71,7 @@ function Execution({initial,call,management,online,onBack}){
   </div>
  </section>;
 }
-export default function Checklists({membership,call=checklistCall}){
+export default function Checklists({membership,call=checklistCall,registerBack}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const management=isManagement(membership.role),[tab,setTab]=useState('today'),[data,setData]=useState(null),[templates,setTemplates]=useState([]),[templateCursor,setTemplateCursor]=useState(null),[history,setHistory]=useState([]),[cursor,setCursor]=useState(null),[run,setRun]=useState(null),[editor,setEditor]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[configuration,setConfiguration]=useState(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[online,setOnline]=useState(navigator.onLine!==false);
  const [now,setNow]=useState(()=>new Date());
@@ -97,6 +103,7 @@ export default function Checklists({membership,call=checklistCall}){
    if(key)startAttempts.current.delete(key);
   }catch(e){setError(e.message);}finally{setBusy(false);}
  };
+ const closeRun=()=>{setRun(null);refresh();};
  const {counts,groups}=checklistDaySections(data,now);
  const modelEditor=editor?<ChecklistEditor key={editor.template?.id||'new'} {...editor} call={call} onSaved={async message=>{setNotice(message);setEditor(null);await changeTab('management');refresh();}} onCancel={()=>{setEditor(null);changeTab('management');}}/>:null;
  return <section className="ti-checklists">
@@ -104,7 +111,7 @@ export default function Checklists({membership,call=checklistCall}){
   <nav className="ti-check-tabs" aria-label="Áreas dos checklists">{[['today','Hoje'],['history','Histórico'],...(management?[['management','Gestão']]:[])].map(([value,label])=><button type="button" key={value} aria-current={tab===value?'page':undefined} className={tab===value?'selected':''} onClick={()=>changeTab(value)}>{label}</button>)}</nav>
   {!online&&<p role="status" className="ti-check-alert">Você está sem conexão. Nenhuma nova conferência será apresentada como enviada. Reconecte para continuar.</p>}
   {error&&<p role="alert" className="ti-check-alert">{error}</p>}{notice&&<p role="status" className="ti-check-success">{notice}</p>}
-  {run?<Execution key={run.id} initial={run} call={call} management={management} online={online} onBack={()=>{setRun(null);refresh();}}/>:tab==='today'?<>
+  {run?<Execution key={run.id} initial={run} call={call} management={management} online={online} onBack={closeRun} registerBack={registerBack}/>:tab==='today'?<>
    {loading?<p role="status">Consultando checklists…</p>:data&&<>
     <p className="ti-check-day">{data.day.split('-').reverse().join('/')}</p>
     <dl className="ti-check-dashboard-counts" aria-label="Resumo dos checklists do dia">

@@ -77,9 +77,10 @@ test('Produção: fluxo focado, revisão por tipo, nenhuma escrita antes de conf
    await plan.getByRole('button',{name:'Importar planejamento por foto'}).click();
    await main.getByRole('region',{name:'Importar planejamento por foto',exact:true}).waitFor();
    assert.equal(await plan.count(),0);
-   await main.getByRole('button',{name:'Fechar importação'}).click();
+   assert.equal(await main.getByRole('button',{name:'Fechar importação'}).count(),0);
+   await main.locator('.topbar').getByRole('button',{name:'Voltar para Planejamento',exact:true}).click();
+   await plan.waitFor();
    assert.deepEqual(writes,[]);
-   await main.getByRole('button',{name:'Planejar preparação',exact:true}).click();
    await plan.getByRole('combobox',{name:'Preparação',exact:true}).selectOption('strog-recipe');
    await plan.getByRole('button',{name:'Adicionar à lista'}).click();
    await queue.waitFor();

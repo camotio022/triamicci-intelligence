@@ -1,4 +1,5 @@
 import {historyQuantity} from './operation-time.js';
+import {useHeaderBack} from './useHeaderBack.js';
 import useAppConfirmation from './useAppConfirmation.jsx';
 import {canPlanProduction} from '../server/production/planning-permissions.js';
 import {restaurantDay} from '../shared/operation-day.js';
@@ -20,11 +21,11 @@ import {suggestedQuantity} from '../server/production/logic.js';
 async function call(path,action,payload={}){
  return requestJson(path,{action,...payload},{sessionMessage:'Faça login.',formatError:data=>data.message||'Erro na operação.'});
 }
-export default function Production({membership,initialTaskId}){
+export default function Production({membership,initialTaskId,registerBack}){
  const {notify}=useFeedback();
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const [executionError,setExecutionError]=useState('');
- const openedTaskRef=useRef(null),stageHeading=useRef(null),returnStageFocus=useRef(false);
+ const openedTaskRef=useRef(null),stageHeading=useRef(null),returnStageFocus=useRef(false),queueHeading=useRef(null),initialPlannedRecipe=useRef('');
  const [view,setView]=useState('today'),[setupRecipe,setSetupRecipe]=useState(null),[setupDirty,setSetupDirty]=useState(false);
  const [preparationEditor,setPreparationEditor]=useState(false),[preparationSearch,setPreparationSearch]=useState(''),[preparationFilter,setPreparationFilter]=useState('all');
  const switchView=async next=>{if(next!==view&&setupDirty&&!await askConfirmation('Sair e descartar as alterações não salvas desta preparação?'))return;setSetupDirty(false);setView(next);if(next!=='preparations')setPreparationEditor(false);setStage('queue');if(next!=='today')setActiveTaskId(null);};
@@ -41,8 +42,10 @@ export default function Production({membership,initialTaskId}){
  const [confirmed,setConfirmed]=useState(false);
  const [dailyTasks,setDailyTasks]=useState([]),[plannedRecipe,setPlannedRecipe]=useState(''),[plannedQuantity,setPlannedQuantity]=useState(''),[activeTaskId,setActiveTaskId]=useState(null),[taskLoading,setTaskLoading]=useState(false);
  const [stage,setStage]=useState('queue');
+ const photoOrigin=useRef('queue');
+ const openPhoto=()=>{photoOrigin.current=stage==='planner'?'planner':'queue';openStage('photo');};
  const openStage=next=>{returnStageFocus.current=true;setStage(next);};
- useEffect(()=>{if(view==='today'&&returnStageFocus.current&&stageHeading.current){returnStageFocus.current=false;stageHeading.current.focus();}},[stage,view]);
+ useEffect(()=>{const target=stage==='queue'?queueHeading.current:stageHeading.current;if(view==='today'&&returnStageFocus.current&&target){returnStageFocus.current=false;target.focus();}},[stage,view]);
  const today=restaurantDay();
  const admin=MANAGEMENT_ROLES.includes(membership.role);
  const canPlan=canPlanProduction(membership.role);
@@ -62,8 +65,18 @@ export default function Production({membership,initialTaskId}){
  useEffect(()=>{const day=()=>restaurantDay(new Date());let previous=day();const timer=setInterval(()=>{const current=day();if(current!==previous){previous=current;loadTasks();}},30000);return()=>clearInterval(timer)},[loadTasks]);
  const openExecution=task=>{choose(task.recipeId,task);setActiveTaskId(task.id);setView('today');openStage('execution');};
  const openUnplanned=()=>{choose('');openStage('execution');};
- const openPlanner=(id='')=>{setPlannedRecipe(id);setPlannedQuantity('');setView('today');openStage('planner');};
+ const openPlanner=(id='')=>{initialPlannedRecipe.current=id;setPlannedRecipe(id);setPlannedQuantity('');setView('today');openStage('planner');};
+ const [executionDirty,setExecutionDirty]=useState(false);
  const closeExecution=()=>{choose('');openStage('queue');};
+ const plannerDirty=stage==='planner'&&(plannedRecipe!==initialPlannedRecipe.current||Boolean(plannedQuantity));
+ const hasStageEdits=plannerDirty||(stage==='execution'&&executionDirty);
+ const returnToQueue=async()=>{
+  if(taskLoading||busy)return;
+  if(hasStageEdits&&!await askConfirmation('Voltar à fila e descartar as alterações não salvas?'))return;
+  if(stage==='execution')closeExecution();else openStage('queue');
+ };
+ useHeaderBack(registerBack,view==='today'&&['planner','execution'].includes(stage)?'Fila de produção':view==='preparations'&&preparationEditor?'Biblioteca de preparações':null,
+  view==='preparations'?closePreparation:returnToQueue,Boolean(taskLoading||busy));
  useEffect(()=>{
   if(!initialTaskId||openedTaskRef.current===initialTaskId||!dailyTasks.length||!recipes.length)return;
   const task=dailyTasks.find(t=>t.id===initialTaskId);
@@ -73,7 +86,7 @@ export default function Production({membership,initialTaskId}){
  },[initialTaskId,dailyTasks,recipes]);
  const selected=recipes.find(r=>r.id===recipeId);
  const choose=(id,task=null)=>{
-  setExecutionError('');
+  setExecutionDirty(false);setExecutionError('');
   setOutputLot('');setExpiryDate('');setRecipeId(id);setRequestId(null);setConfirmed(false);setActiveTaskId(null);
   const r=recipes.find(x=>x.id===id);
   const quantity=executionQuantity(task,r);
@@ -132,7 +145,7 @@ export default function Production({membership,initialTaskId}){
  const preparationType=r=>r.preparationConfig?.type||r.configurationDraft?.type||'';
  const typeName=t=>({portion:'Porcionamento',transform:'Transformação',recipe:'Receita'})[t]||'Ficha técnica';
  const visiblePreparations=library.filter(r=>{const t=preparationType(r);const query=preparationSearch.trim().toLocaleLowerCase('pt-BR');const name=(r.configurationDraft?.name||r.name||'').toLocaleLowerCase('pt-BR');return (!query||name.includes(query)||typeName(t).toLocaleLowerCase('pt-BR').includes(query))&&(preparationFilter==='all'||(preparationFilter==='ready'&&r.available&&r.preparationConfig)||(preparationFilter==='pending'&&!(r.available&&r.preparationConfig))||preparationFilter===t);});
- return <section className="inventory-page production-page" data-unsaved-navigation={setupDirty}>
+ return <section className="inventory-page production-page" data-unsaved-navigation={setupDirty||hasStageEdits}>
   {confirmationSheet}
   {(view!=='today'||stage==='queue')&&<PageHeading className="ti-production-lote-hero" eyebrow={"OPERAÇÃO · UNIDADE "+membership.unitId.toUpperCase()} title="Produção da cozinha" description="Veja o que produzir, o que está em andamento e o que já foi registrado." actions={view==='today'&&canPlanToday?<button type="button" className="ti-production-plan-trigger" onClick={()=>openPlanner()}><Plus size={17}/> Planejar preparação</button>:null}><LiveStatus state={live}/></PageHeading>}
   <nav className="production-tabs" aria-label="Seções da produção">{[['today','Hoje'],...(admin?[['preparations','Preparações']]:[]),['history','Histórico']].map(([key,label])=><button key={key} type="button" aria-pressed={view===key} onClick={()=>switchView(key)}>{label}</button>)}</nav>
@@ -145,7 +158,7 @@ export default function Production({membership,initialTaskId}){
    {visiblePreparations.length===0&&<div className="production-library-empty"><ChefHat size={24}/><strong>{library.length?'Nenhuma preparação corresponde à busca.':'Nenhuma preparação cadastrada.'}</strong><p>{library.length?'Altere os filtros ou o termo pesquisado.':'Crie uma preparação para organizar o trabalho da cozinha.'}</p></div>}
   </section>}
   {status&&<p role="status" className="receiving-notice">{status}</p>}
-  {view==='today'&&stage==='queue'&&<section className="ti-production-lote-day" aria-label="Central de produção do dia">
+  {view==='today'&&stage==='queue'&&<section className="ti-production-lote-day" aria-label="Central de produção do dia" ref={queueHeading} tabIndex={-1}>
    <h2 ref={stageHeading} tabIndex={-1} className="ti-production-lote-summary-title">Tarefas de hoje</h2>
    <div className="ti-production-pulse" aria-label="Resumo do dia"><div><strong>{pending.length}</strong><small>A produzir</small></div><div><strong>{inProgress.length}</strong><small>Em andamento</small></div><div><strong>{completedTasks.length}</strong><small>Concluídas</small></div></div>
    {!loading&&recipes.length===0&&<p className="production-empty">Ainda não há preparações disponíveis. {admin?'Abra Preparações para revisar e ativar o cadastro.':'A gestão precisa revisar e ativar as preparações.'}</p>}
@@ -166,13 +179,13 @@ export default function Production({membership,initialTaskId}){
     <section className="receiving-card ti-production-lote-side" aria-label="Mais ações e tarefas concluídas">
      <h2>Mais ações</h2><p className="ti-production-lote-hint">Fora da fila de tarefas planejadas.</p>
      {recipes.length>0&&<div className="ti-production-lote-action"><div><strong>Produção avulsa</strong><small>Registre o que já foi preparado.</small></div><button type="button" className="ti-production-photo-trigger" onClick={openUnplanned}><PlayCircle size={16}/> Registrar produção não planejada</button></div>}
-     {canPlanToday&&<div className="ti-production-lote-action"><div><strong>Importar por foto</strong><small>Revise antes de incluir na fila.</small></div><button type="button" className="ti-production-photo-trigger" onClick={()=>openStage('photo')}><Camera size={16}/> Importar planejamento por foto</button></div>}
+     {canPlanToday&&<div className="ti-production-lote-action"><div><strong>Importar por foto</strong><small>Revise antes de incluir na fila.</small></div><button type="button" className="ti-production-photo-trigger" onClick={openPhoto}><Camera size={16}/> Importar planejamento por foto</button></div>}
      {completedTasks.length>0&&<div className="ti-production-lote-done"><h3>Concluídas</h3><ul>{completedTasks.map(task=><li key={task.id}><CheckCircle2 size={17} aria-hidden="true"/><div><strong>{task.recipeName}</strong><small>{historyQuantity(Number(task.completedQuantity)||0,task.unit||'un')} registradas</small></div></li>)}</ul></div>}
     </section>
    </div>
   </section>}
   {view==='today'&&stage==='planner'&&canPlanToday&&<section className="ti-production-lote-focus" aria-labelledby="production-planner-title">
-   <div className="ti-production-lote-focus-head"><div><h2 id="production-planner-title" ref={stageHeading} tabIndex={-1}>Planejar preparação</h2><p>Escolha a preparação e, se quiser, informe a meta.</p></div><button className="ti-production-lote-back" type="button" disabled={taskLoading} onClick={()=>openStage('queue')}><ArrowLeft size={16}/> Voltar à fila</button></div>
+   <div className="ti-production-lote-focus-head"><div><h2 id="production-planner-title" ref={stageHeading} tabIndex={-1}>Planejar preparação</h2><p>Escolha a preparação e, se quiser, informe a meta.</p></div>{!registerBack&&<button className="ti-production-lote-back" type="button" disabled={taskLoading} onClick={returnToQueue}><ArrowLeft size={16}/> Voltar à fila</button>}</div>
    <div className="ti-production-lote-grid">
     <section className="receiving-card ti-production-lote-side"><h3>Adicionar à fila</h3>
      <form className="ti-v4-daily-task-form ti-production-planner" onSubmit={addDailyTask}>
@@ -185,16 +198,16 @@ export default function Production({membership,initialTaskId}){
     <section className="receiving-card ti-production-lote-side"><h3>Antes de adicionar</h3>
      {planned&&<div className="ti-production-lote-note"><strong>{planned.name}</strong><p>{planned.stockEffect==='portion_same_product'?'Porcionamento do mesmo insumo':planned.stockEffect==='measured_transformation'?'Transformação com rendimento medido':planned.outputProductId?'Produção com entrada do preparado':'Produção com consumo de ingredientes'}</p></div>}
      <p className="ti-production-lote-hint">A meta é uma referência. No registro, confira o que foi usado e o que realmente rendeu.</p>
-     <button className="ti-production-photo-trigger" type="button" disabled={taskLoading} onClick={()=>openStage('photo')}><Camera size={16}/> Importar planejamento por foto</button>
+     <button className="ti-production-photo-trigger" type="button" disabled={taskLoading} onClick={openPhoto}><Camera size={16}/> Importar planejamento por foto</button>
     </section>
    </div>
   </section>}
   {view==='today'&&stage==='photo'&&canPlanToday&&<section className="ti-production-lote-focus" aria-labelledby="production-photo-title">
    <div className="ti-production-lote-focus-head"><h2 id="production-photo-title" ref={stageHeading} tabIndex={-1}>Planejamento por foto</h2></div>
-   <ProductionPhotoImport key={membership.unitId} recipes={recipes} onRecognize={(image,signal)=>requestJson('/api/production/manage',{action:'photoRecognize',image},{signal})} onImport={importPhotoTasks} onClose={()=>openStage('queue')}/>
+   <ProductionPhotoImport key={membership.unitId} recipes={recipes} onRecognize={(image,signal)=>requestJson('/api/production/manage',{action:'photoRecognize',image},{signal})} onImport={importPhotoTasks} onClose={()=>openStage('queue')} onBack={()=>openStage(photoOrigin.current)} backLabel={photoOrigin.current==='planner'?'Planejamento':'Fila de produção'} registerBack={registerBack}/>
   </section>}
   <div className="production-layout ti-v4-production-layout">
-   {view==='today'&&stage==='execution'&&<section className="receiving-card ti-production-execution" aria-label="Registrar produção"><div className="ti-production-lote-focus-head"><div><h2 ref={stageHeading} tabIndex={-1}><ClipboardList size={19} aria-hidden="true"/> Registrar produção</h2><p>{activeTaskId?'Tarefa planejada'+(Number(activeTask?.plannedQuantity)>0?' · faltam '+historyQuantity(Math.max(0,Number(activeTask.plannedQuantity)-(Number(activeTask.completedQuantity)||0)),activeTask.unit||selected?.outputUnit||'un'):' · meta livre'):'Registro avulso · sem vínculo com uma tarefa planejada'}</p></div><button type="button" className="ti-production-lote-back" aria-label="Voltar à fila" disabled={busy} onClick={closeExecution}><ArrowLeft size={16}/> Voltar à fila</button></div>
+   {view==='today'&&stage==='execution'&&<section className="receiving-card ti-production-execution" aria-label="Registrar produção" onChangeCapture={()=>setExecutionDirty(true)}><div className="ti-production-lote-focus-head"><div><h2 ref={stageHeading} tabIndex={-1}><ClipboardList size={19} aria-hidden="true"/> Registrar produção</h2><p>{activeTaskId?'Tarefa planejada'+(Number(activeTask?.plannedQuantity)>0?' · faltam '+historyQuantity(Math.max(0,Number(activeTask.plannedQuantity)-(Number(activeTask.completedQuantity)||0)),activeTask.unit||selected?.outputUnit||'un'):' · meta livre'):'Registro avulso · sem vínculo com uma tarefa planejada'}</p></div>{!registerBack&&<button type="button" className="ti-production-lote-back" disabled={busy} onClick={returnToQueue}><ArrowLeft size={16}/> Voltar à fila</button>}</div>
     {executionError&&<p className="v3-error ti-form-error" role="alert">{executionError}</p>}
     {selected?.stockEffect==='portion_same_product'?<><label>Preparação<select aria-label="Preparação para registrar produção" disabled={Boolean(activeTaskId)} value={recipeId} onChange={e=>choose(e.target.value)}><option value="">Selecione a preparação</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><SameProductPortioning key={membership.unitId+recipeId+(activeTaskId||'')} taskId={activeTaskId} recipe={selected} call={call} management={admin} onSaved={async message=>{setStatus(message);notify(message,'success');closeExecution();await Promise.all([load(true),loadTasks()])}}/></>:<form className="stock-action-form ti-production-lote-form" onSubmit={finish} onChange={()=>setExecutionError('')}>
      <div className="ti-production-lote-fields"><label>Preparação<select aria-label="Preparação para registrar produção" required disabled={Boolean(activeTaskId)} value={recipeId} onChange={e=>choose(e.target.value)}>
@@ -231,7 +244,7 @@ export default function Production({membership,initialTaskId}){
      </section>}
     </form>}
    </section>}
-   {admin&&view==='preparations'&&preparationEditor&&<section className="production-preparation-editor" aria-label="Editor de preparação"><div className="production-preparation-editor-top"><button type="button" onClick={closePreparation}><ArrowLeft size={17}/> Voltar à biblioteca</button><span>{setupRecipe?.id?'Revisar ficha':'Nova preparação'}</span></div><PreparationSetup key={membership.unitId} unitId={membership.unitId} products={products} requestedRecipe={setupRecipe} onDirtyChange={setSetupDirty} call={call} onSaved={async saved=>{const updated=await load(true);if(saved?.available&&updated){setSetupDirty(false);setPreparationEditor(false);setSetupRecipe(null);openPlanner(saved.id);notify('Preparação salva. Você já pode adicioná-la à produção de hoje.','success');}return updated;}}/></section>}
+   {admin&&view==='preparations'&&preparationEditor&&<section className="production-preparation-editor" aria-label="Editor de preparação"><div className="production-preparation-editor-top">{!registerBack&&<button type="button" onClick={closePreparation}><ArrowLeft size={17}/> Voltar à biblioteca</button>}<span>{setupRecipe?.id?'Revisar ficha':'Nova preparação'}</span></div><PreparationSetup key={membership.unitId} unitId={membership.unitId} products={products} requestedRecipe={setupRecipe} onDirtyChange={setSetupDirty} call={call} onSaved={async saved=>{const updated=await load(true);if(saved?.available&&updated){setSetupDirty(false);setPreparationEditor(false);setSetupRecipe(null);openPlanner(saved.id);notify('Preparação salva. Você já pode adicioná-la à produção de hoje.','success');}return updated;}}/></section>}
 
   </div>
   {view==='history'&&<section className="receiving-card"><TriamicciHistory title="Histórico de produção" records={runs} loading={loading}
