@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {coverageIdentity,coveragePlanningRows,decideCoverage,reconcileCoverageDecisions,coverageFinancialSummary} from '../server/schedules/coverage-contract.js';
+import {fixedResponsibilities} from '../server/schedules/fixed-responsibility.js';
+import {publishedCoverages} from '../server/schedules/published-coverages.js';
+import {wholeTurnAssignment,reviewCoverageAssignment} from '../server/coverage/operational.js';
+const date='2026-12-03',period='2026-12';
+const morning={start:'08:00',breakStart:'14:00',breakEnd:'15:00',end:'17:24'};
+const night={start:'12:56',breakStart:'15:00',breakEnd:'16:00',end:'22:20'};
+const person=(uid,jobTitle,shift,sector)=>({uid,name:uid,status:'active',jobTitle,shift,sector,availability:[{day:'qui',...(shift==='manha'?morning:night)}]});
+const people=[person('Rodolfo','Cozinheiro','noite','cozinha'),person('Suberlanio','Cozinheiro','manha','cozinha'),person('Edielson','Gerente','manha','gestao'),person('Judson','Subgerente','noite','gestao')];
+const entries=people.map(p=>({uid:p.uid,date,type:['Rodolfo','Edielson'].includes(p.uid)?'off':'work'}));
+const policy={managementPaid:true,recurring:[{absentId:'Rodolfo',coverId:'Suberlanio',planning:true,mode:'smart',paid:true}],operatingHours:{weekdays:{manha:morning,noite:night}}};
+const input={period,entries,people,policy,rates:{cook:120,submanager:120}};
+test('responsibility confirmation is independent from incompatible extra work and does not mutate roster',()=>{
+ const before=JSON.stringify(entries),rows=fixedResponsibilities(input),cook=rows.find(r=>r.staffId==='Suberlanio');
+ assert.equal(rows.length,2);assert.equal(cook.status,'fixed_planned');
+ const decisions=decideCoverage(rows,{},coverageIdentity(cook),'confirmed');
+ assert.equal(coveragePlanningRows(rows,decisions).find(r=>r.staffId==='Suberlanio').planningState,'confirmed');
+ assert.equal(JSON.stringify(entries),before);
+ const assignment=wholeTurnAssignment({window:night},{scheduled:true,hours:morning});
+ assert.equal(reviewCoverageAssignment(assignment).state,'blocked');
+ const projection=publishedCoverages({id:'p',period,status:'published',entries,fixedCoveragePlan:coveragePlanningRows(rows,decisions)});
+ assert.equal(projection.coverageAssignments.find(r=>r.staffId==='Suberlanio').planningState,'confirmed');
+});
+test('changed schedules invalidate a confirmed responsibility and preserve the real absence',()=>{
+ const rows=fixedResponsibilities(input),cook=rows.find(r=>r.staffId==='Suberlanio');
+ const decisions=decideCoverage(rows,{},coverageIdentity(cook),'confirmed');
+ const changed=fixedResponsibilities({...input,entries:entries.map(e=>e.uid==='Suberlanio'?{...e,type:'off'}:e)});
+ assert.equal(changed.find(r=>r.staffId==='Suberlanio').status,'fixed_unavailable');
+ assert.deepEqual(reconcileCoverageDecisions(changed,decisions),{});
+});
+test('dismissal and reopen do not create financial obligations',()=>{
+ const rows=fixedResponsibilities(input),cook=rows.find(r=>r.staffId==='Suberlanio'),id=coverageIdentity(cook);
+ const decisions=decideCoverage(rows,{},id,'dismissed');
+ const planned=coveragePlanningRows(rows,decisions);
+ assert.equal(coverageFinancialSummary(planned).planned.amount,120);
+ assert.equal(coverageFinancialSummary(planned).payable.count,0);
+ assert.deepEqual(decideCoverage(rows,decisions,id,'proposed'),{});
+});
+test('financial stages replace the matching forecast and retain paid history',()=>{
+ const rows=coveragePlanningRows(fixedResponsibilities(input));
+ const proposal={id:'p1',operational:true,staffId:'Suberlanio',absentId:'Rodolfo',date,planRevision:3,practicePayment:120};
+ const approved=coverageFinancialSummary(rows,[{...proposal,status:'approved'}],3);
+ assert.equal(approved.planned.amount,120);assert.equal(approved.committed.amount,120);
+ const paid=coverageFinancialSummary(rows,[{...proposal,status:'paid',fee:{amount:120}}],4);
+ assert.equal(paid.planned.amount,120);assert.equal(paid.paid.amount,120);
+ const obsolete=coverageFinancialSummary(rows,[{...proposal,status:'approved'}],4);
+ assert.equal(obsolete.planned.amount,240);assert.equal(obsolete.committed.count,0);
+});
