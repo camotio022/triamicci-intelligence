@@ -1,3 +1,4 @@
+import {publishedCoverages} from '../schedules/published-coverages.js';
 import {publishedDailySnapshot} from '../schedules/restaurant-today.js';
 import {recurringJourneyIssues,verifiedRecurringReinforcements} from '../schedules/recurring-coverage.js';
 import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
@@ -49,6 +50,14 @@ async function reviewReinforcements(tx,unit,plan,people,policy,approvedLeaves){
  return {reinforcements,proposals:candidates.filter(p=>reinforcements.some(r=>r.id===p.id))};
 }
 
+async function livePublishedCoverage(unit,record,names){
+ if(record.status!=='published'||record.archivedAt)return {};
+ const [proposals,alerts]=await Promise.all([
+  unit.collection('coverageProposals').where('planId','==',record.id).get(),
+  unit.collection('coverageAlerts').where('planId','==',record.id).get()
+ ]);
+ return publishedCoverages(record,proposals.docs.map(d=>({...d.data(),id:d.id})),alerts.docs.map(d=>d.data()),names);
+}
 export default async function handler(req,res){
  if(!checkRequest(req,res))return;
  res.setHeader('Cache-Control','no-store');
@@ -92,7 +101,8 @@ export default async function handler(req,res){
    }
    const registry=await unit.collection('staffRegistry').limit(200).get();
    for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
-   return send(res,200,'Escalas carregadas.',{schedules:records.map(r=>({...r,entries:r.entries.map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))}))});
+   const enriched=await Promise.all(records.map(async r=>({...r,...await livePublishedCoverage(unit,r,byId),entries:(r.entries||[]).map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))})));
+   return send(res,200,'Escalas carregadas.',{schedules:enriched});
   }
   if(action==='reviewReinforcements'){
    if(!MANAGEMENT_ROLES.includes(m.role))return send(res,403,'Apenas gerência.');
@@ -115,7 +125,8 @@ export default async function handler(req,res){
    const snap=await schedules.where('status','==','published').limit(100).get();
    const linked=masterActive?await unit.collection('staffRegistry').where('accountUid','==',actor.uid).limit(1).get():null;
    const myIds=new Set([actor.uid,...(linked?.docs.map(d=>d.id)||[])]);
-   return send(res,200,'Minha escala publicada.',{schedules:snap.docs.map(clean).map(({roster,...s})=>({...s,dailyProgramme:(s.dailyProgramme||[]).filter(r=>myIds.has(r.uid)),coverageReinforcements:(s.coverageReinforcements||[]).filter(r=>myIds.has(r.staffId)),entries:(s.entries||[]).filter(e=>myIds.has(e.uid))})).filter(s=>s.entries.length)});
+   const records=await Promise.all(snap.docs.map(clean).map(async record=>{const {roster,...s}=record;const live=await livePublishedCoverage(unit,record,new Map());return {...s,dailyProgramme:(s.dailyProgramme||[]).filter(r=>myIds.has(r.uid)),coverageAssignments:(live.coverageAssignments||[]).filter(r=>myIds.has(r.staffId)),coverageReinforcements:(s.coverageReinforcements||[]).filter(r=>myIds.has(r.staffId)),entries:(s.entries||[]).filter(e=>myIds.has(e.uid))};}));
+   return send(res,200,'Minha escala publicada.',{schedules:records.filter(s=>s.entries.length||s.coverageAssignments.length)});
   }
   if(action==='leaveContext'){
    const {date}=req.body||{};if(!validDate(date))return send(res,400,'Data inválida.');

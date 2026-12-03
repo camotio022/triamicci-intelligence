@@ -76,7 +76,7 @@ export default async function handler(req,res){
     const who=await tx.get(db.collection('memberships').doc(actor.uid));
     if(!who.exists||who.data().status!=='active'||who.data().unitId!==member.unitId)throw Error('FORBIDDEN');
     tx.create(staffRequests.doc(requestId),{staffId:linked.docs[0].id,accountUid:actor.uid,name:linked.docs[0].data().name||'',kind,date,reason:reason.trim(),status:'pending',createdAt:now,updatedAt:now,unitId:member.unitId});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     queuePush(tx,db,member.unitId,'coverage_request_'+requestId,{audience:'managers',title:'Nova solicitação de troca ou cobertura',page:'people'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.change_requested',requestId,unitId:member.unitId,actorUid:actor.uid,at:now});
    });
@@ -97,7 +97,7 @@ export default async function handler(req,res){
     if(!person.exists||person.data().status!=='active'||person.data().accountUid!==actor.uid||p.data().accountUid&&p.data().accountUid!==actor.uid)throw Error('FORBIDDEN');
     tx.update(ref,{status:decision==='accepted'?'pending_approval':'declined',...(decision==='accepted'?{acceptedAt:now}:{declinedAt:now}),updatedAt:now,respondedBy:actor.uid});
     queuePush(tx,db,member.unitId,'coverage_response_'+id,{audience:'managers',title:'Convite de cobertura respondido',page:'people'});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.'+decision,proposalId:id,unitId:member.unitId,actorUid:actor.uid,at:now});
    });
    await tryDrainPush(member.unitId);
@@ -114,7 +114,7 @@ export default async function handler(req,res){
     if(!who.exists||who.data().status!=='active'||who.data().unitId!==member.unitId||!roles.has(who.data().role))throw Error('FORBIDDEN');
     if(!old.exists||old.data().status!=='pending'||old.data().accountUid===actor.uid)throw Error('CONFLICT');
     tx.update(ref,{status:decision,note:note.trim(),decidedBy:actor.uid,decidedAt:now,updatedAt:now});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     queuePush(tx,db,member.unitId,'coverage_request_decision_'+requestId,{uid:old.data().accountUid,title:'Sua solicitação de troca ou cobertura foi analisada',page:'my-coverage'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.change_'+decision,requestId,unitId:member.unitId,actorUid:actor.uid,at:now,note:note.trim()});
    });
@@ -132,7 +132,7 @@ export default async function handler(req,res){
     const m=await tx.get(db.collection('memberships').doc(actor.uid));
     if(!m.exists||m.data().status!=='active'||m.data().unitId!==member.unitId||!isManagement(m.data().role))throw Error('FORBIDDEN');
     tx.set(policyRef,{requirements:clean,updatedAt:now,updatedBy:actor.uid},{merge:true});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.requirements_updated',actorUid:actor.uid,unitId:member.unitId,count:clean.length,at:now});
    });
    return send(res,200,'Regras de cobertura salvas. Escalas publicadas preservadas.');
@@ -155,7 +155,7 @@ export default async function handler(req,res){
     const previous=await tx.get(settings);
     tx.set(settings,{...previous.data(),rates:updated,...(payroll===undefined?{}:{payroll:payroll===null?null:{daysAfter:payroll.daysAfter}}),
      ...(individualRates===undefined?{}:{individualRates}),updatedAt:now,updatedBy:actor.uid});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.rates_updated',unitId:member.unitId,actorUid:actor.uid,rates:updated,at:now});
    });
    return send(res,200,'Tabela operacional atualizada; históricos preservados.');
@@ -259,11 +259,11 @@ export default async function handler(req,res){
     };
     tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid||null,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
      window:row.window,...assignment,second:{...assignment.second,...plannedBreak},coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
-     ...(fixed?{fixedFeePolicy:fixed.paid}:{}),
+     ...(fixed?{fixedFeePolicy:fixed.paid,absentId:fixed.forUid}:{}),
      ...resolves,
      practicePayment:fixed?.paid===false?0:fixed?.paid===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
      operational:true,payrollSnapshot:override?.daysAfter!=null?{daysAfter:override.daysAfter}:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:person.accountUid?'pending_acceptance':'pending_approval',consentPending:!person.accountUid,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
-    signalUnitChange(tx,db,member.unitId,['coverage','notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage','schedules','notifications']);
     if(person.accountUid)queuePush(tx,db,member.unitId,'coverage_invite_'+id,{uid:person.accountUid,title:'Você recebeu um convite de cobertura',page:'my-coverage'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.proposed',unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now});
    });
@@ -344,7 +344,7 @@ export default async function handler(req,res){
     tx.create(proposal,{staffId,name:person.data().name||'',date,first,second,external,rateRole,reason:reason.trim(),practicePayment:payment,
       legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:person.data().accountUid?'pending_acceptance':'pending_approval',consentPending:!person.data().accountUid,
       createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     if(person.data().accountUid)queuePush(tx,db,member.unitId,'coverage_invite_'+id,{uid:person.data().accountUid,title:'Você recebeu um convite de cobertura ou dobra',page:'my-coverage'});
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.proposed',unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now,practicePayment:payment});
    });
@@ -416,7 +416,7 @@ export default async function handler(req,res){
     if(alertContext)writeCoverageAlerts(alertContext);
     tx.update(ref,{status:decision,decisionNote:note.trim(),legalValidated:false,legalReviewConfirmed:decision==='approved',consentVerified:decision==='approved',consentEvidence:decision==='approved'?req.body.consentEvidence.trim():null,decidedBy:actor.uid,decidedAt:now,updatedAt:now});
     if(currentPerson.data()?.accountUid)queuePush(tx,db,member.unitId,'coverage_decision_'+id,{uid:currentPerson.data().accountUid,title:'Sua proposta de cobertura ou dobra foi analisada',page:'my-coverage'});
-    signalUnitChange(tx,db,member.unitId,['coverage', 'notifications']);
+    signalUnitChange(tx,db,member.unitId,['coverage', 'schedules', 'notifications']);
     tx.create(db.collection('auditLogs').doc(),{event:'coverage.'+decision,unitId:member.unitId,proposalId:id,actorUid:actor.uid,at:now,note:note.trim()});
    });
    await tryDrainPush(member.unitId);
