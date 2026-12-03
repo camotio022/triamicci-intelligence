@@ -1,3 +1,4 @@
+import CoverageMiniatures from './CoverageMiniatures.jsx';
 import useAppConfirmation from './useAppConfirmation.jsx';
 import {restaurantDay} from '../shared/operation-day.js';
 import {requestJson} from './api-client.js';
@@ -115,7 +116,7 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
     <div className="ti-mural-today-extras">
      <details className="ti-mural-roster-details"><summary><CalendarDays size={17}/> Folgas de hoje <span className="ti-mural-section-count">{offToday.length}</span><ChevronDown size={16}/></summary>{offToday.length?<ul className="ti-mural-off-list">{offToday.map(p=><li key={p.uid}>{p.name||'Colaborador'}</li>)}</ul>:<p className="ti-mural-empty">{publishedCurrent?'Nenhuma folga registrada hoje.':'Sem escala publicada.'}</p>}</details>
      {absences.length>0&&<details className="ti-mural-roster-details"><summary>Ausências registradas · {absences.length}</summary><ul className="ti-mural-off-list">{absences.map(p=><li key={p.uid}>{p.name||'Colaborador'}</li>)}</ul></details>}
-     <details className="ti-mural-roster-details"><summary><Users size={17}/> Coberturas adicionais <span className="ti-mural-section-count">{(current?.coverageReinforcements||[]).filter(r=>r.date===today).length}</span><ChevronDown size={16}/></summary><p className="ti-mural-muted">Reforços publicados, sem confirmação de presença.</p>{(current?.coverageReinforcements||[]).filter(r=>r.date===today).map(r=><p key={r.id}>{r.name} · {r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</p>)}{!(current?.coverageReinforcements||[]).some(r=>r.date===today)&&<p className="ti-mural-empty">Nenhum reforço publicado para hoje.</p>}</details>
+     <details className="ti-mural-roster-details" open><summary><Users size={17}/> Coberturas do dia <span className="ti-mural-section-count">{(current?.coverageAssignments||current?.coverageReinforcements||[]).filter(r=>r.date===today).length}</span><ChevronDown size={16}/></summary><p className="ti-mural-muted">Programação de cobertura; não confirma presença nem pagamento.</p><CoverageMiniatures schedule={current} date={today}/>{!(current?.coverageAssignments||current?.coverageReinforcements||[]).some(r=>r.date===today)&&!(current?.openCoverage||[]).some(r=>r.date===today)&&<p className="ti-mural-empty">Nenhuma cobertura registrada para hoje.</p>}</details>
     </div>
     <button type="button" className="ti-mural-inline-link" onClick={()=>setTab('schedule')}>Consultar escala mensal e folgas <ChevronRight size={16}/></button>
     <button type="button" className="ti-mural-inline-link" onClick={()=>setTab('notices')}>Comunicados · {prioritized.length} ativos <ChevronRight size={16}/></button>

@@ -1,3 +1,4 @@
+import CoverageMiniatures from './CoverageMiniatures.jsx';
 import {requestJson} from './api-client.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
@@ -40,7 +41,7 @@ export default function TeamTodayV31({unitId}){
     <div className="ti-team-today-grid">{group.map(p=><article key={p.key} className={p.source==='employee'?'ti-live-confirmed':''}><strong>{p.name}</strong><small>{p.area} · {p.timeLabel}</small><span>{p.status}</span></article>)}</div>
    </section>:null;
   })}
-  {!!current?.coverageReinforcements?.some(r=>r.date===today)&&<section className="ti-team-shift-group" aria-label="Reforços adicionais previstos"><h3>Reforços adicionais previstos</h3><p>Jornada adicional planejada, sem duplicar o total de pessoas e sem confirmar presença.</p><div className="ti-team-today-grid">{current.coverageReinforcements.filter(r=>r.date===today).map(r=><article key={r.id}><strong>{r.name}</strong><small>{r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</small><span>Previsão publicada</span></article>)}</div></section>}
+  {((current?.coverageAssignments||current?.coverageReinforcements||[]).some(r=>r.date===today)||(current?.openCoverage||[]).some(r=>r.date===today))&&<section className="ti-team-shift-group" aria-label="Coberturas do dia"><h3>Coberturas do dia</h3><p>Programação adicional, sem duplicar pessoas nem confirmar presença.</p><CoverageMiniatures schedule={current} date={today}/></section>}
   <details className="ti-team-correction"><summary>Corrigir presença de um funcionário</summary><p>Ajustes são auditados. Use somente após conferir a ocorrência real; motivos pessoais permanecem restritos à gestão.</p>
    <form onSubmit={submitCorrection}><label>Funcionário<select required value={correction.targetUid} onChange={e=>setCorrection(p=>({...p,targetUid:e.target.value}))}><option value="">Selecione um colaborador</option>{staff.map(p=><option key={p.id} value={p.id}>{p.name}{p.accountUid?'':' · sem conta'}</option>)}</select></label>
    <label>Data da jornada<input required type="date" max={today} value={correction.workDay} onChange={e=>setCorrection(p=>({...p,workDay:e.target.value}))}/></label>
