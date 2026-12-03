@@ -66,7 +66,7 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
  const [productionTaskId,setProductionTaskId]=useState(null);
  const page=permittedPage(requestedPage)?requestedPage:'kitchen';
  const coverageParams=page==='coverage'?new URLSearchParams(window.location.search):null;
- const coverageFocus=coverageParams?{planId:coverageParams.get('plan'),date:coverageParams.get('date'),shift:coverageParams.get('shift'),sector:coverageParams.get('sector')}:null;
+ const coverageFocus=coverageParams?{planId:coverageParams.get('plan'),date:coverageParams.get('date'),shift:coverageParams.get('shift'),sector:coverageParams.get('sector'),coverageId:coverageParams.get('coverageId'),staffId:coverageParams.get('staffId'),absentId:coverageParams.get('absentId')}:null;
  const [today,setToday]=useState(()=>restaurantDay());
  useEffect(()=>{const refresh=()=>setToday(restaurantDay());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[]);
  const [menuOpen, setMenuOpen] = useState(false);
@@ -151,6 +151,7 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
   url.searchParams.delete('plan');
   url.searchParams.delete('date');
   url.searchParams.delete('schedule');
+   for(const key of ['coverageId','staffId','absentId'])url.searchParams.delete(key);
   url.searchParams.delete('shift');
   url.searchParams.delete('sector');
   if(nextPage==='coverage'&&coverage){
@@ -158,6 +159,7 @@ function WorkspaceContent({ user, membership, logout, openTerminals }) {
    if(coverage.date)url.searchParams.set('date',coverage.date);
    if(coverage.shift)url.searchParams.set('shift',coverage.shift);
    if(coverage.sector)url.searchParams.set('sector',coverage.sector);
+    for(const key of ['coverageId','staffId','absentId'])if(coverage[key])url.searchParams.set(key,coverage[key]);
   }
   if(nextPage==='schedule-planning'&&scheduleId)url.searchParams.set('schedule',scheduleId);
   if(nextPage==='kitchen-v3'&&stockTab)url.searchParams.set('stockTab',stockTab);
