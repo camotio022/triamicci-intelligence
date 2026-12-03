@@ -251,9 +251,9 @@ export function evaluateOperationalDay({date, entries, people, requirements = []
   row.candidates.sort((a,b)=>
    Number(b.fitsRole)-Number(a.fitsRole)||
    Number(Boolean(wholeTurnAssignment(row,b)))-Number(Boolean(wholeTurnAssignment(row,a)))||
-   Number(noFeeIds.has(b.uid))-Number(noFeeIds.has(a.uid))||
+   Number(b.scheduled)-Number(a.scheduled)||
    Number(fixedIds.has(b.uid))-Number(fixedIds.has(a.uid))||
-   Number(b.scheduled)-Number(a.scheduled)||a.name.localeCompare(b.name,'pt-BR'));
+   Number(noFeeIds.has(b.uid))-Number(noFeeIds.has(a.uid))||a.name.localeCompare(b.name,'pt-BR'));
  }
  for(const row of shifts) delete row.confirmedPeople;
  const recurringKeys=new Set(recurring.filter(r=>r.applied&&r.paid).map(r=>r.uid+'|'+r.shift));
