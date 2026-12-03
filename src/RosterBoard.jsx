@@ -253,6 +253,9 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
   });
  }
 
+ const [teamOpen,setTeamOpen]=useState(true);
+ const [teamQuery,setTeamQuery]=useState('');
+ const filteredPeople=people.filter(p=>[nameOf(p),p.role,roleLabel[p.role],p.professional?.sector,sectors[p.professional?.sector],p.professional?.shift,shifts[p.professional?.shift]].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(teamQuery.toLocaleLowerCase('pt-BR')));
  return <section className="roster-board" data-period={period} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
   <PageHeading title="Quadro de folgas" className="roster-heading" actions={
    <div className="month-control"><label htmlFor={formId+'-month'}>Mês da escala</label>
@@ -288,13 +291,13 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
     <button type="button" className="action quiet" onClick={()=>setComparison(null)}>Fechar</button>
    </section>}
    <div className="layout">
-    <aside className="panel team" aria-label="Equipe"><div className="section-head"><h2>Equipe</h2><span className="count">{people.length}</span></div>
+    <aside className="panel team" aria-label="Equipe"><div className="section-head"><h2>Equipe</h2><span className="count">{people.length}</span></div><button className="sw-team-toggle" type="button" aria-expanded={teamOpen} onClick={()=>setTeamOpen(v=>!v)}>Equipe · {people.length} {person?' · '+selectedName:''} <span aria-hidden="true">{teamOpen?'−':'+'}</span></button><div className={'sw-team-content'+(teamOpen?'':' sw-team-closed')}><input className="sw-team-search" aria-label="Buscar colaboradores" placeholder="Buscar colaborador" value={teamQuery} onChange={e=>setTeamQuery(e.target.value)}/>
      {editable&&<p className="tip">{isSunday?'Arraste um nome ou selecione a pessoa e o domingo.':'Selecione ou arraste um nome para um par de dias.'}</p>}
-     <div className="people">{personCards(people,'person')}</div><div className="mobile-people">{personCards(people,'mobile-person')}</div>
+     <div className="people">{personCards(filteredPeople,'person')}</div><div className="mobile-people">{personCards(filteredPeople,'mobile-person')}</div>
      {!people.length&&<p className="note">Nenhum colaborador disponível.</p>}
-     {isSunday&&<p className="note">{people.filter(item=>roster.sundays[item.uid]).length} de {people.length} com domingo definido</p>}
+     {isSunday&&<p className="note">{people.filter(item=>roster.sundays[item.uid]).length} de {people.length} com domingo definido</p>}</div>
     </aside>
-    <section className={'boards'+(isSunday?'':' weekly')}>
+    <section className={'boards'+(isSunday?'':' weekly')}><div className="sw-board-main">
      <div className="board-heading"><div><h2>{isSunday?'Domingos do mês':'Semana 5×2'}</h2><p>{isSunday?'O domingo mensal substitui uma folga da semana.':'Alterar o par fixa a folga a partir da semana escolhida.'}</p></div>{isSunday&&<span className="count">{sundays.length} domingos</span>}</div>
      {!isSunday&&<div className="week-select"><label htmlFor={formId+'-week'}>Semana</label><select id={formId+'-week'} value={week} onChange={event=>{setWeek(event.target.value);setPerson(null);}}>{weeks.map(date=><option key={date} value={date}>{weekLabel(date)}</option>)}</select></div>}
      <div className="date-strip" style={{'--cols':dates.length}}>{dates.map((date,index)=><button type="button" key={date} className="mobile-date" aria-pressed={isSunday?date===sunday:index===pair}
@@ -312,12 +315,13 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
         </button>
         <div className="day-body">
          {personCards(assigned,'assigned')}
-         {editable&&person?<button type="button" className="add" onClick={()=>isSunday?assignSunday(personId,date):assignWeek(personId,index)}>Colocar {selectedName}</button>
+         {editable&&person?<button type="button" className="add" onClick={()=>isSunday?assignSunday(personId,date):assignWeek(personId,index)} aria-label={"Colocar "+selectedName}>Colocar {selectedName}</button>
           :!assigned.length&&<div className="empty">Sem folgas</div>}
         </div>
        </article>;
       })}
      </div>
+     </div><aside className="sw-inspector" aria-label="Prévia e impacto operacional">
      {previewPerson&&previewWeek&&<section className="panel roster-mini-panel" aria-label="Prévia semanal individual"><div className="roster-mini-heading"><strong>Prévia da semana</strong><select aria-label="Colaborador da prévia semanal" value={previewPerson.uid} onChange={e=>{setPerson(null);setPreviewUid(e.target.value);}}>{people.map(p=><option key={p.uid} value={p.uid}>{nameOf(p)}</option>)}</select></div>{roster.sundayPolicy==='replacement'&&<label className="roster-mini-heading"><small>Folga fixa na semana do domingo</small><select disabled={!editable} value={roster.sundayFixed?.[previewPerson.uid]||''} onChange={e=>{const fixed={...roster.sundayFixed};if(e.target.value)fixed[previewPerson.uid]=Number(e.target.value);else delete fixed[previewPerson.uid];updateRoster({...roster,sundayFixed:fixed});}}><option value="">Definir</option>{['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'].map((label,i)=><option key={i} value={i+1}>{label}</option>)}</select></label>}<div className="roster-mini-grid"><WeeklyMiniature title="Semana selecionada" week={previewWeek} uid={previewPerson.uid} entries={entries}/>{weeks.filter(w=>w!==previewWeek).map(w=><div className="roster-mini-desktop" key={w}><WeeklyMiniature title={roster.sundays[previewPerson.uid]===shiftScheduleDate(w,6)?'Semana do domingo':'Semana habitual'} week={w} uid={previewPerson.uid} entries={entries}/></div>)}</div></section>}
      {isSunday?<section className="panel detail">
       <div className="detail-intro"><div><h3>Domingo {shortDate(sunday)}</h3><p>Cobertura prevista com as folgas {editable?'deste rascunho':'desta escala'}.</p></div><Badge rows={coverage}/></div>
@@ -356,7 +360,7 @@ export default function RosterBoard({period, currentMonth, changePeriod, roster,
        {onOpenCoverage&&date.startsWith(period)&&<button type="button" className="action quiet" onClick={()=>onOpenCoverage(date)}>Abrir na Cobertura</button>}
       </section>;
      })}
-    </section>
+    </aside></section>
    </div>
    <p className="live" role="status">{message}</p>
   </>}

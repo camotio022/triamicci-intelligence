@@ -77,7 +77,9 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
       assert.equal(await board.getByRole('complementary',{name:'Equipe'}).count(),0,'Falha de consulta não exibe equipe vazia');
       await failure.getByRole('button',{name:'Tentar novamente'}).click();
      }
+     await page.getByText('Coberturas e reforços previstos',{exact:true}).click();
      await page.getByText('Coberturas fixas previstas · 0',{exact:true}).waitFor();
+     await page.getByText('Coberturas e reforços previstos',{exact:true}).click();
      assert.equal(await page.locator('.roster-board:visible').count(),1,'Não duplica o quadro quando carrega as regras');
      const month=board.locator('.month-control select');
      assert.equal(await month.inputValue(),'2026-11','O mês inicial segue a data da unidade, inclusive na virada UTC');
@@ -94,7 +96,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(await page.getByRole('button',{name:/Escala anterior de teste/}).count(),0);
      await page.getByText(/^Histórico de escalas/).click();
      await page.getByText('Escala anterior de teste',{exact:true}).waitFor();
-     await board.locator('.boards > .board-heading > .count:visible').filter({hasText:'5 domingos'}).first().waitFor();
+     await board.locator('.sw-board-main > .board-heading > .count:visible').filter({hasText:'5 domingos'}).first().waitFor();
      const roster=board.getByRole('group',{name:'Quem trabalha',exact:true});
      const morning=roster.getByRole('button',{name:'Manhã 1',exact:true});
      const night=roster.getByRole('button',{name:'Noite 1',exact:true});
@@ -106,12 +108,12 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(await roster.getByText('Cozinha',{exact:true}).isVisible(),false);
      await roster.getByText('Frente',{exact:true}).waitFor();
      await roster.getByText('· 12:00–20:20',{exact:true}).waitFor();
-     const memberList=board.locator(width<=720?'.mobile-people':'.people');
+     const memberList=board.locator('.team :is(.mobile-people,.people):visible');
      const memberCard=memberList.getByRole('button',{name:/Pessoa de teste/});
      const sundayCard=board.locator('[data-drop-sunday="2027-01-31"]');
      if(width<=720){
       await memberCard.click();
-      await board.getByRole('button',{name:'Domingo 31/01',exact:true}).click();
+      await sundayCard.locator('.day-title').click();
       await sundayCard.getByRole('button',{name:'Colocar Pessoa de teste'}).click();
      }else{
       await memberCard.waitFor();
@@ -132,7 +134,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      await board.getByRole('button',{name:'Semana 5×2',exact:true}).click();
      await board.getByLabel('Semana',{exact:true}).selectOption('2027-01-04');
      await memberList.getByRole('button',{name:/Pessoa de teste/}).click();
-     if(width<=720)await board.getByRole('button',{name:'Ter + Qua',exact:true}).click();
+     if(width<=720)await board.locator('[data-drop-pair="1"] .day-title').click();
      await board.locator('[data-drop-pair="1"]').getByRole('button',{name:'Colocar Pessoa de teste'}).click();
      await board.getByRole('heading',{name:'Terça-feira · 05/01',exact:true}).waitFor();
      await board.getByRole('heading',{name:'Quarta-feira · 06/01',exact:true}).waitFor();
