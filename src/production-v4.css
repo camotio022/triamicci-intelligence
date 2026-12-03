@@ -151,3 +151,67 @@
 .production-page .ti-production-photo-trigger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 12px;border:1px solid #cbd4df;border-radius:11px;background:#fff;color:#36495f;font-size:13px;font-weight:750;width:100%;cursor:pointer}
 .production-page .ti-production-photo-trigger[aria-expanded="true"]{border-color:#ba2220;background:#fff6f6;color:#a71916}
 @media(min-width:650px){.production-page .ti-production-photo-trigger{width:auto;justify-self:start}}
+
+/* Lote 03: the application shell remains untouched; only the production workspace changes. */
+.ti-production-lote-day,.ti-production-lote-focus,.ti-production-lote-fields,.ti-production-lote-side{display:grid;gap:12px;min-width:0}
+.ti-production-lote-grid,.production-page .stock-action-form.ti-production-lote-form{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start;gap:14px;min-width:0}
+.production-page .ti-production-lote-day .ti-v4-daily-tasks,.production-page .ti-production-lote-side{padding:14px;gap:8px}
+.ti-production-lote-day :is(h2,h3),.ti-production-lote-focus :is(h2,h3),.ti-production-lote-preview h3{margin:0;line-height:1.25}
+.ti-production-lote-day h3,.ti-production-lote-focus h3,.ti-production-lote-preview h3{font-size:16px}
+.ti-production-lote-hint,.ti-production-lote-focus-head p,.ti-production-lote-note p{font-size:13px;line-height:1.45;color:#536379;margin:0}
+.ti-production-lote-focus-head p{margin-top:4px}
+.ti-production-lote-focus-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px}
+.ti-production-lote-focus-head h2{font-size:21px;scroll-margin-top:84px}
+.production-page h2[tabindex="-1"]:focus{outline:none}
+.production-page .ti-production-lote-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 11px;border:1px solid #dce4ec;border-radius:10px;background:#fff;color:#425570;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.ti-production-lote-action{display:grid;justify-items:start;gap:8px;border-top:1px solid #edf0f4;padding:9px 0 2px;min-width:0}
+.ti-production-lote-action strong,.ti-production-lote-done strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.ti-production-lote-action small,.ti-production-lote-done small{display:block;font-size:12px;color:#536379;margin-top:3px}
+.ti-production-lote-action button{max-width:100%;white-space:normal}
+.ti-production-lote-done{border-top:1px solid #edf0f4;padding-top:10px}
+.ti-production-lote-done ul,.ti-production-lote-movements{display:grid;list-style:none;padding:0;margin:4px 0 0;gap:5px}
+.ti-production-lote-done li{display:flex;gap:8px;padding:7px 0;align-items:flex-start}
+.ti-production-lote-done svg{color:#176746;flex:none}
+.production-page .ti-production-lote-day .ti-production-pulse>:first-child strong{color:#a71916}
+.production-page .ti-production-checklist .ti-production-check-card.is-current{border-color:#e6bebd;background:#fffaf9}
+.production-page .ti-v4-daily-task-list.ti-production-checklist button{min-height:44px;white-space:normal}
+.production-page .ti-v4-daily-task-list.ti-production-checklist .ti-production-check-card:not(.is-current) button:not(:disabled){background:#fff;color:#a71916;border-color:#e5c9c8}
+.ti-production-lote-notice{grid-column:1/-1;padding:9px 10px;border-radius:9px;background:#fff6e8;color:#735019;font-size:12px;line-height:1.45;margin:0}
+.ti-production-lote-note{border:1px solid #e4e9ef;border-radius:10px;padding:10px;background:#f8fafc;font-size:13px}
+.ti-production-lote-note p{margin-top:4px}
+.ti-production-lote-fields label{min-width:0}
+.ti-production-lote-fields>p{font-size:13px;line-height:1.5;margin:0;color:#536379}
+.ti-production-lote-preview{background:#f9fafc;border:1px solid #e2e7ef;border-radius:13px;padding:13px;display:grid;gap:10px;min-width:0}
+.ti-production-lote-preview .production-confirm{align-items:flex-start}
+.ti-production-lote-preview .production-confirm input{margin-top:3px;flex:none}
+.ti-production-lote-movements li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px;align-items:center;border-bottom:1px solid #e4e9ef;padding:7px 0;font-size:12px;overflow-wrap:anywhere}
+.ti-production-lote-movements small{display:block;color:#536379;margin-top:3px}
+.ti-production-lote-flag{font-size:10px;font-weight:750;color:#8a4c13;background:#fff0d6;border-radius:6px;padding:4px 5px}
+.ti-production-lote-flag.is-entry{color:#176746;background:#e6f5ea}
+@media(max-width:1000px){
+ .ti-production-lote-grid,.production-page .stock-action-form.ti-production-lote-form{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:650px){
+ .production-page .ti-production-lote-day .ti-v4-daily-tasks,.production-page .ti-production-lote-side,.production-page .ti-production-execution{padding:12px}
+ .ti-production-lote-day,.ti-production-lote-focus,.ti-production-lote-grid{gap:10px}
+ .ti-production-lote-focus-head h2{font-size:19px}
+ .ti-production-lote-action,.ti-production-lote-action button{width:100%}
+ .ti-production-lote-preview{padding:11px}
+}
+
+.production-page .ti-production-lote-fields>label{display:grid;gap:6px;font-size:13px;font-weight:700;color:#26364e}
+.production-page .ti-production-lote-focus .ti-production-photo-trigger:disabled{opacity:.5;cursor:not-allowed}
+.production-page .ti-production-lote-hero.ti-page-heading,.ti-production-lote-focus>.ti-production-lote-focus-head{background:#fff;border:1px solid #dce4ec;border-inline-start:3px solid #a71916;border-radius:15px;padding:17px 16px;margin:0}
+.production-page .ti-production-lote-hero .eyebrow{margin-bottom:7px}
+.production-page .ti-production-lote-hero.ti-page-heading h1{margin-bottom:5px}
+.production-page .ti-production-lote-hero .ti-page-heading__actions{align-self:center}
+.production-page .ti-production-lote-summary-title{font-size:18px}
+@media(max-width:650px){
+ .production-page .ti-production-lote-hero.ti-page-heading,.ti-production-lote-focus>.ti-production-lote-focus-head{padding:12px;gap:9px}
+ .production-page .ti-production-lote-hero .ti-page-heading__actions{flex:1 1 100%}
+ .production-page .ti-production-lote-hero .ti-production-plan-trigger{width:auto}
+}
+.production-page .ti-production-lote-fields button.ti-production-lote-review{min-height:44px;padding:8px 12px;border:1px solid #e5c9c8;border-radius:10px;background:#fff;color:#a71916;font-weight:750;cursor:pointer;justify-self:start}
+.production-page .ti-production-lote-fields button.ti-production-lote-review:disabled{opacity:.5;cursor:not-allowed}
+.ti-production-lote-preview h3[tabindex="-1"]{scroll-margin-block-start:86px}
+.ti-production-lote-preview h3[tabindex="-1"]:focus-visible{outline:2px solid #a71916;outline-offset:3px;border-radius:3px}

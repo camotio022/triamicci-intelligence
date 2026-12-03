@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import ConfirmSheet from './ConfirmSheet.jsx';
 import {ArrowUp,ArrowDown,Plus,Trash2} from 'lucide-react';
 const roles={auxiliar:'Auxiliar',cook:'Cozinheiro',manager:'Gerente',submanager:'Subgerente',admin:'Administrador'};
 const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -6,14 +7,15 @@ const blankItem=()=>({id:crypto.randomUUID(),title:'',guidance:'',required:true,
 export default function ChecklistEditor({template,duplicate,call,onSaved,onCancel}){
  const [id]=useState(()=>duplicate||!template?crypto.randomUUID():template.id);
  const [model,setModel]=useState(()=>structuredClone(template?.draft||template?.published||{name:'',moment:'other',frequency:'daily',dueTime:'',weekdays:[],roles:['cook','auxiliar'],items:[blankItem()]}));
- const [revision,setRevision]=useState(duplicate?0:template?.revision||0),[saved,setSaved]=useState(!duplicate&&template?.hasDraft===true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[removed,setRemoved]=useState(null);
+ const [revision,setRevision]=useState(duplicate?0:template?.revision||0),[saved,setSaved]=useState(!duplicate&&template?.hasDraft===true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[removed,setRemoved]=useState(null),[reviewing,setReviewing]=useState(false);
  const update=(key,value)=>{setModel(m=>({...m,[key]:value}));setSaved(false);};
  const editItem=(index,key,value)=>{setModel(m=>({...m,items:m.items.map((item,i)=>i===index?{...item,[key]:value,...(key==='critical'&&value?{required:true,allowNA:false}:{})}:item)}));setSaved(false);};
  const move=(index,delta)=>{const next=[...model.items];[next[index],next[index+delta]]=[next[index+delta],next[index]];update('items',next);};
  const save=async e=>{e.preventDefault();setBusy(true);setError('');try{await call('saveTemplate',{id,model,expectedRevision:revision});setRevision(v=>v+1);setSaved(true);}catch(e){setError(e.message);}finally{setBusy(false);}};
- const publish=async()=>{setBusy(true);setError('');try{await call('publishTemplate',{id,expectedRevision:revision});onSaved('Checklist publicado.');}catch(e){setError(e.message);}finally{setBusy(false);}};
+ const publish=async()=>{if(busy||!saved||!model.items.length)return;setBusy(true);setError('');try{await call('publishTemplate',{id,expectedRevision:revision});setReviewing(false);onSaved('Checklist publicado.');}catch(e){setError(e.message);}finally{setBusy(false);}};
  return <section className="ti-check-card ti-check-editor" aria-label="Configurar checklist">
-  <h2>{duplicate?'Duplicar modelo':template?'Editar modelo':'Novo modelo'}</h2><p>Você define os itens da sua unidade. Alterações valem para novas listas; conferências já geradas ficam preservadas.</p>
+  <div className="ti-check-editor-header"><div><small>RASCUNHO</small><h2>{duplicate?'Duplicar modelo':template?'Editar modelo':'Novo modelo'}</h2></div><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Voltar aos modelos</button></div>
+  <p>{!duplicate&&template?.published?'A versão publicada permanece ativa até você confirmar a atualização.':'O rascunho ainda não aparece para a equipe.'} Conferências já geradas ficam preservadas.</p>
   <form onSubmit={save}><fieldset disabled={busy}>
    <label>Nome do checklist<input required maxLength={100} value={model.name} onChange={e=>update('name',e.target.value)}/></label>
    <div className="ti-check-grid"><label>Momento<select value={model.moment} onChange={e=>update('moment',e.target.value)}><option value="opening">Abertura</option><option value="closing">Fechamento</option><option value="other">Outro</option></select></label><label>Horário limite<input type="time" required value={model.dueTime} onChange={e=>update('dueTime',e.target.value)}/></label></div>
@@ -30,9 +32,10 @@ export default function ChecklistEditor({template,duplicate,call,onSaved,onCance
     <div className="ti-check-choices">{[['required','Obrigatório'],['critical','Crítico'],['photoRequired','Foto na hora'],['allowNA','Permitir não se aplica']].map(([key,label])=><label key={key}><input type="checkbox" checked={item[key]} disabled={item.critical&&['required','allowNA'].includes(key)} onChange={e=>editItem(index,key,e.target.checked)}/>{label}</label>)}</div>
    </section>)}
    <button type="button" className="secondary" disabled={model.items.length>=40} onClick={()=>update('items',[...model.items,blankItem()])}><Plus size={18}/> Adicionar item</button>
-   {error&&<p role="alert" className="ti-check-alert">{error}</p>}
+   {error&&!reviewing&&<p role="alert" className="ti-check-alert">{error}</p>}
    {saved&&<p role="status" className="ti-check-success">Rascunho salvo. Revise e publique para liberar à equipe.</p>}
-   <div className="ti-check-actions ti-check-editor-actions"><button type="button" className="secondary" onClick={()=>onCancel()}>Voltar</button><button type="submit" className="secondary">Salvar rascunho</button><button type="button" disabled={!saved||busy||model.items.length===0} onClick={publish}>Publicar checklist</button></div>
+   <div className="ti-check-actions ti-check-editor-actions"><button type="button" className="secondary" onClick={()=>onCancel()}>Voltar</button><button type="submit" className="secondary">Salvar rascunho</button><button type="button" disabled={!saved||busy||model.items.length===0} onClick={()=>{setError('');setReviewing(true);}}>Revisar publicação</button></div>
   </fieldset></form>
+  <ConfirmSheet open={reviewing} title="Revisar publicação" description={`Publicar “${model.name}” para ${model.roles.map(role=>roles[role]).join(', ')}? ${model.items.length} ${model.items.length===1?'item':'itens'} · prazo ${model.dueTime}. A versão nova vale para conferências ainda não geradas.`} cancelLabel="Voltar ao rascunho" confirmLabel="Publicar checklist" busy={busy} error={error} onConfirm={publish} onCancel={()=>{setReviewing(false);setError('');}}/>
  </section>;
 }
