@@ -1,35 +1,26 @@
 @font-face{font-family:"Planning DM Sans";font-style:normal;font-weight:400 800;font-display:swap;src:url("./planning-fonts/planning-dm-sans.woff2") format("woff2")}
 @font-face{font-family:"Planning Manrope";font-style:normal;font-weight:400 800;font-display:swap;src:url("./planning-fonts/planning-manrope.woff2") format("woff2")}
-.app-shell[data-approved-workspace]{--ap-rail-size:218px;--ap-canvas:#f3f5f8;--ap-border:#dfe5ec;--ap-ink:#18202b;--ap-copy:#526175;--ap-wine:#741b1b;--ap-head:"Planning Manrope",Manrope,sans-serif;background:var(--ap-canvas);color:var(--ap-ink);font-family:"Planning DM Sans","DM Sans",sans-serif}
-.app-shell[data-approved-workspace="coverage"]{--ap-rail-size:220px;--ap-canvas:#f2f5f8}
-.app-shell[data-approved-workspace]>.main-content{margin-left:var(--ap-rail-size);width:auto;min-width:0;max-width:1770px;padding:20px 34px 36px}
-.ap-rail{position:fixed;inset:0 auto 0 0;width:var(--ap-rail-size);padding:27px 16px 20px;display:flex;flex-direction:column;gap:23px;overflow:auto;z-index:6;background:#fafbfd;border-right:1px solid var(--ap-border)}
+.app-shell[data-approved-workspace]{--ap-rail-size:248px;--ap-canvas:#f3f5f8;--ap-border:#dfe5ec;--ap-ink:#18202b;--ap-copy:#526175;--ap-wine:#741b1b;--ap-head:"Planning Manrope",Manrope,sans-serif;background:var(--ap-canvas);color:var(--ap-ink);font-family:"Planning DM Sans","DM Sans",sans-serif}
+.app-shell[data-approved-workspace="coverage"]{--ap-canvas:#f2f5f8}
+.app-shell[data-approved-workspace]>.main-content{margin-left:var(--ap-rail-size);width:auto;min-width:0;max-width:1770px;padding:20px 26px 36px}
 .ap-brand,.ap-route{appearance:none;display:flex;align-items:center;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;box-shadow:none}
 .ap-brand{gap:10px;padding:0 8px;color:var(--ap-ink)}
 .ap-brand strong,.ap-brand small{display:block}
 .ap-brand strong{font:800 15px/1.1 var(--ap-head)}
 .ap-brand small{color:var(--ap-copy);font-size:9px;letter-spacing:.12em;margin-top:3px;text-transform:uppercase}
 .ap-brand-mark{display:grid;place-items:center;flex:0 0 auto;width:37px;height:37px;border-radius:10px;background:#a71916;color:white}
-.ap-unit{min-width:0;overflow-wrap:anywhere;background:#fff;border:1px solid var(--ap-border);border-radius:11px;display:flex;gap:8px;align-items:center;margin:0;padding:10px;color:var(--ap-copy);font-size:12px}
-.ap-unit svg{color:var(--ap-wine);flex:none}
-.ap-rail nav{display:grid;gap:4px}
-.ap-rail nav>small{display:block;margin:0 0 3px 9px;color:var(--ap-copy);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
 .ap-route{padding:8px 10px;gap:9px;color:var(--ap-copy);border-radius:10px;min-height:40px;font-size:13px;font-weight:700}
 .ap-route:hover{background:#edf0f4;color:var(--ap-ink)}
 .ap-route[aria-current="page"]{background:#f9e9e7;color:var(--ap-wine)}
 .ap-route:focus-visible,.ap-brand:focus-visible{outline:2px solid var(--ap-wine);outline-offset:3px}
-.ap-rail-tail{margin-top:auto;border-top:1px solid var(--ap-border);padding-top:10px;font-size:12px;color:var(--ap-copy)}
-.ap-rail-tail p{padding:0 9px;margin:0 0 4px;overflow-wrap:anywhere}
-.ap-rail-tail button{width:100%}
 .ap-top-shortcuts{display:none}
 .app-shell[data-approved-workspace]>.main-content>.topbar{border:0;height:auto;min-height:35px;margin:0 0 23px;background:transparent;box-shadow:none}
 .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{color:var(--ap-copy);white-space:normal;font-size:12px}
 .app-shell[data-approved-workspace] .topbar .ap-brand{display:none}
 .app-shell[data-approved-workspace] .topbar .top-actions{gap:10px}
 .app-shell[data-approved-workspace] .topbar .top-avatar{background:#f9e9e7;color:var(--ap-wine);width:34px;height:34px;border-radius:50%}
-@media(max-width:1180px){.app-shell[data-approved-workspace]{--ap-rail-size:185px}.app-shell[data-approved-workspace]>.main-content{padding-inline:23px}}
+@media(max-width:1100px){.app-shell[data-approved-workspace]{--ap-rail-size:215px}.app-shell[data-approved-workspace]>.main-content{padding-inline:23px}}
 @media(max-width:860px){
-  .ap-rail{display:none}
   .app-shell[data-approved-workspace]>.main-content{overflow-x:clip;margin:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));min-height:100vh;min-height:100dvh}
   .app-shell[data-approved-workspace]>.main-content>.topbar{position:relative!important;min-height:34px;margin:0 0 15px;padding:0;display:flex;align-items:center}
   .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{display:none}
@@ -37,14 +28,11 @@
   .app-shell[data-approved-workspace] .topbar .ap-brand .ap-brand-mark{width:30px;height:30px;border-radius:8px}
   .app-shell[data-approved-workspace] .topbar .ap-brand small{display:none}
   .ap-top-shortcuts{display:flex;align-items:stretch;gap:4px;margin:0 0 16px;border:1px solid var(--ap-border);border-radius:13px;background:#fff;padding:4px;min-width:0}
-  .app-shell[data-approved-workspace="coverage"] .ti-operation-daily .intro-side .switch{display:none}
   .ap-top-shortcuts .ap-route{flex:1 1 0;display:grid;justify-items:center;align-content:center;text-align:center;gap:3px;min-height:48px;padding:3px;font-size:10px;white-space:nowrap}
 }
-.app-shell[data-approved-workspace="schedule"]{--ap-rail-size:186px;--ap-canvas:#f4f6f9}
-.app-shell[data-approved-workspace="schedule"]>.ap-rail{background:#fff}
+.app-shell[data-approved-workspace="schedule"]{--ap-canvas:#f4f6f9}
 .app-shell[data-approved-workspace="schedule"]>.main-content{padding-inline:26px}
 @media(max-width:1180px) and (min-width:861px){
-  .app-shell[data-approved-workspace="schedule"]{--ap-rail-size:160px}
   .app-shell[data-approved-workspace="schedule"]>.main-content{padding-inline:19px}
 }
 @media(max-width:860px){
@@ -65,8 +53,30 @@
 .app-shell[data-approved-workspace]>.sidebar.sidebar-open .ti-sidebar-close{display:grid}
 .app-shell[data-approved-workspace]>.sidebar-backdrop{display:block;position:fixed;inset:0;z-index:30;border:0;background:#18202b84}
 @media(min-width:861px){
- .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{margin-inline-start:12px;margin-inline-end:auto}
+ .app-shell[data-approved-workspace]>.main-content>.topbar .breadcrumb{margin-inline-start:11px;margin-inline-end:auto}
 }
 @media(max-width:860px){
  .ap-top-start{gap:7px}
+}
+
+/* Desktop uses the same primary sidebar as the rest of Triamicci. */
+.ap-desktop-shortcuts,.ap-desktop-action,.app-shell[data-approved-workspace] .topbar .ap-desktop-back{display:none}
+@media(max-width:860px){
+ .app-shell[data-approved-workspace]>.main-content{margin-left:0}
+ .app-shell[data-approved-workspace]>.sidebar:not(.sidebar-open){display:none}
+}
+@media(min-width:861px){
+ .app-shell[data-approved-workspace]>.main-content>.topbar{min-height:45px;border-bottom:1px solid var(--ap-border);padding:0 0 11px;margin-bottom:19px}
+ .app-shell[data-approved-workspace] .topbar .ap-desktop-back{display:inline-flex;min-height:36px;border-radius:9px;white-space:nowrap}
+ .app-shell[data-approved-workspace] :is(.ap-menu-trigger,.ap-duplicate-draft-status){display:none}
+ .app-shell[data-approved-workspace] .ap-desktop-shortcuts{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:45px;padding:4px 6px;margin:0 0 13px;border:1px solid var(--ap-border);border-radius:12px;background:#fff}
+ .ap-desktop-shortcuts>small{line-height:1.1;margin-inline:5px;padding-inline-end:10px;border-inline-end:1px solid var(--ap-border);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ap-copy)}
+ .ap-desktop-shortcuts .ap-route{min-height:34px;gap:7px;padding:6px 10px;border-radius:8px;white-space:nowrap}
+ .app-shell[data-approved-workspace] .ap-desktop-action{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:6px 10px;border:1px solid var(--ap-border);border-radius:9px;background:#fff;color:var(--ap-ink);font:inherit;font-size:12px;font-weight:750;white-space:nowrap}
+ .ap-desktop-action:focus-visible{outline:2px solid var(--ap-wine);outline-offset:2px}
+ .app-shell[data-approved-workspace] .tif-heading-actions .tif-plan-link{min-height:38px;color:#fff;background:#a71916;border-color:#a71916}
+ .app-shell[data-approved-workspace] .tif-plan-link:hover{background:#821a16}
+}
+@media print{
+ .app-shell[data-approved-workspace] .ap-desktop-shortcuts{display:none}
 }

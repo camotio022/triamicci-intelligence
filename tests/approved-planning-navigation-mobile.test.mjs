@@ -42,7 +42,7 @@ const actionData={
  assessMonth:{month:{days:[{date:day,sunday:false,recurring:[],shifts}],extra:1}}
 };
 
-test('planejamento aprovado navega entre rotas reais, mantém histórico e respeita acesso', {timeout:55000}, async()=>{
+test('planejamento aprovado navega entre rotas reais, mantém histórico e respeita acesso', {timeout:110000}, async()=>{
  const vite=await createServer({server:{host:'127.0.0.1',port:0},plugins:[{
   name:'approved-planning-navigation-fixture',
   configureServer(server){
@@ -57,8 +57,8 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
   await vite.listen();
   browser=await chromium.launch({headless:true});
   const base=new URL(vite.resolvedUrls.local[0]);
-  for(const width of [320,390,1440]){
-   const mobile=width<860;
+  for(const width of [320,390,860,1024,1280,1440]){
+   const mobile=width<=860;
    const page=await browser.newPage({viewport:{width,height:920},isMobile:mobile,hasTouch:mobile});
    page.setDefaultTimeout(9000);
    const calls=[];
@@ -75,10 +75,22 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
    await page.clock.setFixedTime(new Date(day+'T15:00:00Z'));
    await page.goto(new URL(route+'?page=schedule-planning',base).href);
    await page.locator('.tif-week').waitFor().catch(async error=>{throw new Error(JSON.stringify({url:page.url(),calls,errors,dom:(await page.locator('body').innerText()).slice(0,900)}),{cause:error});});
-   const nav=page.getByRole('navigation',{name:mobile?'Acesso rápido de planejamento':'Navegação de planejamento'});
+   const nav=page.getByRole('navigation',{name:mobile?'Acesso rápido de planejamento':'Atalhos de planejamento'});
    assert.equal(await nav.getByRole('button',{name:'Escalas',exact:true}).getAttribute('aria-current'),'page');
    const assertAppMenu=async()=>{
     const trigger=page.getByRole('button',{name:'Abrir menu',exact:true});
+    if(!mobile){
+     assert.equal(await trigger.count(),0,'desktop não mostra botão redundante de menu');
+     const menu=page.getByRole('complementary',{name:'Menu principal'});
+     await menu.getByRole('button',{name:'Operação da cozinha',exact:true}).waitFor();
+     await menu.getByRole('button',{name:'Checklists da unidade',exact:true}).waitFor();
+     assert.equal(await menu.getByRole('button',{name:/Voltar|Cobertura|Escalas/}).count(),0);
+     assert.equal(await menu.getByRole('button',{name:'Gestão de pessoas',exact:true}).getAttribute('aria-current'),'page');
+     await page.locator('.topbar').getByRole('button',{name:'Voltar à tela anterior'}).waitFor();
+     assert.equal(await nav.evaluate(el=>Boolean(el.closest('main'))),true);
+     assert.equal(await page.evaluate(()=>document.querySelector('main').getBoundingClientRect().left>=document.querySelector('#primary-sidebar').getBoundingClientRect().right),true,'conteúdo não fica atrás do menu');
+     return;
+    }
     await trigger.click();
     const menu=page.getByRole('dialog',{name:'Menu principal'});
     await menu.getByRole('button',{name:'Operação da cozinha',exact:true}).waitFor();
@@ -97,8 +109,12 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
     assert.deepEqual(relative,{positioned:'static',before:true},'atalhos no topo, acima do conteúdo');
     assert.equal(await page.locator('.ap-bottom').count(),0);
    }
+   if(!mobile){
+    assert.equal(await nav.evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('.tif-pagehead').getBoundingClientRect().bottom),true,'atalhos desktop abaixo do título');
+    await page.getByRole('button',{name:'Novo rascunho',exact:true}).waitFor();
+   }
    const checkBounds=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
-   if(process.env.PLANNING_QA_CAPTURES){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:process.env.PLANNING_QA_CAPTURES+"/escala-"+width+".png"});}
+   if(process.env.PLANNING_QA_CAPTURES){await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});await page.screenshot({path:process.env.PLANNING_QA_CAPTURES+"/escala-"+width+".png"});}
    assert.equal(await checkBounds(),true,'escala não vaza na horizontal');
    await page.getByRole('button',{name:'Abrir planejamento da escala',exact:true}).click();
    await page.getByRole('heading',{name:'Quadro de folgas',exact:true}).waitFor();
@@ -122,7 +138,12 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
    assert.equal(await checkBounds(),true,'cobertura não vaza na horizontal');
    await assertAppMenu();
    await page.getByRole('heading',{name:'Fila de prioridades'}).waitFor();
-   if(process.env.PLANNING_QA_CAPTURES){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:process.env.PLANNING_QA_CAPTURES+"/cobertura-"+width+".png"});}
+   if(!mobile){
+    await page.getByRole('button',{name:'Filtros',exact:true}).click();
+    assert.equal(await page.getByText('Data, escala e filtros',{exact:true}).evaluate(el=>el.parentElement.open),true);
+    await page.getByText('Data, escala e filtros',{exact:true}).click();
+   }
+   if(process.env.PLANNING_QA_CAPTURES){await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});await page.screenshot({path:process.env.PLANNING_QA_CAPTURES+"/cobertura-"+width+".png"});}
    await page.getByRole('button',{name:'Revisar cobertura',exact:true}).click();
    const drawer=page.getByRole('dialog');
    await drawer.waitFor();
@@ -135,7 +156,7 @@ test('planejamento aprovado navega entre rotas reais, mantém histórico e respe
    await nav.getByRole('button',{name:'Cobertura',exact:true}).click();
    await page.getByRole('heading',{name:'Operação do dia',exact:true}).waitFor();
    assert.equal(new URL(page.url()).searchParams.get('section'),null);
-   await page.goBack();
+   if(mobile)await page.goBack();else await page.getByRole('button',{name:'Voltar à tela anterior',exact:true}).click();
    await page.getByRole('heading',{name:'Histórico de cobertura',exact:true}).waitFor();
    await page.goForward();
    await page.getByRole('heading',{name:'Operação do dia',exact:true}).waitFor();

@@ -34,7 +34,7 @@ async function membersApi(){
  return {activated:!!sd.activated,registeredCount:registry.length,people};
 }
 const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
-export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId}){
+export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId,planningShortcuts}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const {notify}=useFeedback(),[plans,setPlans]=useState([]),[people,setPeople]=useState([]),[selected,setSelected]=useState(''),[title,setTitle]=useState('Escala da equipe'),[period,setPeriod]=useState(restaurantDay().slice(0,7)),[entries,setEntries]=useState([]);
  const [coveragePolicy,setCoveragePolicy]=useState({});
@@ -98,6 +98,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   if(hasUnsaved&&!await askConfirmation('Descartar as alterações deste rascunho?'))return;
   reset(nextPeriod);
   setScheduleView('active');
+  return true;
  };
  const updateRoster=next=>{setUndoHistory(old=>[...old.slice(-29),{roster:boardRoster,dirty:rosterDirty}]);setRoster(next);setRosterDirty(true);};
  const undoRoster=()=>{
@@ -173,7 +174,8 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  };
  const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
  return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
- <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')}/>
+ <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')} onNew={planningShortcuts&&loaded&&!busy?async()=>{if(await startNew())jumpEditor('tif-editor');}:undefined}/>
+ {planningShortcuts}
  {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={chosen}
   entries={boardEntries} members={people} requirements={coverageRules} policy={effectivePolicy} onChangePeriod={startNew}
   onOpenCoverage={coverageForDate} busy={busy||loading} loading={!loaded&&loading} error={!loaded?error:''} onRetry={()=>refresh()}/>}
