@@ -37,12 +37,12 @@ createRoot(document.getElementById('root')).render(React.createElement(App));
 </script></html>`;
 test('cobertura fixa por dias e confirmação em lote no celular e desktop',{timeout:45000},async()=>{
  const route='/__recurring_coverage_fixture';
- const vite=await createServer({server:{host:'127.0.0.1',port:0},plugins:[{name:'recurring-fixture',configureServer(server){server.middlewares.use(route,async(_req,res,next)=>{try{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml(route,fixture));}catch(e){next(e)}})}}]});
+ const vite=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{name:'recurring-fixture',configureServer(server){server.middlewares.use(route,async(_req,res,next)=>{try{res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml(route,fixture));}catch(e){next(e)}})}}]});
  let browser;
  try{
   await vite.listen();browser=await chromium.launch({headless:true});
   for(const width of [320,390,768,1440]){
-   const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
+   const page=await browser.newPage({viewport:{width,height:850},hasTouch:width<=390}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(new URL(route,vite.resolvedUrls.local[0]).href);
    const form=page.locator('.ti-settings-policy');
@@ -87,7 +87,7 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await form.getByText('08/03/2099',{exact:true}).waitFor();
    const impact=page.getByRole('region',{name:'Impacto das coberturas fixas'});
    await impact.getByText('Elegíveis',{exact:true}).waitFor();
-   await impact.getByRole('button',{name:'Revisar e aplicar ao rascunho existente'}).click();
+   await impact.getByRole('button',{name:'Abrir rascunho para revisão'}).click();
    assert.equal(await page.getByLabel('Rascunho aberto').textContent(),'old-draft');
    await page.getByText('Coberturas fixas previstas · 2',{exact:true}).click();
    await page.getByText('2 possível(is) · 0 para revisão',{exact:true}).waitFor();
@@ -98,22 +98,29 @@ test('cobertura fixa por dias e confirmação em lote no celular e desktop',{tim
    await fixed.getByText('Detalhes e validação',{exact:true}).first().click();
    await fixed.getByText('Remanejamento possível, sem dupla contagem de jornada.',{exact:true}).first().waitFor();
    await fixed.getByText('Detalhes e validação',{exact:true}).first().click();
-   await page.getByRole('button',{name:'Gestão',exact:true}).click();
+   const area=page.getByLabel('Área',{exact:true}),situation=page.getByLabel('Situação',{exact:true});
+   assert.ok(await area.isVisible()&&await situation.isVisible());
+   assert.ok((await area.boundingBox()).height>=44&&(await situation.boundingBox()).height>=44,'filters are touch-sized');
+   if(width<=390){await area.tap();await area.selectOption('gestao');}
+   else {await area.focus();await area.press('ArrowDown');await area.press('ArrowDown');assert.equal(await area.inputValue(),'gestao','keyboard selects area');}
    assert.equal(await fixed.locator('article').count(),0);
-   await page.getByRole('button',{name:'Todas as áreas',exact:true}).click();
+   if(width<=390)await area.selectOption('all');
+   else {await area.press('Home');assert.equal(await area.inputValue(),'all','keyboard returns to first area');}
    assert.equal(await fixed.locator('article').count(),2);
    assert.equal(await fixed.getByText('Substituto definido · execução a validar',{exact:true}).count(),2);
    assert.equal(await page.getByLabel('Jornadas gravadas').textContent(),'0');
    const apply=page.getByRole('button',{name:'Aplicar remanejamentos elegíveis'});
    assert.equal(await apply.isEnabled(),false);
    const box=await page.getByLabel(/Conferi disponibilidade/).boundingBox();assert.ok(box.width<=22&&box.height<=22,'checkbox compacto');
-   await page.getByRole('button',{name:'Elegíveis',exact:true}).click();
+   if(width<=390){await situation.tap();await situation.selectOption('ready');}
+   else {await situation.focus();await situation.press('ArrowDown');assert.equal(await situation.inputValue(),'ready','keyboard selects eligible situations');}
    assert.equal(await page.locator('.ti-recurring-review-list article').count(),2);
    await page.getByLabel(/Conferi disponibilidade/).check();await apply.click();
    await page.getByText('2 jornada(s) aplicada(s) ao rascunho.',{exact:false}).waitFor();
    assert.equal(await page.getByLabel('Jornadas gravadas').textContent(),'2');
    await page.getByText('Nenhum remanejamento elegível agora.',{exact:false}).waitFor();
-   await page.getByRole('button',{name:'Aplicadas',exact:true}).click();
+   if(width<=390)await situation.selectOption('scheduled');
+   else {await situation.press('ArrowDown');await situation.press('ArrowDown');await situation.press('ArrowDown');assert.equal(await situation.inputValue(),'scheduled','keyboard selects applied journeys');}
    assert.equal(await page.locator('.ti-recurring-review-list article').count(),2);
    assert.equal(await apply.isVisible(),true);assert.equal(await apply.isEnabled(),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);

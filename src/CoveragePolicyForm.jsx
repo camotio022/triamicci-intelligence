@@ -4,6 +4,7 @@ import {validOperationalPolicy} from '../server/coverage/operational.js';
 import {proposedWeekdayHours,proposedSundayHours,validOperatingHours} from '../server/schedules/planned-journey.js';
 import {validOperatingExceptions,validTimeOffExceptions} from '../server/schedules/operating-days.js';
 import './coverage.css';
+import './coverage-workbench.css';
 
 const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const shifts={manha:'Manhã',noite:'Noite'};
@@ -78,7 +79,7 @@ export function CoveragePolicyForm({initial,people=[],save,busy,section,onSectio
   const result=await save(value);
   if(result){setBaseline(value);setFeedback('Regras salvas.');}
  };
- return <form className="ti-cov-policy ti-settings-policy" noValidate onSubmit={submit}>
+ return <form className="ti-cov-policy ti-settings-policy ti-cwb-policy" noValidate onSubmit={submit}>
   {!section&&<nav className="ti-settings-nav" aria-label="Configurações operacionais">{coverageSettingsSections.filter(s=>s.id!=='rates').map(({id,title,Icon})=><button type="button" key={id} aria-pressed={active===id} onClick={()=>navigate(id)}><Icon size={17}/>{title}</button>)}</nav>}
   {active==='calendar'&&<div className="ti-settings-columns">
    <DateList title="Feriados" description="Dias com necessidade de equipe reforçada." values={value.holidays} onChange={v=>set('holidays',v)} disabled={busy}/>

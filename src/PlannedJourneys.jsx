@@ -26,8 +26,9 @@ export default function PlannedJourneys({period,people,roster,entries,updateRost
   setForm(reset);
   setMessage('Jornada registrada no rascunho.');
  }
- return <details className="ti-planning-card ti-roster-record">
-  <summary>Jornadas planejadas · {journeys.length}</summary>
+ return <section className="sw-journeys" aria-label="Jornadas planejadas">
+  <div className="sw-journey-list">
+  {journeys.length===0&&<p className="sw-journey-empty">Nenhuma jornada diferente do horário habitual.</p>}
   {journeys.map(item=><div className="ti-schedule-list-item" key={item.uid+'|'+item.date}>
    <button disabled={!editable} className="ti-planning-row" type="button" onClick={()=>{setForm({...reset,...item,reviewed:false});setMessage('');}}>
     <strong>{people.find(person=>person.uid===item.uid)?.name||'Colaborador'}</strong>
@@ -37,7 +38,9 @@ export default function PlannedJourneys({period,people,roster,entries,updateRost
     updateRoster({...roster,journeys:journeys.filter(value=>value!==item)});
    }}>Remover</button>}
   </div>)}
-  {editable&&<form className="ti-premium-form" onSubmit={save}>
+  </div>
+  {editable&&<form className="sw-journey-form" onSubmit={save}>
+   <div className="sw-journey-context">
    <label>Colaborador<select required value={form.uid} onChange={event=>patch({uid:event.target.value})}>
     <option value="">Selecione</option>{people.map(person=><option key={person.uid} value={person.uid}>{person.name}</option>)}
    </select></label>
@@ -46,10 +49,11 @@ export default function PlannedJourneys({period,people,roster,entries,updateRost
     {Object.entries(shifts).map(([shift,label])=><option key={shift} value={shift}>{label}</option>)}
    </select></label>
    {preset&&<button type="button" onClick={()=>patch(preset)}>Preencher horário do turno</button>}
-   {times.map(([key,label])=><label key={key}>{label}<input required type="time" value={form[key]} onChange={event=>patch({[key]:event.target.value})}/></label>)}
-   <label><input required type="checkbox" checked={form.reviewed} onChange={event=>setForm(old=>({...old,reviewed:event.target.checked}))}/> Conferi o intervalo e os descansos com as jornadas vizinhas</label>
-   <button type="submit">Aplicar ao rascunho</button>
+   </div>
+   <div className="sw-journey-times">{times.map(([key,label])=><label key={key}>{label}<input required type="time" value={form[key]} onChange={event=>patch({[key]:event.target.value})}/></label>)}</div>
+   <div className="sw-journey-footer"><label className="sw-journey-confirm"><input required type="checkbox" checked={form.reviewed} onChange={event=>setForm(old=>({...old,reviewed:event.target.checked}))}/> Conferi o intervalo e os descansos com as jornadas vizinhas</label>
+   <button type="submit">Aplicar ao rascunho</button></div>
   </form>}
   {message&&<p role="status">{message}</p>}
- </details>;
+ </section>;
 }

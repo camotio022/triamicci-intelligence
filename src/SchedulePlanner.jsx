@@ -8,6 +8,10 @@ import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../s
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import PageHeading from './ui/PageHeading.jsx';
+import './kitchen.css';
+import './triamicci-history.css';
+import {AlertCircle,CalendarDays,Clock3,FolderOpen,Plus,Sparkles} from 'lucide-react';
 import './schedule-workspace.css';
 import PlannedJourneys from './PlannedJourneys.jsx';
 import RecurringCoveragePlanning from './RecurringCoveragePlanning.jsx';
@@ -159,11 +163,53 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
- return <section className="ti-roster-planner ti-schedule-workspace">
- <header className="sw-header"><div><h1>Escalas e folgas</h1><small>Planejamento da equipe · 5×2</small></div><div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas</button></div></header>
- {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
- {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
- {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
+ const jumpTo=target=>{
+  const element=document.getElementById(target);
+  if(!element)return;
+  if(element.tagName==='DETAILS')element.open=true;
+  const details=element.querySelector('details');
+  if(target==='sw-coverage'&&details)details.open=true;
+  element.scrollIntoView({block:'start'});
+  (element.querySelector('summary')||element).focus({preventScroll:true});
+ };
+ const draftName=chosen?chosen.title:'Novo rascunho';
+ const draftStatus=chosen?labels[chosen.status]||chosen.status:null;
+ const draftChoices=activePlans.filter(p=>p.status==='draft'||p.id===selected);
+ return <section className="ti-roster-planner ti-schedule-workspace sw-compact">
+ <header className="sw-command" aria-label="Controle de Escalas">
+  <PageHeading className="kitchen-header ti-compact-heading sw-page-heading" title="Escalas e folgas"
+   actions={<button type="button" className="sw-library-link" onClick={()=>jumpTo('sw-library')}><FolderOpen size={17} aria-hidden="true"/> Escalas</button>}/>
+  {loaded&&<div className="kitchen-actions sw-kitchen-actions" aria-label="Ações de Escalas">
+   <button type="button" className="kitchen-action sw-create" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala"><Plus size={24} aria-hidden="true"/><strong>Nova escala</strong></button>
+   {validMonth&&canPlan?<button type="button" className="kitchen-action sw-command-action" disabled={busy||loading||!canSave} onClick={generate}>
+    <Sparkles size={24} aria-hidden="true"/><strong>Gerar escala do mês</strong>
+   </button>:<button type="button" className="kitchen-action sw-command-action" disabled={!chosen} onClick={()=>jumpTo('sw-workflow')}>
+    <CalendarDays size={24} aria-hidden="true"/><strong>Revisão e publicação</strong>
+   </button>}
+  </div>}
+  {loaded&&<section className="ti-operations-overview sw-overview" aria-label="Resumo da escala">
+   <h2>Resumo da escala</h2>
+   <div className="ti-operations-primary sw-context" data-attention={critical.length>0&&canPlan} role="status">
+    <div className="ti-operations-status-icon"><CalendarDays size={24} aria-hidden="true"/></div>
+    <div className="ti-operations-status-copy"><strong>{draftName}</strong><span>{period.split('-').reverse().join('/')} · Planejamento 5×2</span>
+     {draftStatus&&<small>{draftStatus} · v{draftRevision||chosen.revision}</small>}
+    </div>
+    {critical.length>0&&canPlan&&<span className="ti-operations-fraction sw-overview-count"><strong>{critical.length}</strong><small>pendências</small></span>}
+   </div>
+   <div className="sw-overview-tools">
+    {draftChoices.some(p=>p.status==='draft')&&<label className="sw-draft-select"><span>Rascunho em edição</span>
+     <select value={selected} onChange={e=>{const draft=draftChoices.find(p=>p.id===e.target.value);if(draft)void open(draft);}}>
+      <option value="" disabled>Selecione um rascunho salvo</option>{draftChoices.map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}
+     </select>
+    </label>}
+    {validMonth&&<nav className="sw-context-nav" aria-label="Atalhos do planejamento">
+     {canPlan&&<button type="button" onClick={()=>jumpTo('sw-coverage')}><AlertCircle size={15} aria-hidden="true"/> Coberturas</button>}
+     <button type="button" onClick={()=>jumpTo('sw-hours')}><Clock3 size={15} aria-hidden="true"/> Jornadas</button>
+     {canPlan&&chosen&&<button type="button" onClick={()=>jumpTo('sw-workflow')}>Publicação</button>}
+    </nav>}
+   </div>
+  </section>}
+ </header>
  {validMonth&&<RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
@@ -174,13 +220,13 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  {reinforcements.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Reforços integrais {chosen?.status==='published'?'publicados':'aprovados'} · {reinforcements.length}</summary><p>O turno habitual continua na escala. Somente reforços integrais revalidados entram no cálculo essencial; presença e pagamento permanecem separados.</p>{reinforcements.map(r=><article key={r.id} className="ti-schedule-list-item"><strong>{r.date.split('-').reverse().join('/')} · {r.name}</strong><small>{r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</small></article>)}</details>}
  {canPlan&&resolved.conflicts.length>0&&<p className="ti-roster-attention" role="status">Revise as folgas na virada do mês. A alteração conflita com dias de uma escala publicada.</p>}
  {!registryState.activated&&registryState.registeredCount>0&&<aside className="ti-roster-attention" role="status"><strong>{registryState.registeredCount} fichas profissionais aguardam ativação.</strong><span>O planejador ainda está usando contas de acesso, que podem incluir contas de teste. Ative o Cadastro Mestre após conferir a equipe para planejar com os funcionários reais.</span><button type="button" onClick={()=>window.dispatchEvent(new CustomEvent("ti-navigate",{detail:"master-registry"}))}>Abrir Cadastro Mestre</button></aside>}
- {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} necessidade(s) de cobertura em aberto</strong><span>A escala habitual pode ser publicada com ciência explícita da gestão. As faltas de cozinheiro ou gestão continuam abertas no quadro de Cobertura até a solução real.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details>{canPlan&&(coveragePolicy.recurring||[]).some(r=>r.planning===true)&&<button type="button" onClick={()=>{const section=document.getElementById('recurring-coverage-review');if(section){const panel=section.closest('.sw-secondary');if(panel)panel.open=true;section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});}}}>Revisar coberturas previstas</button>}</aside>}
- <details className="sw-secondary" open={Boolean(initialPlanId&&selected===initialPlanId)}><summary>Coberturas e reforços previstos</summary> {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector==='cozinha'?'cozinha':'frente',coverageId:row.coverageId,staffId:row.staffId||row.coverId,absentId:row.absentId}):null}/>}
+ {loaded&&critical.length>0&&(!chosen||['draft','in_review','approved'].includes(chosen.status))&&<aside className="ti-roster-attention" role="status"><strong>{critical.length} necessidade(s) de cobertura em aberto</strong><span>Só publique com ciência da gestão. As faltas continuam abertas até a cobertura ser autorizada.</span><details><summary>Ver datas e motivos</summary><ul>{critical.map(issue=><li key={issue}>{issue}</li>)}</ul></details>{canPlan&&(coveragePolicy.recurring||[]).some(r=>r.planning===true)&&<button type="button" onClick={()=>{const section=document.getElementById('recurring-coverage-review');if(section){const panel=section.closest('.sw-secondary');if(panel)panel.open=true;section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});}}}>Revisar coberturas previstas</button>}</aside>}
+ <details id="sw-coverage" className="sw-secondary" open={Boolean(initialPlanId&&selected===initialPlanId)}><summary>Coberturas e reforços previstos</summary> {loaded&&validMonth&&canPlan&&<RecurringCoveragePlanning key={period+'-recurring-'+selected} period={period} people={people} entries={boardEntries} plans={plans} policy={coveragePolicy} rates={coverageRates.rates} individualRates={coverageRates.individualRates} roster={boardRoster} editable={!busy&&!loading} initialOpen={Boolean(initialPlanId&&selected===initialPlanId)} onSave={save} hasUnsaved={hasUnsaved} canSave={canSave} updateRoster={updateRoster} reconcile={reconcile} onReviewExtra={chosen&&!hasUnsaved&&onOpenCoverage?row=>onOpenCoverage({date:row.date,planId:chosen.id,shift:row.shift,sector:row.sector==='cozinha'?'cozinha':'frente',coverageId:row.coverageId,staffId:row.staffId||row.coverId,absentId:row.absentId}):null}/>}
 </details>
- <details className="sw-secondary"><summary>Jornadas e horários</summary> {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
+ <details id="sw-hours" className="sw-secondary"><summary>Jornadas e horários <span className="sw-section-count">{boardRoster.journeys?.length||0}</span></summary> {loaded&&validMonth&&(!chosen||chosen.roster)&&<PlannedJourneys key={'journeys-'+period} period={period} people={people} roster={boardRoster}
   entries={boardEntries} operatingHours={coveragePolicy.operatingHours} editable={canPlan&&!busy&&!loading} updateRoster={updateRoster}/>}
 </details>
- {chosen&&<section className="ti-planning-card ti-roster-record sw-workflow">
+ {chosen&&<section id="sw-workflow" className="ti-planning-card ti-roster-record sw-workflow" tabIndex={-1} aria-label="Revisão e publicação">
   <label>Título da escala<input maxLength={100} minLength={3} value={title} disabled={!canPlan||busy} onChange={e=>{setTitle(e.target.value);setTitleDirty(true);}}/></label>
   {workflow}
  </section>}

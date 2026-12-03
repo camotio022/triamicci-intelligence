@@ -4,7 +4,7 @@ const labels={cozinha:'Cozinha',frente:'Frente',manha:'Manhã',noite:'Noite'};
 const short=date=>date.slice(8,10)+'/'+date.slice(5,7);
 
 export default function CoverageMonth({plan,request,selected,choose,today,alerts,onOpenAlert,proposals,policy,shift='todos',sector='todos'}){
- const [state,setState]=useState(null),[error,setError]=useState(''),[mode,setMode]=useState('sundays'),[attempt,retry]=useState(0);
+ const [state,setState]=useState(null),[error,setError]=useState(''),[mode,setMode]=useState('sundays'),[attempt,retry]=useState(0),[expanded,setExpanded]=useState(null);
  const id=plan?.id,version=plan?.updatedAt;
  useEffect(()=>{
   if(!id)return;
@@ -45,16 +45,23 @@ export default function CoverageMonth({plan,request,selected,choose,today,alerts
  const dates={sundays:scoped.filter(day=>day.sunday),attention:confirmedDays,pending:pendingDays,all:scoped}[mode];
  const totalFees=key=>upcoming.reduce((n,day)=>n+day[key],0);
  const extra=upcoming.reduce((n,day)=>n+day.shifts.reduce((sum,row)=>sum+row.extra,0),0);
- return <section className="ti-coverage-month" aria-label="Cobertura do mês">
-  <div className="board-heading"><div><h2>Visão do mês · {plan.period.split('-').reverse().join('/')}</h2><p>{plan.status==='published'?'Escala publicada':'Escala em preparação'}</p></div>
-   {today.startsWith(plan.period)&&<button className="action quiet" type="button" onClick={()=>choose(today)}>Ver hoje</button>}
-  </div>
+ const scopedAlerts=(alerts||[]).filter(item=>item.planId===id&&matchesScope(item));
+ const isOpen=expanded??!selected;
+ return <section className="ti-coverage-month ti-cwb-month" aria-label="Cobertura do mês">
+  <details className="ti-cwb-disclosure" open={isOpen} onToggle={event=>{if(event.target===event.currentTarget&&event.currentTarget.open!==isOpen)setExpanded(event.currentTarget.open);}}>
+   <summary className="ti-cwb-month-head"><span>Visão do mês · {plan.period.split('-').reverse().join('/')}</span>
+    <small>{error?'Não carregada':month?confirmedDays.length+' com falta · '+pendingDays.length+' a conferir'+(scopedAlerts.length?' · '+scopedAlerts.length+' alerta(s)':''):'Conferindo…'}</small>
+   </summary>
+   <div className="ti-cwb-month-body">
+    <div className="ti-cwb-month-meta"><small>{plan.status==='published'?'Escala publicada':'Escala em preparação'}</small>
+      {today.startsWith(plan.period)&&<button className="action quiet" type="button" onClick={()=>choose(today)}>Ver hoje</button>}
+    </div>
   {error?<p role="alert">{error} <button type="button" className="action quiet" onClick={()=>retry(value=>value+1)}>Tentar novamente</button></p>:
    !month?<p role="status" className="panel ti-cov-feedback">Conferindo os turnos do mês…</p>:<>
-    <div className="panel roster-impact"><div>A partir de hoje · <strong>{confirmedDays.length}</strong> com falta confirmada · <strong>{pendingDays.length}</strong> a conferir · <strong>{totalFees('recurringFees')}</strong> em taxas fixas previstas · <strong>{totalFees('recurringPendingFees')+totalFees('recurringUnknownFees')}</strong> fixas a conferir · {month.extra===null?'Complete a escala para estimar vagas extras':<><strong>{extra}</strong> {extra===1?'vaga extra estimada':'vagas extras estimadas'}</>}</div></div>
-    {month.financial&&<section className="panel" aria-label="Resumo financeiro do mês inteiro"><h3>Taxas do mês inteiro</h3><div className="roster-impact">{Object.entries({planned:'Previsto',pending:'Aguardando',committed:'Comprometido',payable:'A pagar',paid:'Pago'}).map(([key,label])=>{const value=month.financial[key];return <div key={key}><small>{label}</small><strong>{value.amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong><small>{value.count} ocorrência(s){value.unknown?' · '+value.unknown+' sem valor':''}</small></div>})}</div></section>}
-    {alerts?.some(item=>item.planId===id&&matchesScope(item))&&<div className="panel ti-cov-month-alerts"><h3>Alertas da gestão</h3>
-     {alerts.filter(item=>item.planId===id&&matchesScope(item)).slice(0,5).map(item=><button key={item.id} className="action quiet" type="button" onClick={()=>onOpenAlert(item)}>
+    <p className="ti-cwb-month-note">A partir de hoje · {totalFees('recurringFees')} taxas fixas previstas · {totalFees('recurringPendingFees')+totalFees('recurringUnknownFees')} fixas a conferir · {month.extra===null?'Complete a escala para estimar vagas extras':extra+' '+(extra===1?'vaga extra estimada':'vagas extras estimadas')}</p>
+    {month.financial&&<details className="ti-cwb-disclosure" aria-label="Resumo financeiro do mês inteiro"><summary>Taxas do mês inteiro</summary><div className="ti-cwb-financial">{Object.entries({planned:'Previsto',pending:'Aguardando',committed:'Comprometido',payable:'A pagar',paid:'Pago'}).map(([key,label])=>{const value=month.financial[key];return <div key={key}><small>{label}</small><strong>{value.amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong><small>{value.count} ocorrência(s){value.unknown?' · '+value.unknown+' sem valor':''}</small></div>})}</div></details>}
+    {scopedAlerts.length>0&&<div className="ti-cov-month-alerts"><h3>Alertas da gestão</h3>
+     {scopedAlerts.slice(0,5).map(item=><button key={item.id} className="action quiet" type="button" onClick={()=>onOpenAlert(item)}>
       {short(item.date)} · {labels[item.shift]} · {labels[item.sector]} · {item.reason}
      </button>)}
     </div>}
@@ -74,9 +81,11 @@ export default function CoverageMonth({plan,request,selected,choose,today,alerts
      </article>;
     })}</div>
     {!dates.length&&<p>{mode==='attention'?'Nenhuma falta confirmada a partir de hoje.':mode==='pending'?'Nenhuma pendência a conferir a partir de hoje.':'Sem dias para este filtro.'}</p>}
-    <details className="panel ti-cov-fixed-month"><summary>Coberturas fixas · {month.fixed?.length??fixed.size}</summary>
+    <details className="ti-cwb-disclosure ti-cov-fixed-month"><summary>Coberturas fixas · {month.fixed?.length??fixed.size}</summary>
      {month.fixed?month.fixed.map(item=><p key={item.coverageId}><strong>{item.name}</strong> · {short(item.date)} · {item.absentName} · {labels[item.shift]} · {({confirmed:"Planejamento confirmado",dismissed:"Dispensada",proposed:"Prevista",unavailable:"Indisponível"})[item.planningState]}</p>):fixed.size?[...fixed.entries()].map(([key,item])=><p key={key}><strong>{item.name}</strong> · {labels[item.shift]||'Turno a confirmar'} · {item.paid===true?'Com taxa':item.paid===false?'Sem taxa':'Taxa a definir'} · {item.days.join(', ')}{item.pending?' · '+item.pending+' a confirmar':''}</p>):<p>Nenhuma cobertura fixa prevista nesta escala.</p>}
     </details>
    </>}
+   </div>
+  </details>
  </section>;
 }
