@@ -11,11 +11,9 @@
  .app-shell>.main-content>.topbar[data-context-back]{position:sticky;top:0;z-index:20;background:var(--ap-canvas,#f4f5f8)}
  .app-shell>.main-content>.topbar[data-context-back] .breadcrumb,
  .app-shell>.main-content>.topbar[data-context-back] .ap-top-start{display:none}
- .app-shell>.main-content>.topbar[data-context-back] .top-actions{margin-inline-start:auto}
 }
 @media(min-width:761px) and (max-width:900px){
  .app-shell:not([data-approved-workspace])>.main-content>.topbar[data-context-back] .breadcrumb{display:none}
- .app-shell:not([data-approved-workspace])>.main-content>.topbar[data-context-back] .top-actions{margin-inline-start:auto}
 }
 @media(max-width:760px){
  .app-shell>.main-content>.topbar[data-context-back]{position:sticky!important;top:0;z-index:20;background:var(--ap-canvas,#f4f5f8)}
