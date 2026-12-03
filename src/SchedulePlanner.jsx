@@ -5,7 +5,7 @@ import {apiFetch} from './api-fetch.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
-import {restaurantDay} from '../server/schedules/restaurant-today.js';
+import {currentPublishedSchedule,restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
 import ScheduleWeekFocus,{ScheduleFocusHeader} from './ScheduleWeekFocus.jsx';
@@ -44,6 +44,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [titleDirty,setTitleDirty]=useState(false);
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
+ const [preferPublication,setPreferPublication]=useState(true);
  const [editorVisited,setEditorVisited]=useState(Boolean(initialPlanId));
  const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
  const [approvedLeaves,setApprovedLeaves]=useState([]);
@@ -65,6 +66,9 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   ...boundary.roster,sundayPolicy:'replacement',sundayFixed:{...inherited.sundayFixed,...rawRoster.sundayFixed},
  },people),[rawRoster,inherited,plans,selected,boundary,people]);
  const chosen=plans.find(x=>x.id===selected);
+ // The weekly overview opens the official roster; editing remains a separate, explicit action.
+ const official=currentPublishedSchedule(plans,period+'-01');
+ const weekPlan=chosen||(!selected&&!initialPlanId&&!hasUnsaved&&preferPublication?official:null);
  const validMonth=monthDates(period).length>0;
  const reconcile=useCallback(next=>{
   if(!validMonth)return {entries:[],conflicts:[]};
@@ -86,7 +90,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   resumed.current=initialPlanId||'default';
   const drafts=plans.filter(item=>item.roster&&item.status==='draft'&&!item.archivedAt);
   const current=drafts.filter(item=>item.period===currentMonth);
-  const draft=initialPlanId?drafts.find(item=>item.id===initialPlanId):!selected&&!hasUnsaved&&current.length===1?current[0]:null;
+  const draft=initialPlanId?drafts.find(item=>item.id===initialPlanId):!selected&&!hasUnsaved&&!currentPublishedSchedule(plans,currentMonth+'-01')&&current.length===1?current[0]:null;
   if(draft)void open(draft);
   else if(initialPlanId)setError('O rascunho selecionado não está mais disponível.');
  },[initialPlanId,loaded,plans,currentMonth]);
@@ -98,8 +102,10 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   if(hasUnsaved&&!await askConfirmation('Descartar as alterações deste rascunho?'))return;
   reset(nextPeriod);
   setScheduleView('active');
+  setPreferPublication(false);
   return true;
  };
+ const changeOverviewMonth=async next=>{if(await startNew(next))setPreferPublication(true);};
  const updateRoster=next=>{setUndoHistory(old=>[...old.slice(-29),{roster:boardRoster,dirty:rosterDirty}]);setRoster(next);setRosterDirty(true);};
  const undoRoster=()=>{
   const previous=undoHistory.at(-1);
@@ -172,13 +178,16 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   heading.focus({preventScroll:true});
   target.scrollIntoView({block:'start'});
  };
- const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
+ const weekStatus=weekPlan?(labels[weekPlan.status]||'Escala')+' · v'+(weekPlan===chosen?(draftRevision||chosen.revision):weekPlan.revision):'Novo rascunho';
+ const weekEntries=weekPlan?.status==='published'?weekPlan.entries||[]:boardEntries;
+ const weekCoverageForDate=weekPlan&&!hasUnsaved&&!weekPlan.archivedAt&&onOpenCoverage?
+  date=>onOpenCoverage({date,planId:weekPlan.id}):null;
  return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
  <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')} onNew={planningShortcuts&&loaded&&!busy?async()=>{if(await startNew())jumpEditor('tif-editor');}:undefined}/>
  {planningShortcuts}
- {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={chosen}
-  entries={boardEntries} members={people} requirements={coverageRules} policy={effectivePolicy} onChangePeriod={startNew}
-  onOpenCoverage={coverageForDate} busy={busy||loading} loading={!loaded&&loading} error={!loaded?error:''} onRetry={()=>refresh()}/>}
+ {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={weekPlan}
+  entries={weekEntries} members={people} requirements={coverageRules} policy={effectivePolicy} onChangePeriod={changeOverviewMonth}
+  onOpenCoverage={weekCoverageForDate} busy={busy||loading} loading={!loaded&&loading} error={!loaded?error:''} onRetry={()=>refresh()}/>}
  <details className="tif-editor" id="tif-editor" open={initialPlanId?true:undefined} onToggle={e=>{if(e.currentTarget.open)setEditorVisited(true);}}>
 
   <summary><span><SlidersHorizontal size={19} aria-hidden="true"/> Planejar e gerenciar escalas</span><ChevronDown size={19} aria-hidden="true"/></summary>
