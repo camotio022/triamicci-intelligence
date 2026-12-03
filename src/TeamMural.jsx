@@ -10,7 +10,7 @@ import {useUnitLive} from './useUnitLive.js';
 import LiveStatus from './LiveStatus.jsx';
 import {noticeExpired,noticeHistorical} from '../server/workflows/notice-policy.js';
 import PublishedRoster from './PublishedRoster.jsx';
-import {currentPublishedSchedule,publishedTeamToday} from '../server/schedules/restaurant-today.js';
+import {currentPublishedSchedule,publishedTeamToday,rosterToday} from '../server/schedules/restaurant-today.js';
 import './operations-planning.css';
 import './mural-v5.css';
 
@@ -59,8 +59,12 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const nowTeam=roster.filter(x=>x.ongoing);
  const nextTeam=roster.filter(x=>!x.ongoing&&x.upcoming).sort((a,b)=>a.start.localeCompare(b.start));
  const withoutTime=roster.filter(x=>!x.start&&!x.ongoing);
+ const [tab,setTab]=useState('today');
+ const tabs=[['today','Hoje',Users],['schedule','Escala mensal',CalendarDays],['notices','Comunicados',Megaphone],['production','Produção',ClipboardList]];
+ const offToday=rosterToday(current,today).filter(e=>e.operationalStatus==='day_off');
+ const absences=rosterToday(current,today).filter(e=>e.operationalStatus==='absence_recorded');
  const [teamFilter,setTeamFilter]=useState('all');
- const [openShifts,setOpenShifts]=useState({Manhã:true,Noite:false,Intermediário:false,Variável:false});
+ const [openShifts,setOpenShifts]=useState({Manhã:true,Noite:true,Intermediário:false,Variável:false});
  const endedTeam=roster.filter(x=>x.start&&!x.ongoing&&!x.upcoming);
  const visibleTeam=teamFilter==='now'?nowTeam:teamFilter==='next'?nextTeam:teamFilter==='ended'?endedTeam:roster;
  const [noticeForm,setNoticeForm]=useState({title:'',body:'',priority:'normal',expiresOn:''}),[publishing,setPublishing]=useState(false);
@@ -83,12 +87,11 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const publishedCurrent=Boolean(current);
  const scheduleLabel=publishedCurrent?'Escala do mês publicada':'Sem escala oficial para este mês';
  return <section className="ti-planning ti-mural-home ti-mural-v4" aria-label="Mural da equipe">
-  <header className="ti-mural-v5-hero"><h1>Mural da equipe</h1><p>Comunicados, escala, folgas e informações do dia.</p><LiveStatus state={live}/></header>
-  <section className="ti-mural-v5-stats" aria-label="Resumo de hoje"><div><Users size={18}/><strong>{roster.length}</strong><small>Equipe de hoje</small></div><div><ShieldCheck size={18}/><strong>{presenceError?'—':roster.filter(p=>p.declared).length}</strong><small>Entradas declaradas</small></div><div><Clock3 size={18}/><strong>{presenceError?'—':roster.filter(p=>!p.declared).length}</strong><small>Sem entrada declarada</small></div><div><Sun size={18}/><strong>{roster.filter(p=>p.shift==='Manhã').length}</strong><small>Manhã · {roster.filter(p=>p.shift==='Noite').length} noite</small></div></section>
+  <header className="ti-mural-v5-hero"><div><h1>Mural da equipe</h1><p>{new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(today+'T12:00:00Z'))}</p></div><div className="ti-mural-header-actions"><LiveStatus state={live}/><button type="button" aria-label="Atualizar mural" title="Atualizar mural" onClick={()=>Promise.all([refresh(),refreshPresence(),refreshProduction()])}><RefreshCw size={17}/></button></div></header>
   {error&&<p role="alert" className="team-error">{error}</p>}{presenceError&&<p role="status" className="team-error">{presenceError}</p>}
-  <nav className="ti-mural-v5-nav" aria-label="Navegar no mural">{[['mural-v5-team','Equipe de hoje'],['mural-v5-notices','Comunicados'],['mural-v5-schedule','Escala mensal'],['mural-v5-production','Produção']].map(([target,label])=><button type="button" key={target} onClick={()=>document.getElementById(target)?.scrollIntoView({behavior:'smooth',block:'start'})}>{label}</button>)}</nav>
+  <nav className="ti-mural-v5-nav" aria-label="Navegar no mural">{tabs.map(([id,label,Icon])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={17} aria-hidden="true"/><span>{label}</span>{id==='notices'&&prioritized.length>0&&<small>{prioritized.length}</small>}</button>)}</nav>
   <div className="ti-mural-v4-sections">
-   <section id="mural-v5-production" className="ti-mural-card ti-v4-feature ti-v4-production-mural" aria-labelledby="mural-production-title">
+   <section hidden={tab!=='production'} id="mural-v5-production" className="ti-mural-card ti-v4-feature ti-v4-production-mural" aria-labelledby="mural-production-title">
     <header className="ti-v4-section-title"><div className="ti-v4-title-left"><ClipboardList size={22} aria-hidden="true"/><div><h2 id="mural-production-title">Produção</h2><p>Hoje e tarefas trazidas de ontem.</p></div></div><span className="ti-mural-prod-count">{productionTasks.filter(t=>t.status==='completed').length}/{productionTasks.length} feitas</span></header>
     {productionError?<p role="status" className="ti-mural-empty">{productionError}</p>:productionTasks.length===0?<p className="ti-mural-empty">Nenhuma preparação na lista.</p>:<ul className="ti-mural-prod-mini">{productionTasks.map(task=>{
      const done=task.status==='completed',partial=task.status==='partial',finished=Number(task.completedQuantity)||0;
@@ -99,32 +102,41 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
       {!done&&<button type="button" className="ti-mural-prod-action" onClick={()=>onOpenProduction?.(task.id)} aria-label={'Registrar execução de '+task.recipeName}>Registrar</button>}
      </li>})}</ul>}
    </section>
-   <section id="mural-v5-team" className="ti-mural-card ti-mural-roster ti-v4-feature ti-mural-v5-roster" aria-labelledby="mural-roster-title">
-    <header className="ti-v4-section-title"><div className="ti-v4-title-left"><CalendarDays size={22} aria-hidden="true"/><div><h2 id="mural-roster-title">Escala da equipe</h2><p>{loading?'Carregando escala…':scheduleLabel}</p></div></div>{publishedCurrent&&<span className="ti-v4-official"><ShieldCheck size={14} aria-hidden="true"/> Oficial</span>}</header>
-    <div className="ti-v4-roster-summary">
-     <div className="ti-v4-roster-metric"><Users size={18} aria-hidden="true"/><div><strong>Equipe de hoje</strong><span>{!publishedCurrent?'Sem escala publicada':`${roster.length} escalado(s) para hoje`}</span></div></div>
-     <div className="ti-v4-roster-metric"><Clock3 size={18} aria-hidden="true"/><div><strong>Jornadas declaradas</strong><span>{presenceError?'Presenças indisponíveis':!publishedCurrent?'Aguardando escala':`${nowTeam.length} em trabalho ou intervalo declarado`}</span><small>{roster.filter(p=>p.scheduledNow).length} com horário previsto em curso · não confirma presença</small></div></div>
-    </div>
+   <section hidden={tab!=='today'} id="mural-v5-team" className="ti-mural-card ti-mural-roster ti-v4-feature ti-mural-v5-roster" aria-labelledby="mural-roster-title">
+    <header className="ti-v4-section-title"><div className="ti-v4-title-left"><CalendarDays size={22} aria-hidden="true"/><div><h2 id="mural-roster-title">Equipe de hoje</h2><p>{loading?'Carregando escala…':scheduleLabel}</p></div></div>{publishedCurrent&&<span className="ti-v4-official"><ShieldCheck size={14} aria-hidden="true"/> Oficial</span>}</header>
+    <section className="ti-mural-v5-stats" aria-label="Resumo de hoje">
+     <div><Users size={18}/><strong>{loading?'—':roster.length}</strong><small>Escalados</small></div>
+     <div><ShieldCheck size={18}/><strong>{presenceError||loading?'—':nowTeam.length}</strong><small>Em serviço ou intervalo</small></div>
+     <div><Clock3 size={18}/><strong>{presenceError||loading?'—':roster.filter(p=>!p.declared&&p.attendanceStatus!=='absent').length}</strong><small>Sem entrada declarada</small></div>
+    </section>
+    {!loading&&publishedCurrent&&!roster.length&&<p className="ti-mural-empty">Ninguém escalado para trabalhar hoje.</p>}
     {publishedCurrent&&!current.dailyProgramme&&<p role="status">Publicação anterior sem horários congelados. Horários não registrados na escala ficam a definir; revise e publique uma nova versão para completar.</p>}
-    {publishedCurrent&&<div className="ti-mural-v5-shifts">{['Manhã','Noite','Intermediário','Variável','Turno a definir'].filter(shift=>roster.some(p=>p.shift===shift)).map(shift=>{const members=roster.filter(p=>p.shift===shift);const isOpen=openShifts[shift]??false;return <section key={shift} className="ti-mural-v5-shift"><button type="button" className="ti-mural-v5-shift-toggle" aria-expanded={isOpen} onClick={()=>setOpenShifts(v=>({...v,[shift]:!isOpen}))}>{shift==='Noite'?<Moon size={17}/>:<Sun size={17}/>}<strong>{shift==='Turno a definir'?shift:'Turno '+shift.toLowerCase()}</strong><span>{members.length} colaboradores</span><ChevronDown size={17}/></button>{isOpen&&<ul className="ti-mural-v5-staff">{members.map(p=><li key={p.uid} className={!presenceError&&p.active?'confirmed':''}><div className="ti-mural-v5-avatar"><UserRound size={18}/></div><div className="ti-mural-v5-person"><strong>{p.name}</strong><small>{p.area} · {p.shift}</small></div><div className="ti-mural-v5-time"><strong>{p.start||'—'}</strong><small>{p.start?'Horário previsto':'A definir'}</small></div><span className={!presenceError&&p.active?'ti-mural-v5-status confirmed':'ti-mural-v5-status'}>{presenceError?'Presença indisponível':p.badge}</span></li>)}</ul>}</section>})}</div>}
-    {!!current?.coverageReinforcements?.some(r=>r.date===today)&&<section className="ti-mural-v5-shift"><h3>Reforços adicionais publicados</h3><p>Previsão, sem confirmação de presença.</p>{current.coverageReinforcements.filter(r=>r.date===today).map(r=><p key={r.id}>{r.name} · {r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</p>)}</section>}
-    <details id="mural-v5-schedule" className="ti-mural-roster-details ti-v4-roster-details"><summary><CalendarDays size={18} aria-hidden="true"/> Consultar escala mensal e folgas <ChevronRight size={17} aria-hidden="true"/></summary>
+    {publishedCurrent&&<div className="ti-mural-v5-shifts">{['Manhã','Noite','Intermediário','Variável','Turno a definir'].filter(shift=>roster.some(p=>p.shift===shift)).map(shift=>{const members=roster.filter(p=>p.shift===shift);const isOpen=openShifts[shift]??false;return <section key={shift} className="ti-mural-v5-shift"><button type="button" className="ti-mural-v5-shift-toggle" aria-expanded={isOpen} onClick={()=>setOpenShifts(v=>({...v,[shift]:!isOpen}))}>{shift==='Noite'?<Moon size={17}/>:<Sun size={17}/>}<strong>{shift==='Turno a definir'?shift:'Turno '+shift.toLowerCase()}</strong><span>{members.length} colaboradores</span><ChevronDown size={17}/></button>{isOpen&&<ul className="ti-mural-v5-staff">{members.map(p=><li key={p.uid} className={!presenceError&&p.active?'confirmed':''}><div className="ti-mural-v5-avatar"><UserRound size={18}/></div><div className="ti-mural-v5-person"><strong>{p.name}</strong><small>{p.area} · {p.shift}</small></div><div className="ti-mural-v5-time"><strong>{p.start&&p.end?p.start+'–'+p.end:p.start||'—'}</strong><small>{p.start?'Jornada prevista':'A definir'}</small></div><span className={!presenceError&&p.active?'ti-mural-v5-status confirmed':'ti-mural-v5-status'}>{presenceError?'Presença indisponível':p.badge}</span></li>)}</ul>}</section>})}</div>}
+    <div className="ti-mural-today-extras">
+     <details className="ti-mural-roster-details"><summary><CalendarDays size={17}/> Folgas de hoje <span className="ti-mural-section-count">{offToday.length}</span><ChevronDown size={16}/></summary>{offToday.length?<ul className="ti-mural-off-list">{offToday.map(p=><li key={p.uid}>{p.name||'Colaborador'}</li>)}</ul>:<p className="ti-mural-empty">{publishedCurrent?'Nenhuma folga registrada hoje.':'Sem escala publicada.'}</p>}</details>
+     {absences.length>0&&<details className="ti-mural-roster-details"><summary>Ausências registradas · {absences.length}</summary><ul className="ti-mural-off-list">{absences.map(p=><li key={p.uid}>{p.name||'Colaborador'}</li>)}</ul></details>}
+     <details className="ti-mural-roster-details"><summary><Users size={17}/> Coberturas adicionais <span className="ti-mural-section-count">{(current?.coverageReinforcements||[]).filter(r=>r.date===today).length}</span><ChevronDown size={16}/></summary><p className="ti-mural-muted">Reforços publicados, sem confirmação de presença.</p>{(current?.coverageReinforcements||[]).filter(r=>r.date===today).map(r=><p key={r.id}>{r.name} · {r.shift==='manha'?'Manhã':'Noite'} · {r.second.start}–{r.second.end}</p>)}{!(current?.coverageReinforcements||[]).some(r=>r.date===today)&&<p className="ti-mural-empty">Nenhum reforço publicado para hoje.</p>}</details>
+    </div>
+    <button type="button" className="ti-mural-inline-link" onClick={()=>setTab('schedule')}>Consultar escala mensal e folgas <ChevronRight size={16}/></button>
+    <button type="button" className="ti-mural-inline-link" onClick={()=>setTab('notices')}>Comunicados · {prioritized.length} ativos <ChevronRight size={16}/></button>
+   </section>
+   <section hidden={tab!=='schedule'} id="mural-v5-schedule" className="ti-mural-card ti-v4-feature" aria-label="Escala mensal">
+    <header className="ti-v4-section-title"><div className="ti-v4-title-left"><CalendarDays size={22}/><div><h2>Escala mensal</h2><p>Folgas, domingos e publicações oficiais.</p></div></div></header>
     {loading?<p role="status">Carregando escalas…</p>:schedules.length===0?<p className="ti-mural-empty">Nenhuma escala publicada.</p>:<>
      <div className="ti-mural-period-list">{schedules.slice(0,12).map(s=><button type="button" key={s.id} className={selected===s.id?'ti-mural-period active':'ti-mural-period'} aria-pressed={selected===s.id} onClick={()=>setExpanded(s.id)}>{monthLabel(s.period)}{s.id===current?.id&&<small>Mês atual</small>}</button>)}</div>
-     {manager&&active&&<button type="button" className="ti-v4-secondary-link" onClick={()=>{setWithdraw(active);setWithdrawReason('');}}>Retirar do Mural</button>}
+     {manager&&active&&<details className="ti-mural-admin"><summary>Administrar publicação</summary><button type="button" className="ti-v4-secondary-link" onClick={()=>{setWithdraw(active);setWithdrawReason('');}}>Retirar do Mural</button></details>}
      {withdraw?.id===active?.id&&withdraw&&<form onSubmit={withdrawSchedule} className="ti-cov-policy">
       <label>Motivo da retirada de {monthLabel(withdraw.period)} <textarea required minLength={8} maxLength={400} value={withdrawReason} onChange={event=>setWithdrawReason(event.target.value)}/></label>
       <div className="ti-cov-actions"><button type="submit" disabled={withdrawing||withdrawReason.trim().length<8}>Confirmar retirada</button><button type="button" onClick={()=>setWithdraw(null)}>Cancelar</button></div>
      </form>}
-     {active?<PublishedRoster key={active.id} schedule={active} presence={presence}/>:<p>Escolha uma escala para consultar.</p>}
+     {active?<PublishedRoster key={active.id} schedule={active} presence={presence} showToday={false}/>:<p>Escolha uma escala para consultar.</p>}
     </>}
-    </details>
    </section>
-   {manager&&<section className="ti-mural-card ti-v4-feature"><h2>Rascunhos da gestão</h2>
+   {manager&&drafts.length>0&&<section hidden={tab!=='schedule'} className="ti-mural-card ti-v4-feature"><h2>Rascunhos da gestão</h2>
     {drafts.length?drafts.map(draft=><p key={draft.id}><strong>{draft.title} · {monthLabel(draft.period)}</strong>{draft.updatedAt&&<small> · {new Date(draft.updatedAt).toLocaleDateString('pt-BR')}</small>}
      <button type="button" className="ti-v4-secondary-link" onClick={()=>onOpenDraft?.(draft.id)}>Continuar editando</button></p>):<p>Nenhum rascunho salvo.</p>}
    </section>}
-   <section id="mural-v5-notices" className="ti-mural-card ti-mural-notices ti-v4-feature" aria-labelledby="mural-notices-title">
+   <section hidden={tab!=='notices'} id="mural-v5-notices" className="ti-mural-card ti-mural-notices ti-v4-feature" aria-labelledby="mural-notices-title">
     <header className="ti-v4-section-title"><div className="ti-v4-title-left"><Megaphone size={22} aria-hidden="true"/><div><h2 id="mural-notices-title">Comunicados</h2><p>Mensagens publicadas para a sua unidade.</p></div></div><span className="ti-v4-count" aria-label={prioritized.length+' comunicados atuais'}>{prioritized.length}</span></header>
     {loading?<p role="status">Carregando comunicados…</p>:prioritized.length===0?<p className="ti-mural-empty">Nenhum comunicado atual no momento.</p>:<>
      <ul className="ti-v4-notice-list">{visibleNotices.map(item=><li key={item.id} className="ti-v4-notice"><div className="ti-v4-notice-symbol"><Megaphone size={16} aria-hidden="true"/></div><div className="ti-v4-notice-copy"><span className={'ti-v4-notice-priority '+(item.priority||'normal')}>{({normal:'Comunicado',important:'Importante',urgent:'Urgente'})[item.priority||'normal']}</span><strong>{item.title||'Comunicado da unidade'}{!item.read&&<span className="ti-v4-count">Novo</span>}</strong><details><summary>{item.body?.slice(0,140)}{item.body?.length>140?'…':''}</summary><p>{item.body}</p></details><small>{item.publishedByName||'Gestão da unidade'}{item.publishedAt?' · '+new Date(item.publishedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):''}</small>{item.expiresOn&&<small>Válido até {item.expiresOn.split('-').reverse().join('/')}</small>}{!item.read&&<button type="button" className="ti-v4-secondary-link" onClick={()=>markRead(item.id)}>Marcar como lido</button>}{manager&&<button type="button" className="ti-v4-secondary-link" onClick={()=>archiveNotice(item.id)}>Arquivar comunicado</button>}</div></li>)}</ul>

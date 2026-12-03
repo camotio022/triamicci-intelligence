@@ -4,7 +4,7 @@ import './published-roster.css';
 import {restaurantDay,rosterToday} from '../server/schedules/restaurant-today.js';
 const formatDate=date=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 const getWeeks=s=>weeksForMonth(s.period);
-export default function PublishedRoster({schedule,presence={}}){
+export default function PublishedRoster({schedule,presence={},showToday=true}){
  const weeks=useMemo(()=>getWeeks(schedule),[schedule.period]);
  const [weekIndex,setWeekIndex]=useState(()=>{const today=restaurantDay();return weeks.findIndex(days=>days.includes(today))>=0?weeks.findIndex(days=>days.includes(today)):0;});
  const index=Math.min(weekIndex,Math.max(0,weeks.length-1));
@@ -19,7 +19,7 @@ export default function PublishedRoster({schedule,presence={}}){
  React.useEffect(()=>{const refresh=()=>setToday(restaurantDay());const timer=setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}},[]);
  const todayPeople=useMemo(()=>rosterToday(schedule,today),[schedule,today]);
  return <div className="ti-roster" aria-label={'Folgas oficiais '+schedule.period}>
-  {schedule.period===today.slice(0,7)&&<section className="ti-roster-today-summary" aria-label={'Equipe escalada para hoje '+today}>
+  {showToday&&schedule.period===today.slice(0,7)&&<section className="ti-roster-today-summary" aria-label={'Equipe escalada para hoje '+today}>
    <strong>Escalados hoje · {formatDate(today)}</strong>
    <span>Presença registrada e escala são informações diferentes.</span>
    {todayPeople.filter(x=>x.operationalStatus==='scheduled_unconfirmed').length?

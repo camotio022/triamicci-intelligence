@@ -150,7 +150,26 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Quadro de folgas cabe na tela');
      await page.clock.setFixedTime(new Date());
     }
-    if(screen==='Mural'){await page.getByText(/Planejada ontem/).waitFor();assert.equal(await page.getByText('Jornadas declaradas',{exact:true}).count(),1);assert.equal(await page.getByText('0 em trabalho ou intervalo declarado',{exact:true}).count(),1);await page.getByText('Publicar comunicado',{exact:true}).click();await page.getByLabel('Título',{exact:true}).fill('Comunicado de teste');}
+    if(screen==='Mural'){
+     const nav=page.getByRole('navigation',{name:'Navegar no mural'});
+     await page.getByRole('heading',{name:'Equipe de hoje',exact:true}).waitFor();
+     assert.equal(await nav.getByRole('button',{name:'Hoje',exact:true}).getAttribute('aria-pressed'),'true');
+     assert.equal(await page.locator('#mural-v5-production').isVisible(),false);
+     assert.equal(await page.locator('#mural-v5-team').isVisible(),true);
+     await page.getByText('Folgas de hoje',{exact:false}).first().click();
+     await nav.getByRole('button',{name:'Escala mensal',exact:true}).click();
+     assert.equal(await page.locator('#mural-v5-team').isVisible(),false);
+     await page.getByRole('heading',{name:'Escala mensal',exact:true}).waitFor();
+     await nav.getByRole('button',{name:'Produção',exact:true}).click();
+     await page.getByText(/Planejada ontem/).waitFor();
+     await nav.getByRole('button',{name:/Comunicados/}).click();
+     await page.getByText('Publicar comunicado',{exact:true}).click();
+     await page.getByLabel('Título',{exact:true}).fill('Comunicado de teste');
+     await nav.getByRole('button',{name:'Hoje',exact:true}).click();
+     assert.equal(await page.locator('#mural-v5-notices').isVisible(),false);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Mural sem overflow em '+width);
+     if(width===390)await page.screenshot({path:'/tmp/mural-operacional-390.png',fullPage:true});
+    }
     if(screen==='Produção'){await page.getByText(/Planejada ontem/).first().waitFor();if(width===390)await page.screenshot({path:'/tmp/triamicci-production-today-390.png',fullPage:true});await page.getByRole('navigation',{name:'Seções da produção'}).getByRole('button',{name:'Histórico',exact:true}).click();assert.equal(await page.getByText('Produção da semana passada',{exact:true}).isVisible(),false);await page.getByRole('region',{name:'Histórico de produção',exact:true}).getByRole('button',{name:'Todos',exact:true}).click();assert.equal(await page.getByText('Produção da semana passada',{exact:true}).isVisible(),true);const history=page.getByRole('region',{name:'Histórico de produção',exact:true});await history.getByRole('button',{name:'Personalizado',exact:true}).click();const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());await history.getByLabel('De',{exact:true}).fill(today);await history.getByLabel('Até',{exact:true}).fill(today);assert.equal(await page.getByText('Produção da semana passada',{exact:true}).count(),0);await page.getByRole('navigation',{name:'Seções da produção'}).getByRole('button',{name:'Hoje',exact:true}).click();await page.getByRole('button',{name:'Registrar produção',exact:true}).click();await page.getByLabel('Quantidade produzida (un)',{exact:true}).fill('10');
      assert.equal(await page.getByText('1 preparação precisa de revisão',{exact:true}).isVisible(),true);await page.getByRole('navigation',{name:'Seções da produção'}).getByRole('button',{name:'Preparações',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Preparações da unidade'}).isVisible(),true);assert.equal(await page.getByText('Fichas anteriores',{exact:false}).count(),0,'Ficha legada não deve aparecer na interface');assert.equal(await page.getByRole('option',{name:'Criar nova ficha',exact:true}).count(),0);await page.getByRole('navigation',{name:'Seções da produção'}).getByRole('button',{name:'Hoje',exact:true}).click();
      const execution=page;await execution.getByRole('button',{name:'Registrar produção não planejada'}).click();await execution.getByLabel('Preparação para registrar produção',{exact:true}).selectOption('isca-medida');
