@@ -17,7 +17,7 @@ export function evaluateCoverageMonth({plan,people,requirements,policy,leaves=[]
   grouped.get(entry.date).push(entry);
  }
  const effectivePolicy=policyForSchedule(plan,policy);
- const fixed=coveragePlanningRows(fixedResponsibilities({period:plan.period,entries:[...(plan.entries||[]),...leaves],people,policy:effectivePolicy,rates,individualRates}),plan.roster?.coverageDecisions);
+ const fixed=coveragePlanningRows(fixedResponsibilities({period:plan.period,entries:[...(plan.entries||[]),...leaves],people,policy:effectivePolicy,rates,individualRates,proposals:proposals.filter(p=>matchesCoverageRevision(p,plan)||['completed','paid'].includes(p.status))}),plan.roster?.coverageDecisions);
  const days=monthDates(plan.period).map(date=>{
   const entries=grouped.get(date);
   const closed=shiftsOperatingOn(date,effectivePolicy.operatingExceptions).length===0;

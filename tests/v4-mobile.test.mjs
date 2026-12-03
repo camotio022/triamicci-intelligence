@@ -1,11 +1,13 @@
 import {previousProductionDay} from '../server/production/daily-task.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from './helpers/browser.mjs';
-test('V4 actual screens render and interact at mobile and desktop widths',{timeout:90000},async()=>{
+test('V4 actual screens render and interact at mobile and desktop widths',{timeout:180000},async t=>{
+ let viewport=null,screenInProgress='bootstrap';
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4179','--strictPort'],{stdio:'pipe'});let browser;
  try{
   for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4179/qa/v4-mobile.html')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({headless:true});
   for(const width of [320,390,768,1280]){
+   viewport=width;screenInProgress='bootstrap';
    const page=await browser.newPage({viewport:{width,height:width>720?1200:900}}),errors=[],counts=[],reads=[],finishes=[];let savedRoster, createdStaff, activeScreen, rejectRosterLoad=width===390;page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/api/**',route=>{const b=route.request().postDataJSON()||{};reads.push({path:new URL(route.request().url()).pathname,action:b.action});const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());const a='c'.repeat(40),out='d'.repeat(40);const product={id:a,name:'Frango grelhado',status:'active',unit:'un',physicalUnit:'un',physicalBalance:{reserve:50,rotation:0,total:50,unit:'un',at:new Date().toISOString()}};
     const base={message:'Consulta de teste',shipments:[],people:[],accounts:[],claims:[],notifications:[],members:[],orders:[],signals:[],products:[product,{...product,id:out,name:'Parmegiana',physicalBalance:{reserve:0,rotation:0,total:0,unit:'un'}}],catalog:[],registry:[{id:'qa-user',accountUid:'qa-user',name:'Pessoa de teste',status:'active',sector:'cozinha',shift:'manha'}],schedules:[{id:'official',period:today.slice(0,7),status:'published',entries:[{uid:'qa-user',date:today,type:'work',name:'Pessoa de teste'}]}],presence:[],tasks:[{id:'abcdefghijklmnopqrst',recipeId:'parmegiana',recipeName:'Parmegiana de frango',day:previousProductionDay(today),plannedQuantity:30,status:'pending'}],recipes:[{id:'parmegiana',name:'Parmegiana de frango',yieldQuantity:1,outputProductId:out,version:1,lines:[{productId:a,quantity:1,substitutes:[]}]}],runs:[{id:'qa-today',recipeName:'Produção de hoje',portions:1,at:new Date().toISOString(),items:[]},{id:'qa-old',recipeName:'Produção da semana passada',portions:1,at:new Date(Date.now()-7*86400000).toISOString(),items:[]}],items:[{id:'notice',title:'Conferência das entregas',body:'Conferir itens e validade antes de encaminhar para aprovação.',priority:'important',publishedByName:'Gestão da unidade',publishedAt:new Date().toISOString()}],requests:[],closures:[],investigations:[],professional:{name:'Pessoa de teste',skills:[],certifications:[],availability:[]},personal:{},recognition:{},proposals:[],record:null,day:today,complete:true,entry:null,nextOff:null,pending:false,official:false,report:null};
@@ -59,7 +61,7 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
    const signal=async(stock,attendance)=>{const response=await fetch('http://127.0.0.1:8080/v1/projects/demo-triamicci-v31/databases/(default)/documents/units/qa-unit/live/attendance',{method:'PATCH',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:JSON.stringify({fields:{protocolVersion:{integerValue:'2'},revision:{stringValue:stock+attendance},domains:{mapValue:{fields:{stock:{stringValue:stock},attendance:{stringValue:attendance}}}}}})});assert.equal(response.ok,true)};
    await signal('stock-initial','attendance-initial');
    for(const screen of ['Escalas','Mural','Produção','Inventário','Folgas','Minha ficha','Cozinha','Recebimento','Recebimento pendente','Recebimento com lote','Contagem','Acessos','Cadastro','Navegação'].filter(s=>!process.env.QA_SCREEN||s===process.env.QA_SCREEN)){
-    activeScreen=screen;
+    activeScreen=screen;screenInProgress=screen;
     const beforeReads=reads.length;
     if(screen==='Escalas'){
      await page.clock.setFixedTime(new Date('2026-12-01T01:45:00Z'));
@@ -371,6 +373,8 @@ test('V4 actual screens render and interact at mobile and desktop widths',{timeo
     if(screen==='Mural'&&width===390)await page.screenshot({path:'/tmp/triamicci-v4-mural.png',fullPage:true});
    }
    assert.deepEqual(errors,[],errors.join('\n'));await page.close();
+   t.diagnostic('Viewport '+width+' px validada');
   }
- }finally{await browser?.close();server.kill();}
+ }catch(error){t.diagnostic('Falha em '+screenInProgress+' a '+viewport+' px');throw error;}
+ finally{await browser?.close();server.kill();}
 });

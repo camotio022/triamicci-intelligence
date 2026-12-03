@@ -5,7 +5,7 @@ import {operatingExceptionsForMonth} from './operating-days.js';
 import {recurringCoverageForecast,recurringJourneyIssues} from './recurring-coverage.js';
 import {essentialCoverageIssues} from './essential-coverage.js';
 
-export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],policy={},rates={},individualRates={},today}){
+export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],policy={},rates={},individualRates={},today,proposals=[]}){
  const period=plan.period;
  const active=people.filter(p=>p.status==='active');
  const inherited=carryFiveTwoRoster(period,plans,active);
@@ -16,7 +16,7 @@ export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],pol
  const reconcile=next=>reconcileFiveTwo({period,members:active,roster:next,plans,approvedLeaves,timeOffExceptions});
  const resolved=reconcile(roster);
  const input={period,entries:resolved.entries,people:active,plans,policy,rates,individualRates,today};
- const fixed=coveragePlanningRows(fixedResponsibilities(input).filter(r=>r.date>=today),roster.coverageDecisions);
+ const fixed=coveragePlanningRows(fixedResponsibilities({...input,proposals:proposals.filter(p=>p.planRevision===plan.revision||['completed','paid'].includes(p.status))}).filter(r=>r.date>=today),roster.coverageDecisions);
  const dismissed=new Set(fixed.filter(r=>r.planningState==='dismissed').map(coverageIdentity));
  const rows=recurringCoverageForecast(input).filter(r=>!dismissed.has(coverageIdentity(r)));
  const issues=recurringJourneyIssues({...input,roster});
@@ -36,6 +36,6 @@ export function recurringDraftImpact({plan,people,plans=[],approvedLeaves=[],pol
  if(!canApply&&eligible.length)diagnostics.push('Revise as jornadas já planejadas ou os conflitos entre regras antes de aplicar o conjunto.');
  const essential=entries=>essentialCoverageIssues({period,entries,people:active,operatingExceptions:policy.operatingExceptions}).filter(i=>i.slice(0,10)>=today);
  const before=essential(resolved.entries),after=canApply?essential(projected.entries):before;
- return {rows,fixed,financial:coverageFinancialSummary(fixed),issues,diagnostics,canApply,counts:{eligible:eligible.length,extraReview:rows.filter(r=>r.state==='extra_review').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
+ return {rows,fixed,financial:coverageFinancialSummary(fixed,proposals,plan.revision),issues,diagnostics,canApply,counts:{eligible:eligible.length,extraReview:rows.filter(r=>r.state==='extra_review').length,blocked:rows.filter(r=>r.state==='blocked').length,scheduled:rows.filter(r=>r.state==='scheduled').length,covered:rows.filter(r=>r.state==='covered').length},
   essential:{before:before.length,after:after.length,resolved:before.filter(i=>!after.includes(i)),newIssues:after.filter(i=>!before.includes(i))}};
 }

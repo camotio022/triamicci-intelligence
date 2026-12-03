@@ -219,13 +219,14 @@ export default async function handler(req,res){
    const record=plan.data();
    if(!plan.exists||record.archivedAt||record.status!=='draft'||!record.roster)return send(res,409,'Abra um rascunho 5×2 editável para revisar as coberturas.');
    const period=record.period;
-   const [registry,staff,policy,rateSnap,requests,plansSnap]=await Promise.all([
+   const [registry,staff,policy,rateSnap,requests,plansSnap,monthlyProposals]=await Promise.all([
     unit.collection('configuration').doc('staffRegistry').get(),unit.collection('staffRegistry').limit(201).get(),policyRef.get(),settings.get(),
-    unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501).get(),unit.collection('schedules').limit(121).get()
+    unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501).get(),unit.collection('schedules').limit(121).get(),
+    proposals.where('planId','==',planId).limit(301).get()
    ]);
-   if(staff.size>200||requests.size>500||plansSnap.size>120)throw Error('ASSESSMENT_LIMIT');
+   if(staff.size>200||requests.size>500||plansSnap.size>120||monthlyProposals.size>300)throw Error('ASSESSMENT_LIMIT');
    if(registry.data()?.active!==true)return send(res,409,'Ative o Cadastro Mestre para conferir a previsão com a equipe profissional.');
-   const impact=recurringDraftImpact({plan:record,people:staff.docs.map(staffPerson),plans:plansSnap.docs.map(d=>d.data()),approvedLeaves:requests.docs.map(d=>d.data()).filter(r=>r.status==='approved'),policy:policy.data()?.operationalPolicy||{},rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{},today:restaurantDay()});
+   const impact=recurringDraftImpact({plan:record,proposals:monthlyProposals.docs.map(doc=>({id:doc.id,...doc.data()})),people:staff.docs.map(staffPerson),plans:plansSnap.docs.map(d=>d.data()),approvedLeaves:requests.docs.map(d=>d.data()).filter(r=>r.status==='approved'),policy:policy.data()?.operationalPolicy||{},rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{},today:restaurantDay()});
    return send(res,200,'Impacto calculado sem alterar o rascunho.',{impact});
   }
   if(action==='assessMonth'){

@@ -2,6 +2,11 @@ import {coverageNeedIdentity} from './coverage-contract.js';
 
 // Public operational projection, not a payroll or attendance record.
 const statuses=new Set(['approved','completed','paid']);
+const time=value=>{
+ if(typeof value?.toMillis==='function')return value.toMillis();
+ if(value instanceof Date)return value.getTime();
+ return typeof value==='string'?Date.parse(value):NaN;
+};
 const clock=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
 export function publishedCoverages(plan,proposals=[],alerts=[],names=new Map()){
  if(plan.status!=='published'||plan.archivedAt)return {coverageAssignments:[],openCoverage:[]};
@@ -9,6 +14,11 @@ export function publishedCoverages(plan,proposals=[],alerts=[],names=new Map()){
  for(const p of proposals){
   if(!p.operational||!statuses.has(p.status)||p.planId!==plan.id||p.planRevision!==plan.revision||!p.legalReviewConfirmed||!p.consentVerified||!p.id||!p.staffId||!p.date?.startsWith(plan.period+'-')||!clock(p.second?.start)||!clock(p.second?.end)||p.second.start>=p.second.end)continue;
   const frozen=(plan.coverageReinforcements||[]).find(r=>r.id===p.id);
+  // Pre-publication external approvals are displayed only if revalidated when
+  // the roster was published. Later approvals have their own live validation.
+  const publishedTime=time(plan.publishedAt),decisionTime=time(p.decidedAt);
+  if(p.external===true&&Number.isFinite(publishedTime)&&!frozen&&
+   (!Number.isFinite(decisionTime)||decisionTime<publishedTime))continue;
   const absentId=p.absentId||frozen?.absentId||null;
   const absent=absentId&&(plan.entries||[]).find(e=>e.uid===absentId&&e.date===p.date&&['off','monthly_sunday','leave'].includes(e.type));
   unique.set(p.id,{id:p.id,date:p.date,staffId:p.staffId,name:names.get(p.staffId)||p.name||'Colaborador',absentId:absent?absentId:null,coverageId:absent?coverageNeedIdentity({date:p.date,absentId}):null,absentName:absent?(names.get(absentId)||absent.name||'Colaborador'):null,shift:p.shift,sector:p.sector,status:p.status,...(p.external===true?{external:true}:{}),
