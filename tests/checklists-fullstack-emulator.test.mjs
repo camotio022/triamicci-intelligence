@@ -39,7 +39,9 @@ test('checklist completo: navegador → API real → Firestore/Storage → outra
   await manager.getByRole('region',{name:'Item 3',exact:true}).getByLabel('O que conferir',{exact:true}).fill('Item que a unidade decidiu excluir');
   await manager.getByRole('button',{name:'Excluir item 3',exact:true}).click();
   await manager.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
-  await manager.getByRole('button',{name:'Publicar checklist',exact:true}).click();
+  await manager.getByRole('button',{name:'Revisar publicação',exact:true}).click();
+    await manager.getByRole('alertdialog',{name:'Revisar publicação',exact:true}).getByRole('button',{name:'Publicar checklist',exact:true}).click();
+    await manager.getByText('Checklist publicado.',{exact:true}).waitFor();
   await manager.getByRole('heading',{name:'Modelos da unidade',exact:true}).waitFor();
   const models=await unit.collection('checklistTemplates').get();assert.equal(models.size,1);assert.equal(models.docs[0].data().published.name,'Checklist integrado de teste');assert.deepEqual(models.docs[0].data().published.items.map(i=>i.photoRequired),[true,false]);
   await manager.getByRole('button',{name:'Hoje',exact:true}).click();
@@ -66,6 +68,9 @@ test('checklist completo: navegador → API real → Firestore/Storage → outra
   const photos=await unit.collection('checklistPhotos').get();assert.equal(photos.size,1);const photo=photos.docs[0].data();assert.equal(photo.attached,true);assert.equal(photo.status,'ready');assert.equal((await photoBucket().file(photo.path).exists())[0],true);
   await manager.getByRole('button',{name:'Ver conferência',exact:true}).waitFor();
   await manager.getByRole('button',{name:'Ver conferência',exact:true}).click();
+  await manager.getByRole('heading',{name:'Conferência integrada com foto',exact:true}).waitFor();
+  const itemIndex=manager.getByRole('button',{name:'Ver todos os itens',exact:true});
+  if(await itemIndex.isVisible())await itemIndex.click();
   await manager.getByRole('button',{name:'Item 1: Conferência integrada com foto',exact:true}).click();
   await manager.getByRole('button',{name:'Ampliar evidência da conferência'}).click();
   await manager.getByRole('dialog',{name:'Visualizar evidência'}).waitFor();

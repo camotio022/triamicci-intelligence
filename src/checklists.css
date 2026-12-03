@@ -183,3 +183,80 @@
 .ti-checklists .ti-history-card{box-shadow:none}
 .ti-checklists .ti-history-expanded{min-width:0}
 @media(max-width:600px){.ti-checklists .ti-history-toolbar{gap:7px}.ti-checklists .ti-history-card{border-radius:12px}}
+
+/* Lote 03: use the application's existing shell and keep module navigation in the page. */
+.ti-check-heading{background:#fff;border:1px solid #e0e4ec;border-inline-start:3px solid var(--check-red);border-radius:14px;padding:12px 16px;margin:0}
+.ti-check-heading small{color:var(--check-red)}
+.ti-check-heading p{margin:4px 0 0}
+.ti-check-tabs{width:max-content;max-width:100%;box-sizing:border-box;gap:6px;background:none;border:0;padding:0;margin:11px 0 13px}
+.ti-check-tabs button{flex:0 1 auto;background:#fff;border:1px solid #dce3ec;min-height:42px;padding:7px 13px}
+.ti-check-tabs button.selected{background:#fbecec;color:#9e1718;border-color:#edc9ca;box-shadow:none}
+.ti-check-day{margin:0 0 5px;font-size:12px}
+.ti-check-dashboard-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.ti-check-dashboard-counts>div{display:flex;flex-direction:column-reverse;align-items:flex-start;justify-content:space-between;min-width:0;padding:9px 12px;background:#fff;border:1px solid #e0e4ec;border-radius:10px}
+.ti-check-dashboard-counts dt{color:#55657b;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+.ti-check-dashboard-counts dd{font-size:20px;font-weight:800;color:var(--check-red);margin:0 0 3px;line-height:1.2}
+.ti-check-dashboard-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.ti-check-dashboard-groups:has(>.ti-check-day-group:only-child){grid-template-columns:minmax(0,1fr)}
+.ti-check-day-group{min-width:0;padding:13px;background:#fff;border:1px solid #e0e4ec;border-radius:14px}
+.ti-check-day-group-completed{grid-column:1/-1}
+.ti-check-day-group>h2{font-size:16px;margin:0 0 9px}
+.ti-check-day-cards{display:grid;gap:8px}
+.ti-check-day-group-completed .ti-check-day-cards,.ti-check-day-group:only-child .ti-check-day-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.ti-check-day-cards>.ti-check-card{background:#fafbfd;box-shadow:none;padding:12px}
+.ti-check-day-cards .ti-check-card-top{align-items:flex-start;margin-bottom:5px}
+.ti-check-day-cards .ti-check-card-top h3{font-size:15px;margin:2px 0}
+.ti-check-day-cards .ti-check-pill{white-space:normal;flex:none;max-width:49%;line-height:1.2}
+.ti-check-day-card-meta{display:flex;flex-wrap:wrap;gap:5px 8px;margin:0 0 5px}
+.ti-check-due,.ti-check-critical-count{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;background:#edf1f5;font-size:11px;font-weight:700;color:#475b72;line-height:1.2}
+.ti-check-due.is-late{background:#fff0d7;color:#834709}
+.ti-check-critical-count{background:#fff0ee;color:#a11721}
+.ti-check-day-group-attention button.ti-check-card-action{background:var(--check-red);color:#fff;border-color:var(--check-red)}
+.ti-check-day-group-attention button.ti-check-card-action:hover{background:#941315}
+
+.ti-check-execution{max-width:none}
+.ti-check-execution>button:first-child{min-height:42px;padding:7px 11px;font-size:13px}
+.ti-check-execution-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 12px}
+.ti-check-execution-header h2{margin:1px 0;font-size:22px}
+.ti-check-execution-header p{margin:3px 0;color:var(--check-muted);font-size:13px}
+.ti-check-execution-header small{font-size:10px;font-weight:750;color:var(--check-red);letter-spacing:.075em}
+.ti-checklists .ti-check-item-toggle{display:none}
+.ti-check-execution-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+.ti-check-item h3:focus{outline:none}
+.ti-check-item-evidence{border:1px solid #e0e4ec;background:#f8fafc;border-radius:12px;padding:9px 11px;margin:0 0 8px}
+.ti-check-item-evidence p{margin:3px 0 0}
+.ti-check-item-evidence .ti-check-camera{padding-bottom:0}
+.ti-check-badges .ti-check-photo-required{background:#fff1d9;color:#854b0e}
+.ti-check-step-actions{display:flex;gap:7px;margin-top:9px}
+.ti-check-step-actions .ti-check-confirm{width:auto;flex:1;margin:0}
+.ti-check-item button.ti-check-reload{font-size:12px;width:auto;margin-top:8px;min-height:40px}
+.ti-check-item-index nav{display:grid;gap:6px}
+.ti-check-item-index nav button{display:flex;justify-content:flex-start;text-align:left;background:#fff;color:var(--check-text);border-color:#e4e9ef;font-size:13px;border-radius:9px;min-height:44px;padding:7px 9px}
+.ti-check-item-index nav button[aria-current="step"]{background:#fff5f5;border-color:#edc9ca;color:var(--check-red)}
+.ti-check-index-number{display:grid;place-items:center;flex:0 0 29px;height:29px;border-radius:7px;background:#edf1f5;color:#475b72;font-size:11px}
+.ti-check-item-index nav button>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.ti-check-management-layout.has-editor{display:grid;grid-template-columns:minmax(250px,.82fr) minmax(0,1.2fr);align-items:start;gap:12px}
+.ti-check-management-layout.has-editor .ti-check-model-grid{grid-template-columns:minmax(0,1fr)}
+.ti-check-management-layout .ti-check-storage{margin-top:12px}
+.ti-check-management-layout .ti-check-editor{width:100%;max-width:none;box-sizing:border-box;margin:0}
+.ti-check-editor-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ti-check-editor-header small{font-size:10px;font-weight:750;color:#814609;letter-spacing:.075em}
+.ti-check-editor-header button{min-height:42px;padding:7px 9px;font-size:12px}
+@media(max-width:760px){
+ .ti-check-execution-layout,.ti-check-management-layout.has-editor{grid-template-columns:minmax(0,1fr)}
+ .ti-check-management-layout.has-editor .ti-check-management-models{display:none}
+ .ti-check-item-index{display:none}
+ .ti-check-item-index.is-open{display:block;grid-row:1}
+ .ti-checklists .ti-check-item-toggle{display:inline-flex;padding:7px 9px;min-height:44px;flex:none;font-size:12px}
+}
+@media(max-width:640px){
+ .ti-check-dashboard-groups{grid-template-columns:minmax(0,1fr);gap:8px}
+ .ti-check-dashboard-counts>div{padding:7px 8px}
+ .ti-check-dashboard-counts dt{font-size:11px}
+ .ti-check-dashboard-counts dd{font-size:17px}
+ .ti-check-day-group{padding:10px}
+ .ti-check-day-cards .ti-check-card-action{min-height:44px!important}
+ .ti-check-execution-header{align-items:flex-start;flex-direction:column}
+ .ti-check-execution-header h2{font-size:20px}
+ .ti-check-step-actions .ti-check-confirm{position:static;box-shadow:none}
+}
