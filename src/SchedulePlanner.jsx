@@ -5,9 +5,10 @@ import {apiFetch} from './api-fetch.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {sessionAuth as auth} from './firebase.js';import {monthDates} from '../server/schedules/rules.js';import {useFeedback} from './FeedbackProvider.jsx';import './operations-planning.css';import './notifications.css';
-import {restaurantDay} from '../server/schedules/restaurant-today.js';
+import {canManagePublishedSchedule,publishedSchedulePhase,restaurantDay} from '../server/schedules/restaurant-today.js';
 import {carryFiveTwoRoster,reconcileDraftStaff,inheritBoundaryPairs,reconcileFiveTwo,fiveTwoWeeks,shiftScheduleDate} from '../server/schedules/five-two.js';
 import RosterBoard from './RosterBoard.jsx';
+import PublishedRoster from './PublishedRoster.jsx';
 import ScheduleWeekFocus,{ScheduleFocusHeader} from './ScheduleWeekFocus.jsx';
 import {ChevronDown,SlidersHorizontal} from 'lucide-react';
 import './schedule-workspace.css';
@@ -33,7 +34,11 @@ async function membersApi(){
  const people=sd.activated?registry.map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,professional:{sector:p.sector,shift:p.shift,availability:p.availability||[],jobTitle:p.jobTitle,skills:p.skills||[],certifications:p.certifications||[]},fixedWeekday:p.fixedWeekday,sundayFixedWeekday:p.sundayFixedWeekday,registry:true})):(await call('profiles')).members||[];
  return {activated:!!sd.activated,registeredCount:registry.length,people};
 }
-const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
+const labels={draft:'Rascunho',in_review:'Em análise',approved:'Aprovada',published:'Publicada',withdrawn:'Retirada do Mural',superseded:'Substituída',work:'Trabalho',off:'Folga',leave:'Ausência',monthly_sunday:'Domingo mensal'};
+function scheduleLabel(plan,today){
+ const phase=publishedSchedulePhase(plan,today);
+ return phase==='ended'?'Encerrada':phase==='upcoming'?'Publicação futura':labels[plan.status]||plan.status;
+}
 export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const {notify}=useFeedback(),[plans,setPlans]=useState([]),[people,setPeople]=useState([]),[selected,setSelected]=useState(''),[title,setTitle]=useState('Escala da equipe'),[period,setPeriod]=useState(restaurantDay().slice(0,7)),[entries,setEntries]=useState([]);
@@ -45,13 +50,13 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const hasUnsaved=rosterDirty||titleDirty;
  const [scheduleView,setScheduleView]=useState('active');
  const [editorVisited,setEditorVisited]=useState(Boolean(initialPlanId));
- const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState('');
+ const [withdrawTarget,setWithdrawTarget]=useState(null),[withdrawReason,setWithdrawReason]=useState(''),[withdrawHistory,setWithdrawHistory]=useState(false);
  const [approvedLeaves,setApprovedLeaves]=useState([]);
  const [registryState,setRegistryState]=useState({activated:false,registeredCount:0});
  const [loaded,setLoaded]=useState(false);
  const [today,setToday]=useState(()=>restaurantDay());
  const currentMonth=today.slice(0,7);
- useEffect(()=>{const interval=setInterval(()=>setToday(restaurantDay()),60000);return()=>clearInterval(interval)},[]);
+ useEffect(()=>{const tick=()=>setToday(restaurantDay());const interval=setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(interval);document.removeEventListener('visibilitychange',tick);}},[]);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const allowed=MANAGEMENT_ROLES.includes(membership.role);
  const refresh=useCallback(async(silent=false)=>{if(!silent)setLoading(true);setError('');try{const [p,m,l,c]=await Promise.all([call('list'),membersApi(),call('leaveList'),coverageApi()]);setCoverageRules(c.requirements||[]);setCoveragePolicy(c.operationalPolicy||{});setCoverageRates({rates:c.configuredRates||{},individualRates:c.individualRates||{}});setApprovedLeaves((l.requests||[]).filter(x=>x.status==='approved'));setPlans(p.schedules||[]);setRegistryState({activated:m.activated,registeredCount:m.registeredCount});setPeople(m.people.filter(x=>x.status==='active'));setLoaded(true)}catch(e){setError(e.message)}finally{setLoading(false)}},[]);
@@ -73,12 +78,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   return reconcileFiveTwo({period,members:people,roster:next,plans,approvedLeaves,timeOffExceptions:operatingExceptionsForMonth(period,coveragePolicy.timeOffExceptions),dates:extendedDates});
  },[validMonth,period,people,plans,approvedLeaves,coveragePolicy.timeOffExceptions]);
  const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
- const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
+ const boardEntries=chosen&&chosen.status!=='draft'?entries:resolved.entries;
  const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
  const open=async p=>{
   if(hasUnsaved&&!await askConfirmation('Abrir outra escala e descartar as alterações deste rascunho?'))return;
   setSelected(p.id);setDraftRevision(p.revision);setTitle(p.title);setPeriod(p.period);setEntries(p.entries||[]);
-  setBoard(p.roster);setError('');
+  setBoard(p.roster||emptyRoster);setError('');
  };
  const resumed=useRef(null);
  useEffect(()=>{
@@ -132,13 +137,21 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const critical=essentialCoverageIssues({period,entries:boardEntries,people,operatingExceptions:effectivePolicy.operatingExceptions,reinforcements});
  const revise=async p=>{if(!p.roster)return;if(hasUnsaved&&!await askConfirmation('Descartar alterações do rascunho atual?'))return;reset(p.period);setTitle(p.title);setRoster(p.roster);setRosterDirty(true);setTitleDirty(true);setScheduleView('active');};
  const archivedPlans=plans.filter(p=>p.archivedAt);
- const activePlans=plans.filter(p=>p.period>=currentMonth&&p.roster&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status));
- const historical=plans.filter(p=>!p.archivedAt&&(p.status==='withdrawn'||p.status==='superseded'||!p.roster&&p.status==='published'||p.roster&&p.period<currentMonth));
+ const activePlans=plans.filter(p=>p.period>=currentMonth&&!p.archivedAt&&!['withdrawn','superseded'].includes(p.status)&&(p.roster||canManagePublishedSchedule(p,today)));
+ const historical=plans.filter(p=>!p.archivedAt&&(['withdrawn','superseded'].includes(p.status)||publishedSchedulePhase(p,today)==='ended'||p.roster&&p.period<currentMonth));
+ const openPublication=canManagePublishedSchedule(chosen,today);
+ const endedPublication=publishedSchedulePhase(chosen,today)==='ended';
+ const mayWithdraw=(target,day)=>canManagePublishedSchedule(target,day)||(withdrawHistory&&publishedSchedulePhase(target,day)==='ended');
+ const visibleWithdraw=mayWithdraw(withdrawTarget,today)?withdrawTarget:null;
  const withdraw=async()=>{
-  if(busy||!withdrawTarget||withdrawReason.trim().length<8)return;
+  if(busy||!mayWithdraw(withdrawTarget,restaurantDay())||withdrawReason.trim().length<8)return;
   setBusy(true);try{const result=await call('withdrawPublication',{id:withdrawTarget.id,reason:withdrawReason.trim()});notify(result.message,'success');if(selected===withdrawTarget.id)reset();setWithdrawTarget(null);setWithdrawReason('');await refresh(true)}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}
  };
- const requestWithdrawal=p=>{setWithdrawTarget(p);setWithdrawReason('');};
+ const requestWithdrawal=(p,fromHistory=false)=>{
+  const day=restaurantDay();
+  if(!canManagePublishedSchedule(p,day)&&!(fromHistory&&publishedSchedulePhase(p,day)==='ended'))return;
+  setWithdrawHistory(fromHistory);setWithdrawTarget(p);setWithdrawReason('');
+ };
  const changeArchive=async(p,action)=>{
   if(busy)return;
   if(action==='scheduleArchive'&&!await askConfirmation('Mover esta escala para a lixeira? O histórico será preservado e a escala poderá ser restaurada.'))return;
@@ -158,11 +171,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   {chosen?.status==='in_review'&&<button disabled={busy} type="button" onClick={()=>transition('approve')}>Aprovar escala</button>}
   {chosen?.status==='approved'&&<button disabled={busy||(reviewEnabled&&!reinforcementReview&&!reinforcementError)} type="button" onClick={()=>transition('publish')}>Publicar no Mural</button>}
   {['in_review','approved'].includes(chosen?.status)&&<button disabled={busy} type="button" onClick={()=>transition('returnDraft')}>Devolver ao rascunho</button>}
-  {chosen?.status==='published'&&<><p role="status">Esta versão está publicada.{chosen.coveragePending?.length>0?' Havia '+chosen.coveragePending.length+' necessidades de cobertura abertas na publicação.':''}</p><button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button><button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
+  {endedPublication&&<p role="status">Escala encerrada. Os lançamentos e as jornadas deste mês ficam no histórico.</p>}
+  {openPublication&&<><p role="status">Esta versão está publicada.{chosen.coveragePending?.length>0?' Havia '+chosen.coveragePending.length+' necessidades de cobertura abertas na publicação.':''}</p>{chosen.roster&&<button type="button" disabled={busy} onClick={()=>revise(chosen)}>Criar revisão</button>}<button type="button" disabled={busy} onClick={()=>requestWithdrawal(chosen)}>Retirar do Mural</button></>}
  </div>;
  const canPlan=(!chosen||chosen.status==='draft')&&!chosen?.archivedAt;
  const canSave=!resolved.conflicts.length&&people.length>0&&(!registryState.registeredCount||registryState.activated);
- const coverageForDate=chosen&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null;
+ const coverageForDate=chosen&&!endedPublication&&!hasUnsaved&&!chosen.archivedAt&&onOpenCoverage?(date=>onOpenCoverage({date,planId:chosen.id})):null;
  const jumpEditor=(id)=>{
   const target=document.getElementById(id);
   if(!target)return;
@@ -171,7 +185,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   heading.focus({preventScroll:true});
   target.scrollIntoView({block:'start'});
  };
- const weekStatus=chosen?(labels[chosen.status]||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
+ const weekStatus=chosen?(scheduleLabel(chosen,today)||'Escala')+' · v'+(draftRevision||chosen.revision):'Novo rascunho';
  return <section className="ti-roster-planner ti-schedule-workspace tif-planner" data-unsaved-navigation={hasUnsaved||undefined}>
  <ScheduleFocusHeader status={weekStatus} onPlan={()=>jumpEditor('tif-editor')}/>
  {validMonth&&<ScheduleWeekFocus key={'focus-'+period} period={period} currentMonth={currentMonth} today={today} plan={chosen}
@@ -187,13 +201,13 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
    <button type="button" onClick={()=>jumpEditor('tif-editor-journeys')}>Jornadas</button>
   </nav>
   <div className="sw-header-actions"><button type="button" disabled={busy} onClick={()=>startNew()} aria-label="Nova escala">＋ <span>Nova escala</span></button><button type="button" onClick={()=>{const el=document.getElementById('sw-library');if(el){el.open=true;el.scrollIntoView({block:'start'});}}}>Escalas salvas</button><button type="button" onClick={()=>window.print()}>Imprimir semana / PDF</button></div>
- {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
+ {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(scheduleLabel(chosen,today)):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
  {validMonth&&<section className="tif-editor-roster" id="tif-editor-roster" tabIndex={-1} aria-label="Editar quadro de folgas"><RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}
-  saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?labels[chosen.status]||chosen.status:null}
+  saved={Boolean(draftRevision)&&!hasUnsaved} status={chosen?.status&&chosen.status!=='draft'?scheduleLabel(chosen,today):null}
   changePeriod={startNew} onUndo={undoRoster} canUndo={undoHistory.length>0}
   loadPending={!loaded&&loading} loadError={!loaded?error:''} retryLoad={()=>refresh()} onOpenCoverage={coverageForDate}/></section>}
  {reinforcementError&&reviewEnabled&&<p role="status">Não foi possível revalidar os reforços. Nenhuma previsão adicional foi creditada. {reinforcementError}</p>}
@@ -215,18 +229,30 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  <div className="ti-planning-heading"><button type="button" onClick={()=>refresh()} disabled={busy||loading}>Atualizar</button><button type="button" disabled={busy} onClick={()=>startNew()}>Nova escala</button></div>
  <div className="ti-notification-tabs" role="group" aria-label="Lista de escalas"><button type="button" className={scheduleView==='active'?'selected':''} aria-pressed={scheduleView==='active'} onClick={()=>setScheduleView('active')}>Ativas ({activePlans.length})</button><button type="button" className={scheduleView==='trash'?'selected':''} aria-pressed={scheduleView==='trash'} onClick={()=>setScheduleView('trash')}>Lixeira ({archivedPlans.length})</button></div>
  {loading?<p>Carregando...</p>:(scheduleView==='active'?activePlans:archivedPlans).length?(scheduleView==='active'?activePlans:archivedPlans).map(x=><div key={x.id} className="ti-schedule-list-item">
-  <button type="button" className={'ti-planning-row'+(selected===x.id?' selected':'')} onClick={()=>open(x)}><strong>{x.title}</strong><span>{x.period} · {labels[x.status]||x.status} · v{x.revision}</span></button>
-  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>x.status==='published'?requestWithdrawal(x):changeArchive(x,'scheduleArchive')}>{x.status==='published'?'Retirar do Mural':'Excluir'}</button>}
+  <button type="button" className={'ti-planning-row'+(selected===x.id?' selected':'')} onClick={()=>open(x)}><strong>{x.title}</strong><span>{x.period} · {scheduleLabel(x,today)} · v{x.revision}</span></button>
+  {scheduleView==='trash'?<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>changeArchive(x,'scheduleRestore')}>Restaurar</button>:<button type="button" disabled={busy} className="ti-schedule-recycle-action" onClick={()=>canManagePublishedSchedule(x,today)?requestWithdrawal(x):changeArchive(x,'scheduleArchive')}>{canManagePublishedSchedule(x,today)?'Retirar do Mural':'Excluir'}</button>}
  </div>):<p>{scheduleView==='trash'?'Nenhuma escala na lixeira.':'Nenhuma escala cadastrada.'}</p>}
  </details>
  {historical.length>0&&<details className="ti-planning-card ti-roster-record"><summary>Histórico de escalas ({historical.length})</summary>
-  {historical.map(item=><div key={item.id} className="ti-schedule-list-item"><p><strong>{item.title}</strong> · {item.period} · {item.status==='withdrawn'?'Retirada do Mural':item.status==='superseded'?'Substituída':labels[item.status]||item.status}</p><button type="button" disabled={busy} onClick={()=>item.status==='published'?requestWithdrawal(item):changeArchive(item,'scheduleArchive')}>{item.status==='published'?'Retirar do Mural':'Mover para a lixeira'}</button></div>)}
+  {historical.map(item=>{
+   const ended=publishedSchedulePhase(item,today)==='ended';
+   return <div key={item.id} className="ti-schedule-list-item">
+    <p><strong>{item.title}</strong> · {item.period} · {scheduleLabel(item,today)}</p>
+    {ended?<div>
+     <details className="ti-roster-details"><summary>Consultar escala encerrada</summary><PublishedRoster schedule={item} today={today} showToday={false}/></details>
+     <details className="ti-roster-details"><summary>Administrar registro histórico</summary><p>A virada do mês não retira a publicação. Uma retirada manual altera qual escala é oficial no histórico.</p>
+      <button type="button" disabled={busy} onClick={()=>requestWithdrawal(item,true)}>Retirar publicação histórica</button>
+     </details>
+    </div>
+     :<button type="button" disabled={busy} onClick={()=>changeArchive(item,'scheduleArchive')}>Mover para a lixeira</button>}
+   </div>;
+  })}
  </details>}
  </div>
   </div>}
  </details>
  {error&&loaded&&<p role="alert" className="team-error">{error}</p>}
-  {withdrawTarget&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>Retirar do Mural</h2><p>{withdrawTarget.title} · {withdrawTarget.period}. A equipe deixará de ver esta escala oficial; o histórico será preservado.</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
+  {visibleWithdraw&&<section className="ti-planning-card" role="region" aria-label="Retirar publicação"><h2>{withdrawHistory?'Retirar publicação histórica':'Retirar do Mural'}</h2><p>{visibleWithdraw.title} · {visibleWithdraw.period}. {withdrawHistory?'A escala deixará de ser a referência oficial deste mês encerrado. A retirada será registrada com o motivo.':'A equipe deixará de ver esta escala oficial; o histórico será preservado.'}</p><label>Justificativa<textarea value={withdrawReason} maxLength={400} onChange={e=>setWithdrawReason(e.target.value)}/></label><button type="button" disabled={busy||withdrawReason.trim().length<8} onClick={withdraw}>Confirmar retirada</button><button type="button" disabled={busy} onClick={()=>setWithdrawTarget(null)}>Cancelar</button></section>}
   {confirmationSheet}
  </section>;
 }
