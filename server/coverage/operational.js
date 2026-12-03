@@ -314,11 +314,12 @@ export function wholeTurnAssignment(row,candidate){
  if(b<=a)return null;
  if(!candidate.scheduled)return {first:null,second:{start,end}};
  if(!timed(candidate.hours))return null;
- const first={start:candidate.hours.start,end:candidate.hours.end};
+ const first={start:candidate.hours.start,end:candidate.hours.end,...(candidate.hours.breakStart&&candidate.hours.breakEnd?{breakStart:candidate.hours.breakStart,breakEnd:candidate.hours.breakEnd}:{})};
  const begin=minutes(first.start),stop=minutes(first.end);
  if(stop<=begin)return null;
  if(stop>=a&&stop<b&&begin<=a)return {first,second:{start:first.end,end}};
  if(begin===b)return {first,second:{start,end}};
+ if(begin>a&&begin<b&&stop>=b)return {first,second:{start,end:first.start}};
  return null;
 }
 
