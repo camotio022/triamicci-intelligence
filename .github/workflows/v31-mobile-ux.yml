@@ -24,3 +24,5 @@ jobs:
         run: npm run test:browser
       - name: Verificar a tela Equipe de hoje
         run: node --test tests/team-today-mobile.test.mjs
+      - name: Verificar a consistência visual de Insumos, Jornadas e Recebimento
+        run: node --test --test-concurrency=1 tests/audit-lote01-mobile.test.mjs tests/catalog-audit-mobile.test.mjs tests/journeys-audit-mobile.test.mjs tests/receiving-audit-mobile.test.mjs

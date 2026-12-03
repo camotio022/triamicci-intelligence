@@ -3,10 +3,12 @@ import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {RECEIVING_UNITS,previewStock,previewYields} from '../server/operations/receiving-model.js';
 import {useOperationDay} from './useOperationDay.js';
 import TriamicciHistory from './TriamicciHistory.jsx';
-import {ChevronDown,PackageCheck} from 'lucide-react';
+import {AlertCircle,ChevronDown,PackageCheck,Plus} from 'lucide-react';
+import {recordDay} from './operation-time.js';
 import ConfirmSheet from './ConfirmSheet.jsx';
 import './shipment-receiving-mobile.css';
 import './shipment-receiving-v2.css';
+import './receiving-audit.css';
 import {usesPhysicalLots} from '../server/operations/catalog-identity.js';
 import React,{useEffect,useRef,useState} from 'react';
 import './v3-kitchen.css';
@@ -16,6 +18,7 @@ import {receivingUnit, receivingLineError} from '../server/operations/receiving-
 const blank=()=>({productId:'',commercialQuantity:'',commercialUnit:'kg',stockQuantity:'',location:'reserva',lot:'',expiryDate:''});
 const formatQuantity=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3});
 const formatDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+const formatClock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
 const amount=(value,unit)=>Number.isFinite(value)&&unit?formatQuantity.format(value)+' '+unit:null;
 const locationLabel=area=>({reserva:'Reserva',giro:'Giro'})[area];
 
@@ -32,14 +35,16 @@ function ShipmentLines({lines,details=false}){
  })}</ul>;
 }
 
-function ShipmentCard({record,date,children}){
+function ShipmentCard({record,date,children,compact=false}){
  const lines=record.lines||[], hidden=Math.max(0,lines.length-2);
  const status={pending:'Aguardando aprovação',approved:'Aprovada',rejected:'Recusada'}[record.status];
- return <details className="ti-receipt-card" data-status={record.status}>
+ return <details className={"ti-receipt-card"+(compact?" ti-receipt-compact":"")} data-status={record.status}>
   <summary>
+   {compact?<><div className="rc-card-ident"><strong>{record.supplier||'Fornecedor não informado'}</strong><small>{date} · {lines.length?lines.length+' '+(lines.length===1?'item conferido':'itens conferidos'):'Itens indisponíveis'}</small></div><span className="rc-record-status">{status}</span><span className="rc-record-view">{record.status==='pending'?'Abrir conferência':'Ver detalhes'} <ChevronDown size={12} aria-hidden="true"/></span>{lines.length>0&&<ShipmentLines lines={lines.slice(0,2)}/>}</>:<>
    <div className="ti-receipt-top"><PackageCheck size={19} aria-hidden="true"/><span>{status}</span><ChevronDown className="ti-receipt-chevron" size={18} aria-hidden="true"/></div>
    {lines.length?<ShipmentLines lines={lines.slice(0,2)}/>:<strong>Itens indisponíveis</strong>}
    <div className="ti-receipt-meta"><span>{record.supplier||'Fornecedor não informado'}</span><span>{date}</span>{hidden>0&&<b>+{hidden} {hidden===1?'item':'itens'}</b>}</div>
+   </>}
   </summary>
   <div className="ti-shipment-pending-body ti-receipt-details">
    {lines.length>0&&<ShipmentLines lines={lines} details/>}
@@ -63,10 +68,10 @@ export default function ShipmentReceiving({approvedReceipts=[],products,orders,m
   else if(wasOpen.current)startButton.current?.focus();
   wasOpen.current=showWizard;
  },[showWizard,step]);
- const [hasData,setHasData]=useState(false);
+ const [hasData,setHasData]=useState(false),[lastLoadedAt,setLastLoadedAt]=useState(null),[listError,setListError]=useState('');
  const management=MANAGEMENT_ROLES.includes(membership.role);
- const load=async(more=false)=>{const d=await api('shipmentsList',more&&cursor?{before:cursor}:{});setError('');setShipments(a=>more?[...a,...d.shipments]:d.shipments||[]);setPendingShipments(d.pendingShipments||(d.shipments||[]).filter(s=>s.status==='pending'));setPendingComplete(d.pendingComplete??null);setCursor(d.nextCursor||null);setHasData(true);};
- useUnitLive(membership.unitId,()=>load().catch(e=>{setError(e.message);return false}),{domains:['stock'],refreshKey:membership.role});
+ const load=async(more=false)=>{const d=await api('shipmentsList',more&&cursor?{before:cursor}:{});if(!Array.isArray(d.shipments))throw Error('Resposta incompleta. Não foi possível confirmar as entregas.');setError('');setListError('');if(!more)setLastLoadedAt(new Date());setShipments(a=>more?[...a,...(d.shipments||[])]:d.shipments||[]);setPendingShipments(d.pendingShipments||(d.shipments||[]).filter(s=>s.status==='pending'));setPendingComplete(d.pendingComplete??null);setCursor(d.nextCursor||null);setHasData(true);};
+ useUnitLive(membership.unitId,()=>load().catch(e=>{setListError(e.message);return false}),{domains:['stock'],refreshKey:membership.role});
  const selected=orders.find(o=>o.id===orderId);
  const setLine=(index,values)=>{setError('');setLines(a=>a.map((x,i)=>i===index?{...x,...values}:x));};
  const chooseOrder=id=>{setOrderId(id);const order=orders.find(o=>o.id===id);setSupplier(order?.supplier||'');setLines(order?order.items.filter(l=>l.quantity>(order.received?.[l.productId]||0)).map(l=>({...blank(),productId:l.productId,commercialUnit:l.unit})): [blank()]);};
@@ -85,12 +90,22 @@ export default function ShipmentReceiving({approvedReceipts=[],products,orders,m
    notes:r.notes,inspectedByName:r.actorName||r.recordedBy||'',legacy:true}))
  ].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
  const todayKey=useOperationDay();
- const todaysCount=shipments.filter(s=>new Date(s.createdAt).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'})===todayKey).length;
+ const todaysCount=shipments.filter(s=>recordDay(s.createdAt)===todayKey).length;
+ const countPartial=Boolean(cursor&&shipments.length&&recordDay(shipments.at(-1).createdAt)===todayKey);
+ const start=<button className="ti-shipment-start" ref={startButton} type="button" aria-controls="shipment-wizard" aria-expanded={showWizard} aria-label={showWizard?'Fechar conferência':'＋ Nova conferência'} onClick={()=>{setShowWizard(v=>!v);setError('')}}>{showWizard?'Fechar conferência':<><Plus size={17} aria-hidden="true"/> Nova conferência</>}</button>;
 
- return <section className="v3-page ti-shipment ti-shipment-v2" data-unsaved-navigation={showWizard&&Boolean(orderId||supplier.trim()||notes.trim()||lines.some(line=>line.productId||line.commercialQuantity))}>
-  {!standalone&&<header className="ti-shipment-heading"><h2>Recebimento</h2></header>}
+ return <section className={"v3-page ti-shipment ti-shipment-v2"+(standalone?" rc-dashboard":"")} data-unsaved-navigation={showWizard&&Boolean(orderId||supplier.trim()||notes.trim()||lines.some(line=>line.productId||line.commercialQuantity))}>
+  {standalone?<header className="rc-hero">
+   <div className="rc-hero-top"><div><span className="rc-kicker">OPERAÇÃO{membership.unitName||membership.unitLabel||membership.unitId?' · '+(membership.unitName||membership.unitLabel||membership.unitId):''}</span>
+    <h1>Recebimento de mercadorias</h1><p>Confira a mercadoria e acompanhe o que foi enviado para aprovação.</p></div>{start}</div>
+   <div className="rc-metrics">
+    <span className={hasData&&pending.length?'rc-attention':''}>{hasData?(pendingComplete===false?'Mais de ':'')+pending.length:'—'} aguardando aprovação</span>
+    <span>{hasData?todaysCount+(countPartial?'+':''):'—'} {todaysCount===1&&!countPartial?'entrega hoje':'entregas hoje'}</span>
+    {lastLoadedAt&&<time dateTime={lastLoadedAt.toISOString()}>{listError?'Última consulta válida às ':'Atualizado às '}{formatClock.format(lastLoadedAt)}</time>}
+   </div>
+  </header>:<><header className="ti-shipment-heading"><h2>Recebimento</h2></header>{start}</>}
   {pendingComplete===false&&<p role="alert">Há mais de 200 conferências pendentes. Resolva as primeiras e consulte novamente.</p>}
-  <button className="ti-shipment-start" ref={startButton} type="button" aria-controls="shipment-wizard" aria-expanded={showWizard} onClick={()=>{setShowWizard(v=>!v);setError('')}}>{showWizard?'Fechar conferência':'＋ Nova conferência'}</button>
+  {listError&&<p role="alert" className="v3-error">{listError}{standalone&&hasData?' · Exibindo a última consulta válida.':''}</p>}
   {error&&<p role="alert" className="v3-error">{error}</p>}
   {showWizard&&<div id="shipment-wizard" className="v3-card v3-workflow ti-shipment-wizard"><div className="inventory-list-header"><h3 ref={wizardHeading} tabIndex={-1}>{['Identificar entrega','Conferir itens','Revisar entrega'][step-1]}</h3><span aria-live="polite">Etapa {step} de 3</span></div>
  {step===1&&<form className="v3-form" onSubmit={e=>{e.preventDefault();setStep(2)}}><label>Entrega<select value={orderId} onChange={e=>chooseOrder(e.target.value)}><option value="">Não prevista · informar justificativa</option>{orders.filter(o=>!['received','cancelled'].includes(o.status)).map(o=><option key={o.id} value={o.id}>{o.supplier} · {o.etaDate} · {o.items.length} itens</option>)}</select></label>{selected?<p className="v3-info"><strong>Fornecedor:</strong> {selected.supplier}. {selected.createdAt&&<><strong>Pedido registrado em:</strong> {new Date(selected.createdAt).toLocaleDateString('pt-BR')}. </>}<strong>Entrega prevista:</strong> {selected.etaDate||'sem data informada'}. Confira o que chegou; o pedido já contém os dados de compra.</p>:<label>Fornecedor da entrega não prevista<input required minLength={2} maxLength={100} value={supplier} onChange={e=>setSupplier(e.target.value)}/></label>}<label>{orderId?'Observações da entrega':'Por que a entrega não estava prevista?'}<textarea required={!orderId} minLength={orderId?0:8} maxLength={400} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button type="submit">Conferir itens</button></form>}
@@ -101,17 +116,19 @@ export default function ShipmentReceiving({approvedReceipts=[],products,orders,m
     stockQuantity:Number(l.stockQuantity),stockUnit:product?.profile?.countUnit};
  })}/>{notes&&<p>{notes}</p>}<p className="v3-info">Enviar não altera estoque. A gestão revisará os itens antes da entrada.</p><div className="receiving-actions"><button type="button" onClick={()=>setStep(2)} disabled={busy}>Corrigir itens</button><button type="button" onClick={submit} disabled={busy}>Confirmar e enviar conferência</button></div></section>}
  </div>}
-  <div className="ti-shipment-stats"><div><span>Aguardando aprovação</span><strong>{hasData?pending.length:'—'}</strong></div><div><span>Entregas hoje</span><strong>{hasData?todaysCount:'—'}</strong></div></div>
- <section className="ti-shipment-pending" aria-label="Pendências de aprovação"><div className="ti-shipment-section-heading"><h3>Pendências de aprovação</h3><span aria-label={!hasData?'Pendências ainda não consultadas':undefined}>{hasData?pending.length+' pendente(s)':'—'}</span></div>
- {pending.length===0?<p className="ti-shipment-empty">{hasData?'Nenhuma conferência aguardando aprovação.':'Aguardando uma consulta válida para confirmar as pendências.'}</p>:<div className="ti-shipment-pending-list">{pending.map(item=><ShipmentCard key={item.id} record={item} date={item.createdAt&&Number.isFinite(Date.parse(item.createdAt))?formatDate.format(new Date(item.createdAt)):'Data indisponível'}>{management&&<><label>Justificativa para recusar<textarea minLength={8} maxLength={400} value={reasons[item.id]||''} onChange={e=>setReasons(old=>({...old,[item.id]:e.target.value}))}/></label><div className="receiving-actions"><button type="button" disabled={busy} onClick={()=>askDecision(item,true)}>Revisar e aprovar entrega</button><button type="button" disabled={busy||(reasons[item.id]||'').trim().length<8} onClick={()=>askDecision(item,false)}>Recusar entrega</button></div></>}</ShipmentCard>)}</div>}</section>
- <ConfirmSheet open={!!decision} title={decision?.approved?'Aprovar conferência':'Recusar conferência'} description={decision?.approved?'Confirmar a entrada no estoque de '+decision?.items+' item(ns) da entrega '+decision?.supplier+'? A aprovação altera o saldo físico.':'A entrega '+decision?.supplier+' será recusada sem alterar o estoque. Justificativa: '+(decision?.reason||'')} confirmLabel={decision?.approved?'Aprovar e registrar entrada':'Confirmar recusa'} tone={decision?.approved?'primary':'danger'} busy={busy} error={error} onCancel={()=>{if(!busy)setDecision(null)}} onConfirm={confirmDecision}/>
- <section className="ti-shipment-history" aria-label="Histórico de recebimentos"><TriamicciHistory title="Histórico de recebimentos" records={completed}
+  {!standalone&&<div className="ti-shipment-stats"><div><span>Aguardando aprovação</span><strong>{hasData?pending.length:'—'}</strong></div><div><span>Entregas hoje</span><strong>{hasData?todaysCount:'—'}</strong></div></div>}
+ <div className={standalone?"rc-columns":"rc-embedded-sections"}>
+ <section className="ti-shipment-pending" aria-label="Pendências de aprovação"><div className="ti-shipment-section-heading"><div className="rc-section-title">{standalone&&<span className="rc-section-icon"><AlertCircle size={18} aria-hidden="true"/></span>}<div><h3>Pendências de aprovação</h3>{standalone&&<small>O que precisa de atenção agora.</small>}</div></div>{!standalone&&<span aria-label={!hasData?'Pendências ainda não consultadas':undefined}>{hasData?pending.length+' pendente(s)':'—'}</span>}</div>
+ {pending.length===0?<p className="ti-shipment-empty">{hasData?'Nenhuma conferência aguardando aprovação.':'Aguardando uma consulta válida para confirmar as pendências.'}</p>:<div className="ti-shipment-pending-list">{pending.map(item=><ShipmentCard key={item.id} compact={standalone} record={item} date={item.createdAt&&Number.isFinite(Date.parse(item.createdAt))?formatDate.format(new Date(item.createdAt)):'Data indisponível'}>{management&&<><label>Justificativa para recusar<textarea minLength={8} maxLength={400} value={reasons[item.id]||''} onChange={e=>setReasons(old=>({...old,[item.id]:e.target.value}))}/></label><div className="receiving-actions"><button type="button" disabled={busy} onClick={()=>askDecision(item,true)}>Revisar e aprovar entrega</button><button type="button" disabled={busy||(reasons[item.id]||'').trim().length<8} onClick={()=>askDecision(item,false)}>Recusar entrega</button></div></>}</ShipmentCard>)}</div>}{standalone&&<p className="rc-footnote">O estoque só muda após a aprovação da conferência.</p>}</section>
+ <section className="ti-shipment-history" aria-label="Histórico de recebimentos" data-history-known={hasData}><TriamicciHistory title="Histórico de recebimentos" records={completed}
  getId={r=>r.id} getDate={r=>r.createdAt} getTitle={r=>r.supplier||r.lines?.map(l=>l.productName).join(', ')||'Entrega'}
  getDescription={r=>r.status==='approved'?'Aprovada':'Recusada'}
  getPerson={r=>r.inspectedByName||r.createdByName||''}
  getSearchText={r=>r.lines?.map(line=>[line.productName,line.lot].filter(Boolean).join(' ')).join(' ')}
- renderRecord={(record,date)=><ShipmentCard record={record} date={date}/>}
- loading={!hasData&&!error} empty={hasData?'Nenhuma entrega concluída nesse período.':'Histórico indisponível. Nenhuma ausência de entregas foi confirmada.'}/>
- {cursor&&<button className="ti-shipment-more" type="button" disabled={busy} onClick={()=>load(true).catch(e=>setError(e.message))}>Carregar entregas anteriores</button>}</section>
+ renderRecord={(record,date)=><ShipmentCard compact={standalone} record={record} date={date}/>}
+ loading={!hasData&&!listError} empty={hasData?'Nenhuma entrega concluída nesse período.':'Histórico indisponível. Nenhuma ausência de entregas foi confirmada.'}/>
+ {cursor&&<button className="ti-shipment-more" type="button" disabled={busy} onClick={()=>load(true).catch(e=>setListError(e.message))}>Carregar entregas anteriores</button>}</section>
+ </div>
+ <ConfirmSheet open={!!decision} title={decision?.approved?'Aprovar conferência':'Recusar conferência'} description={decision?.approved?'Confirmar a entrada no estoque de '+decision?.items+' item(ns) da entrega '+decision?.supplier+'? A aprovação altera o saldo físico.':'A entrega '+decision?.supplier+' será recusada sem alterar o estoque. Justificativa: '+(decision?.reason||'')} confirmLabel={decision?.approved?'Aprovar e registrar entrada':'Confirmar recusa'} tone={decision?.approved?'primary':'danger'} busy={busy} error={error} onCancel={()=>{if(!busy)setDecision(null)}} onConfirm={confirmDecision}/>
  </section>;
 }

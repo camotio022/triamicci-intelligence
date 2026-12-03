@@ -3,6 +3,8 @@ import {useViewState} from './useViewState.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
 import {useFeedback} from './FeedbackProvider.jsx';
+import {ChevronRight,Clock3,RefreshCw,Search} from 'lucide-react';
+import './journey-audit.css';
 import {DEFAULT_DAY,defaultAvailability} from '../server/team/ux-rules.js';
 import {validateProfessionalProfile,eligibleSkills} from '../server/team/profile-rules.js';
 const sectors={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
@@ -10,8 +12,54 @@ const abilities={preparo:'Preparo',montagem:'Montagem',chapa:'Chapa',vitrine:'Vi
 const shifts={manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'};
 const days={seg:'Segunda',ter:'Terça',qua:'Quarta',qui:'Quinta',sex:'Sexta',sab:'Sábado',dom:'Domingo'};
 const blank=()=>({sector:'cozinha',jobTitle:'Auxiliar de cozinha',skills:[],certifications:[],sectorExceptions:[],shift:'manha',availability:defaultAvailability(),notes:''});
-async function api(action,extra={}){
- return requestJson('/api/members/manage',{action,...extra},{sessionMessage:'Sessão expirada.',formatError:data=>data.message||'Não foi possível carregar equipe.'});
+async function api(action,extra={},cache){
+ return requestJson('/api/members/manage',{action,...extra},{sessionMessage:'Sessão expirada.',formatError:data=>data.message||'Não foi possível carregar equipe.',cache});
+}
+const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+const range=(start,end)=>time.test(start)&&time.test(end)&&minute(start)<minute(end)?start+'–'+end:null;
+function dailyHours(slot){
+ const work=range(slot?.start,slot?.end);
+ const pause=work&&range(slot?.breakStart,slot?.breakEnd)&&minute(slot.breakStart)>=minute(slot.start)&&minute(slot.breakEnd)<=minute(slot.end)?range(slot.breakStart,slot.breakEnd):null;
+ return {work,pause};
+}
+function summarizeJourney(availability=[]){
+ const slots=availability.filter(s=>s&&Object.hasOwn(days,s.day)).map(dailyHours);
+ if(!slots.length||!slots.some(s=>s.work))return {work:'Sem horário cadastrado',pause:'—'};
+ if(new Set(slots.map(s=>s.work)).size>1)return {work:'Varia por dia',pause:'Consultar dias'};
+ if(new Set(slots.map(s=>s.pause)).size>1)return {work:slots[0].work,pause:'Varia por dia'};
+ return {work:slots[0].work,pause:slots[0].pause||'Não informado'};
+}
+const shiftFilters={all:'Todos',...shifts};
+function JourneyList({filtered,shiftFilter,setShiftFilter,search,setSearch,sectorFilter,setSectorFilter,loading,select}){
+ const visible=filtered.filter(m=>shiftFilter==='all'||m.professional?.shift===shiftFilter);
+ return <section className="ja-panel ja-directory" aria-labelledby="ja-directory-title">
+  <header className="ja-panel-head"><span className="ja-clock"><Clock3 size={19} aria-hidden="true"/></span><div><h2 id="ja-directory-title">Jornadas da equipe</h2><p>Horários habituais. Abra o detalhe quando a jornada variar por dia.</p></div></header>
+  <div className="ja-filters"><label className="ja-search"><Search size={17} aria-hidden="true"/><input type="search" aria-label="Buscar colaborador" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar colaborador"/></label>
+   <select aria-label="Setor" value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>
+  <div className="ja-chips" role="group" aria-label="Filtrar por turno">{Object.entries(shiftFilters).filter(([key])=>key!=='intermediario'||shiftFilter===key||filtered.some(m=>m.professional?.shift===key)).map(([key,label])=><button type="button" key={key} aria-pressed={shiftFilter===key} onClick={()=>setShiftFilter(key)}>{label}</button>)}</div>
+  {loading&&<p className="ja-empty" role="status">Carregando jornadas…</p>}
+  {!loading&&!visible.length&&<p className="ja-empty" role="status">Nenhum colaborador encontrado.</p>}
+  {!!visible.length&&<div className="ja-list">
+   <div className="ja-columns" aria-hidden="true"><b>Colaborador</b><b>Turno</b><b>Entrada e saída</b><b>Intervalo</b><span aria-label="Ações"/></div>
+   <div role="list" aria-label="Horários habituais da equipe">{visible.map(m=>{
+    const p=m.professional||{},name=m.name||m.email||'Colaborador',available=p.availability||[],summary=summarizeJourney(available);
+    const first=name.trim().split(/\s+/),initials=(first.length>1?first[0][0]+first.at(-1)[0]:first[0].slice(0,2)).toLocaleUpperCase('pt-BR');
+    return <div className="ja-entry" role="listitem" key={m.uid}><div className="ja-row">
+     <div className="ja-identity"><span className="ja-initials" aria-hidden="true">{initials}</span><div><strong>{name}</strong><small>{sectors[p.sector]||'Setor pendente'}{p.jobTitle?' · '+p.jobTitle:''}</small></div></div>
+     <div className="ja-shift"><span className={'ja-pill '+(p.shift==='manha'?'ja-morning':p.shift==='noite'?'ja-night':'')}>{shifts[p.shift]||'Turno não definido'}</span></div>
+     <div className="ja-times"><strong>{summary.work}</strong><small className="ja-mobile-break">Intervalo: {summary.pause}</small></div>
+     <div className="ja-break"><span className="ja-sr-only">Intervalo: </span>{summary.pause}</div>
+     <div className="ja-action"><button type="button" onClick={()=>select(m)} aria-label={'Ver ficha de '+name}>Ver ficha <ChevronRight size={14} aria-hidden="true"/></button></div>
+    </div>
+    {!!available.length&&<details className="ja-details"><summary>Consultar jornada e intervalos por dia</summary><ul>{Object.entries(days).map(([key,day])=>{
+     const slot=available.find(d=>d?.day===key),h=dailyHours(slot);
+     return <li key={key}><span>{day}</span><strong>{slot?h.work||'Horário incompleto':'Sem jornada cadastrada'}</strong>{slot&&<small>Intervalo: {h.pause||'Não informado'}</small>}</li>;
+    })}</ul></details>}
+    </div>;
+   })}</div>
+  </div>}
+ </section>;
 }
 export default function TeamProfiles({membership,initialTab='profiles',standalone=false}){
  const {notify}=useFeedback();
@@ -19,15 +67,16 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
  const [requests,setRequests]=useState([]);const [members,setMembers]=useState([]),[activeTab,setTab]=useState(initialTab),[selected,setSelected]=useState(''),
  [form,setForm]=useState(blank()),[error,setError]=useState(''),[notice,setNotice]=useState(''),
  [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[search,setSearch]=useViewState('TeamProfiles.jsx:search',membership.unitId,'');
- const load=useCallback(async(silent=false)=>{if(!silent)setLoading(true);setError('');
-  try{const [reg,q]=await Promise.all([api('masterRegistryPreview'),api('skillReviewList')]);const registered=(reg.registry||[]).map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,registry:true,role:p.jobTitle==='Cozinheiro'?'cook':p.jobTitle==='Auxiliar de cozinha'?'auxiliar':'staff',professional:{sector:p.sector,jobTitle:p.jobTitle,shift:p.shift,availability:p.availability||[],skills:p.skills||[],certifications:p.certifications||[],notes:p.notes||'',sectorExceptions:[]}}));setMembers(registered);setRequests(q.requests||[])}
+ const load=useCallback(async(silent=false,force=false)=>{if(!silent)setLoading(true);setError('');
+  try{const [reg,q]=await Promise.all([api('masterRegistryPreview',{},force?'no-store':undefined),api('skillReviewList',{},force?'no-store':undefined)]);const registered=(reg.registry||[]).map(p=>({uid:p.id,accountUid:p.accountUid||null,name:p.name,status:p.status,registry:true,role:p.jobTitle==='Cozinheiro'?'cook':p.jobTitle==='Auxiliar de cozinha'?'auxiliar':'staff',professional:{sector:p.sector,jobTitle:p.jobTitle,shift:p.shift,availability:p.availability||[],skills:p.skills||[],certifications:p.certifications||[],notes:p.notes||'',sectorExceptions:[]}}));setMembers(registered);setRequests(q.requests||[])}
   catch(e){setError(e.message)}finally{setLoading(false)}},[]);
  useUnitLive(membership?.unitId,initial=>load(!initial),{domains:['team','profile'],refreshKey:membership.role});
 
  useEffect(()=>{setTab(initialTab);setSelected('');setError('')},[initialTab]);
- const [sectorFilter,setSectorFilter]=useState('all');
+ const [sectorFilter,setSectorFilter]=useState('all'),[shiftFilter,setShiftFilter]=useState('all');
  const filtered=useMemo(()=>members.filter(m=>m.status==='active'&&(sectorFilter==='all'||m.professional?.sector===sectorFilter)&&[m.name,m.email,m.professional?.jobTitle,m.professional?.sector].join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))),[members,search,sectorFilter]);
  const tab=standalone?initialTab:activeTab;
+ const journeyView=standalone&&tab==='shifts';
  const current=members.find(x=>x.uid===selected);
  const editable=current&&(current.registry||membership.role==='admin'||['cook','auxiliar'].includes(current.role));
  const select=m=>{setSelected(m.uid);setForm(m.professional?{...blank(),...structuredClone(m.professional)}:blank());setNotice('');setError('');setTab('profiles')};
@@ -42,17 +91,20 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
   setSaving(true);setNotice('');setError('');
   try{const d=current?.registry?await api('masterRegistryUpdate',{id:selected,changes:{sector:form.sector,jobTitle:form.jobTitle,shift:form.shift,skills:form.skills,certifications:form.certifications,availability:form.availability,notes:form.notes}}):await api('profileSave',{uid:selected,profile:form});setNotice(d.message);notify('Ficha profissional salva com sucesso.','success');await load()}
   catch(e){setError(e.message);notify(e.message,'error')}finally{setSaving(false)}};
- return <section className="team-panel team-profiles">
-  <h2>{standalone?(tab==='matrix'?'Habilidades':'Jornadas'):'Gestão operacional da equipe'}</h2>
+ return <section className={journeyView?'team-profiles ja-page':'team-panel team-profiles'}>
+  {journeyView?<header className="ja-panel ja-hero"><div className="ja-top"><div><div className="ja-kicker">Gestão de pessoas{membership.unitName||membership.unitLabel||membership.unitId?' · '+(membership.unitName||membership.unitLabel||membership.unitId):''}</div><h1>Jornadas</h1><p>Consulte turnos e intervalos sem precisar abrir cada ficha.</p></div>
+   <button className="ja-refresh" type="button" disabled={loading} onClick={()=>load(false,true)}><RefreshCw size={16} aria-hidden="true"/>{loading?'Atualizando…':'Atualizar'}</button></div>
+   <div className="ja-hero-pills"><span className="ja-pill">Jornada cadastrada</span><span className="ja-pill">Não registra presença</span></div>
+  </header>:<h2>{standalone?(tab==='matrix'?'Habilidades':'Jornadas'):'Gestão operacional da equipe'}</h2>}
   {!standalone&&<><p>Perfis profissionais, competências e disponibilidade habitual. Permissões de acesso continuam independentes.</p>
   <div className="team-delivery team-profiles-tabs" role="group" aria-label="Áreas da gestão de equipes">
    <button type="button" className={tab==='profiles'?'selected':''} onClick={()=>setTab('profiles')}>Ficha profissional</button>
    <button type="button" className={tab==='matrix'?'selected':''} onClick={()=>setTab('matrix')}>Matriz de habilidades</button>
    <button type="button" className={tab==='shifts'?'selected':''} onClick={()=>setTab('shifts')}>Turnos e disponibilidade</button>
   </div></>}
-  <div className="team-directory-heading team-profiles-search"><label>Buscar colaborador
+  {!journeyView&&<div className="team-directory-heading team-profiles-search"><label>Buscar colaborador
    <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome, cargo ou e-mail"/>
-  </label><label>Setor<select value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button type="button" onClick={load} disabled={loading}>Atualizar</button></div>
+  </label><label>Setor<select value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button type="button" onClick={()=>load()} disabled={loading}>Atualizar</button></div>}
   {tab!=='shifts'&&requests.some(r=>r.status==='pending')&&<section className="team-review-requests" aria-label="Solicitações de revisão de habilidades">
    <h3>Solicitações de habilidades pendentes</h3><p>Analise os pedidos dos colaboradores e faça as alterações pela ficha profissional após confirmar a competência.</p>
    {requests.filter(r=>r.status==='pending').map(r=><article key={r.id}><strong>{members.find(m=>m.uid===r.uid||m.accountUid===r.uid)?.name||'Colaborador da unidade'}</strong>
@@ -60,7 +112,7 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
   </section>}
   {error&&<p role="alert" className="team-error">{error}</p>}
   {notice&&<p role="status" className="team-notice">{notice}</p>}
-  {loading&&<p>Carregando perfis reais da unidade...</p>}
+  {loading&&!journeyView&&<p>Carregando perfis reais da unidade...</p>}
   {tab==='profiles'&&<div className="team-member-list team-profiles-list">
    {filtered.map(m=><article className="team-member" key={m.uid}>
     <div className="team-member-info"><strong>{m.name||m.email}</strong><span>{m.professional?.jobTitle||'Perfil profissional pendente'}</span>
@@ -69,7 +121,7 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
    </article>)}
    {!loading&&!filtered.length&&<p>Nenhum colaborador encontrado.</p>}
   </div>}
-  {current&&<div className="ti-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected('')}}><div className="ti-profile-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ti-profile-title"><header className="ti-profile-dialog-header"><div><span>GESTÃO · FICHA PROFISSIONAL</span><h3 id="ti-profile-title">{current.name||current.email}</h3></div><button type="button" className="ti-profile-close" onClick={()=>setSelected('')} aria-label="Fechar ficha">×</button></header><form className="team-edit-form team-profile-form" onSubmit={save}>
+  {current&&<div className="ti-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected('')}}><div className={journeyView?"ti-profile-dialog team-panel":"ti-profile-dialog"} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ti-profile-title"><header className="ti-profile-dialog-header"><div><span>GESTÃO · FICHA PROFISSIONAL</span><h3 id="ti-profile-title">{current.name||current.email}</h3></div><button type="button" className="ti-profile-close" onClick={()=>setSelected('')} aria-label="Fechar ficha">×</button></header><form className="team-edit-form team-profile-form" onSubmit={save}>
     {!editable&&<p className="team-warning">Este perfil é protegido e não pode ser alterado pelo seu nível de acesso.</p>}
     <label>Setor</label><select disabled={!editable} value={form.sector} onChange={e=>update('sector',e.target.value)}>{Object.entries(sectors).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>
     <label>Cargo operacional (não altera permissões)</label><input disabled={!editable} required maxLength={80} minLength={2} value={form.jobTitle} onChange={e=>update('jobTitle',e.target.value)}/>
@@ -96,7 +148,8 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
    </article>})}
    {!loading&&filtered.length===0&&<p>Nenhum colaborador encontrado.</p>}
   </div>}
-  {tab==='shifts'&&<div className="team-shift-list">{filtered.map(m=><article key={m.uid} className="team-shift-card">
+  {journeyView&&<JourneyList {...{filtered,shiftFilter,setShiftFilter,search,setSearch,sectorFilter,setSectorFilter,loading,select}}/>}
+  {tab==='shifts'&&!journeyView&&<div className="team-shift-list">{filtered.map(m=><article key={m.uid} className="team-shift-card">
   <div className="team-shift-card-head"><div><strong>{m.name||m.email}</strong><span>{m.professional?.jobTitle||'Função não informada'} · {sectors[m.professional?.sector]||'Setor pendente'}</span></div><span className="team-shift-pill">{shifts[m.professional?.shift]||'Turno não definido'}</span></div>
   {(m.professional?.availability||[]).length>0?<details className="team-shift-details"><summary>Consultar jornada e intervalos</summary><div className="team-shift-hours">{Object.entries(days).map(([key,day])=>{const slot=(m.professional?.availability||[]).find(d=>d.day===key);return <div className="team-shift-hour" key={key}><span>{day}</span><strong>{slot?slot.start+'–'+slot.end:'Folga / sem jornada'}</strong>{slot&&<small>Intervalo {slot.breakStart}–{slot.breakEnd}</small>}</div>})}</div></details>:<p className="team-shift-empty">Disponibilidade ainda não cadastrada.</p>}
   <button className="team-member-edit" type="button" onClick={()=>select(m)}>Editar ficha</button>
