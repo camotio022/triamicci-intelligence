@@ -65,3 +65,5 @@
 .ti-schedule-workspace .roster-board .sw-inspector .detail{margin-top:8px}
 .ti-schedule-workspace .roster-board .day-title{min-height:44px}
 .ti-schedule-workspace .roster-board .mobile-person{touch-action:pan-x}
+
+@container(min-width:660px){.ti-schedule-workspace .roster-board .team{position:sticky;top:12px;align-self:start}}
