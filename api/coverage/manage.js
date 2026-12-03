@@ -1,3 +1,5 @@
+import {fixedResponsibilities} from '../../server/schedules/fixed-responsibility.js';
+import {coveragePlanningRows,coverageIdentity} from '../../server/schedules/coverage-contract.js';
 import {recurringDraftImpact} from '../../server/schedules/recurring-impact.js';
 import {alertStaff,writeCoverageAlerts} from '../../server/coverage/alerts.js';
 import {evaluateCoverageMonth} from '../../server/coverage/month.js';
@@ -200,11 +202,11 @@ export default async function handler(req,res){
    const plan=await unit.collection('schedules').doc(planId).get();
    if(!plan.exists||plan.data().archivedAt||!['draft','in_review','approved','published'].includes(plan.data().status))throw Error('PLAN_NOT_FOUND');
    const record=plan.data(),period=record.period;
-   const [staff,policy,requests,monthlyProposals]=await Promise.all([unit.collection('staffRegistry').limit(201).get(),policyRef.get(),
-    unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501).get(),proposals.where('planId','==',planId).limit(301).get()]);
+   const [staff,policy,requests,monthlyProposals,rateSnap]=await Promise.all([unit.collection('staffRegistry').limit(201).get(),policyRef.get(),
+    unit.collection('leaveRequests').where('date','>=',period+'-01').where('date','<=',period+'-31').limit(501).get(),proposals.where('planId','==',planId).limit(301).get(),settings.get()]);
    if(staff.size>200||requests.size>500||monthlyProposals.size>300)throw Error('ASSESSMENT_LIMIT');
    const leaves=requests.docs.filter(doc=>doc.data().status==='approved').map(doc=>({uid:doc.data().uid,date:doc.data().date,type:'leave'}));
-   const month=evaluateCoverageMonth({plan:record,people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policy.data()?.operationalPolicy||{},leaves,proposals:monthlyProposals.docs.map(doc=>doc.data())});
+   const month=evaluateCoverageMonth({plan:record,people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policy.data()?.operationalPolicy||{},leaves,proposals:monthlyProposals.docs.map(doc=>({id:doc.id,...doc.data()})),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}});
    return send(res,200,'Mês avaliado.',{month});
   }
   if(action==='assessShift'||action==='inviteShift'){
@@ -218,10 +220,12 @@ export default async function handler(req,res){
     return evaluateOperationalDay({date,entries:normalizePlanEntries(plan.data(),date,leavesSnap),people:staff.docs.map(staffPerson),requirements:policy.data()?.requirements||[],policy:policyForSchedule(plan.data(),policy.data()?.operationalPolicy)});
    };
    if(!inviting){
-    const [plan,staff,policy,leavesSnap]=await Promise.all([planRef.get(),directory.get(),policyRef.get(),leaves.get()]);
+    const [plan,staff,policy,leavesSnap,rateSnap]=await Promise.all([planRef.get(),directory.get(),policyRef.get(),leaves.get(),settings.get()]);
     const evaluation=assess(plan,staff,policy,leavesSnap);
     const context=await readCoverageContext(unit,date);
-    return send(res,200,'Turno avaliado.',{evaluation,context});
+    const record=plan.data();
+     const fixed=coveragePlanningRows(fixedResponsibilities({period:record.period,entries:normalizePlanEntries(record,date,leavesSnap),people:staff.docs.map(staffPerson),policy:policyForSchedule(record,policy.data()?.operationalPolicy),rates:rateSnap.data()?.rates||{},individualRates:rateSnap.data()?.individualRates||{}}),record.roster?.coverageDecisions);
+     return send(res,200,'Turno avaliado.',{evaluation,context,fixed});
    }
    if(pastProposal({date}))return send(res,400,'Selecione um turno de hoje em diante.');
    const {reason}=req.body;
@@ -259,7 +263,7 @@ export default async function handler(req,res){
     };
     tx.create(proposals.doc(id),{staffId,accountUid:person.accountUid||null,name:person.name||'',date,planId,planRevision:plan.data().revision||null,shift,sector,
      window:row.window,...assignment,second:{...assignment.second,...plannedBreak},coveredStart:partial&&coveredStart===true,external:false,rateRole,reason:reason.trim(),
-     ...(fixed?{fixedFeePolicy:fixed.paid,absentId:fixed.forUid}:{}),
+     ...(fixed?{fixedFeePolicy:fixed.paid,absentId:fixed.forUid,coverageId:coverageIdentity({date,staffId,absentId:fixed.forUid})}:{}),
      ...resolves,
      practicePayment:fixed?.paid===false?0:fixed?.paid===null?null:override?.amount??(rates?paymentFor({paymentRole:rateRole},rates):null),
      operational:true,payrollSnapshot:override?.daysAfter!=null?{daysAfter:override.daysAfter}:rateSnap.data()?.payroll||null,legalEstimate:null,legalValidated:false,reviewReasons:review.reasons,status:person.accountUid?'pending_acceptance':'pending_approval',consentPending:!person.accountUid,createdAt:now,updatedAt:now,createdBy:actor.uid,unitId:member.unitId});
