@@ -11,12 +11,13 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  const today=restaurantDay();
  const input={period,people,plans,policy,rates,individualRates,today};
  const rows=useMemo(()=>recurringCoverageForecast({...input,entries}),[period,people,plans,policy,rates,individualRates,entries,today]);
- const fixed=useMemo(()=>fixedResponsibilities({...input,entries}).filter(r=>r.date>=today),[period,people,plans,policy,rates,individualRates,entries,today]);
- const planned=coveragePlanningRows(fixed,roster.coverageDecisions);
+ const fixed=useMemo(()=>fixedResponsibilities({...input,entries}),[period,people,plans,policy,rates,individualRates,entries,today]);
+ const planned=coveragePlanningRows(fixed,roster.coverageDecisions).filter(r=>r.date>=today);
  const assigned=planned.filter(r=>r.status==='fixed_planned'&&r.planningState!=='dismissed');
  const decide=(id,state)=>{const next=decideCoverage(fixed,roster.coverageDecisions,id,state);if(editable&&next)updateRoster({...roster,coverageDecisions:next});};
- const ready=rows.filter(r=>r.state==='ready'),blocked=rows.filter(r=>r.state==='blocked');
- const extra=rows.filter(r=>r.state==='extra_review');
+ const dismissed=new Set(planned.filter(r=>r.planningState==='dismissed').map(coverageIdentity));
+ const ready=rows.filter(r=>r.state==='ready'&&!dismissed.has(coverageIdentity(r))),blocked=rows.filter(r=>r.state==='blocked'&&!dismissed.has(coverageIdentity(r)));
+ const extra=rows.filter(r=>r.state==='extra_review'&&!dismissed.has(coverageIdentity(r)));
  const [sector,setSector]=useState('all');
  const key=coverageIdentity;
  const combined=new Map();
@@ -33,7 +34,7 @@ export default function RecurringCoveragePlanning({period,people,entries,plans,p
  const issues=recurringJourneyIssues({...input,roster,entries});
  const apply=()=>{
   if(!editable||!reviewed)return;
-  const candidates=recurringCoverageForecast({...input,entries:reconcile(roster).entries}).filter(r=>r.state==='ready');
+  const candidates=recurringCoverageForecast({...input,entries:reconcile(roster).entries}).filter(r=>r.state==='ready'&&!dismissed.has(coverageIdentity(r)));
   const next={...roster,journeys:[...(roster.journeys||[]),...candidates.map(r=>r.journey)]};
   const resolved=reconcile(next);
   if(resolved.conflicts.length||recurringJourneyIssues({...input,roster:next,entries:resolved.entries}).length){setReviewKey('');setMessage('As coberturas juntas criaram um conflito. Confira as jornadas e as regras antes de aplicar.');return;}
