@@ -1,14 +1,16 @@
+import './six-screen-polish.css';
 import {requestJson} from './api-client.js';
 import {useViewState} from './useViewState.js';
 import {useUnitLive} from './useUnitLive.js';
 import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
 import {useFeedback} from './FeedbackProvider.jsx';
-import {ChevronRight,Clock3,RefreshCw,Search} from 'lucide-react';
+import {ChevronRight,Clock3,RefreshCw,Search,ShieldCheck} from 'lucide-react';
 import './journey-audit.css';
 import {DEFAULT_DAY,defaultAvailability} from '../server/team/ux-rules.js';
 import {validateProfessionalProfile,eligibleSkills} from '../server/team/profile-rules.js';
 const sectors={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
 const abilities={preparo:'Preparo',montagem:'Montagem',chapa:'Chapa',vitrine:'Vitrine',vendas:'Vendas',ifood:'iFood',caixa:'Caixa',recebimento:'Recebimento',estoque:'Estoque',lideranca:'Liderança',etiquetagem:'Etiquetagem e validades'};
+const skillGroups={kitchen:{label:'Cozinha',keys:['preparo','montagem','chapa','recebimento','estoque','etiquetagem']},front:{label:'Atendimento',keys:['vitrine','vendas','ifood','caixa','lideranca']},all:{label:'Todas as habilidades',keys:Object.keys(abilities)}};
 const shifts={manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'};
 const days={seg:'Segunda',ter:'Terça',qua:'Quarta',qui:'Quinta',sex:'Sexta',sab:'Sábado',dom:'Domingo'};
 const blank=()=>({sector:'cozinha',jobTitle:'Auxiliar de cozinha',skills:[],certifications:[],sectorExceptions:[],shift:'manha',availability:defaultAvailability(),notes:''});
@@ -64,6 +66,7 @@ function JourneyList({filtered,shiftFilter,setShiftFilter,search,setSearch,secto
 export default function TeamProfiles({membership,initialTab='profiles',standalone=false}){
  const {notify}=useFeedback();
  const dialogRef=useRef(null);
+ const [skillSection,setSkillSection]=useState('matrix'),[skillGroup,setSkillGroup]=useState('kitchen');
  const [requests,setRequests]=useState([]);const [members,setMembers]=useState([]),[activeTab,setTab]=useState(initialTab),[selected,setSelected]=useState(''),
  [form,setForm]=useState(blank()),[error,setError]=useState(''),[notice,setNotice]=useState(''),
  [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[search,setSearch]=useViewState('TeamProfiles.jsx:search',membership.unitId,'');
@@ -77,6 +80,9 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
  const filtered=useMemo(()=>members.filter(m=>m.status==='active'&&(sectorFilter==='all'||m.professional?.sector===sectorFilter)&&[m.name,m.email,m.professional?.jobTitle,m.professional?.sector].join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))),[members,search,sectorFilter]);
  const tab=standalone?initialTab:activeTab;
  const journeyView=standalone&&tab==='shifts';
+ const skillView=standalone&&tab==='matrix',showMatrix=tab==='matrix'&&(!skillView||skillSection==='matrix');
+ const pendingRequests=requests.filter(r=>r.status==='pending');
+ const matrixAbilities=Object.entries(abilities).filter(([k])=>!skillView||skillGroups[skillGroup].keys.includes(k));
  const current=members.find(x=>x.uid===selected);
  const editable=current&&(current.registry||membership.role==='admin'||['cook','auxiliar'].includes(current.role));
  const select=m=>{setSelected(m.uid);setForm(m.professional?{...blank(),...structuredClone(m.professional)}:blank());setNotice('');setError('');setTab('profiles')};
@@ -91,24 +97,28 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
   setSaving(true);setNotice('');setError('');
   try{const d=current?.registry?await api('masterRegistryUpdate',{id:selected,changes:{sector:form.sector,jobTitle:form.jobTitle,shift:form.shift,skills:form.skills,certifications:form.certifications,availability:form.availability,notes:form.notes}}):await api('profileSave',{uid:selected,profile:form});setNotice(d.message);notify('Ficha profissional salva com sucesso.','success');await load()}
   catch(e){setError(e.message);notify(e.message,'error')}finally{setSaving(false)}};
- return <section className={journeyView?'team-profiles ja-page':'team-panel team-profiles'}>
+ return <section className={journeyView?'team-profiles ja-page':skillView?'team-profiles six-screen six-skills':'team-panel team-profiles'}>
   {journeyView?<header className="ja-panel ja-hero"><div className="ja-top"><div><div className="ja-kicker">Gestão de pessoas{membership.unitName||membership.unitLabel||membership.unitId?' · '+(membership.unitName||membership.unitLabel||membership.unitId):''}</div><h1>Jornadas</h1><p>Consulte turnos e intervalos sem precisar abrir cada ficha.</p></div>
    <button className="ja-refresh" type="button" disabled={loading} onClick={()=>load(false,true)}><RefreshCw size={16} aria-hidden="true"/>{loading?'Atualizando…':'Atualizar'}</button></div>
    <div className="ja-hero-pills"><span className="ja-pill">Jornada cadastrada</span><span className="ja-pill">Não registra presença</span></div>
-  </header>:<h2>{standalone?(tab==='matrix'?'Habilidades':'Jornadas'):'Gestão operacional da equipe'}</h2>}
+  </header>:skillView?<><header className="six-heading"><span className="six-icon"><ShieldCheck size={22} aria-hidden="true"/></span><div><h1>Habilidades</h1><p>Encontre competências e revise solicitações da equipe.</p></div><button className="six-secondary" type="button" onClick={()=>load(false,true)} disabled={loading}><RefreshCw size={15} aria-hidden="true"/> {loading?'Atualizando…':'Atualizar'}</button></header><nav className="six-tabs" aria-label="Seções de Habilidades"><button type="button" aria-pressed={skillSection==='matrix'} onClick={()=>setSkillSection('matrix')}>Matriz de habilidades</button><button type="button" aria-pressed={skillSection==='requests'} onClick={()=>setSkillSection('requests')}>Solicitações{!loading&&!error?' · '+pendingRequests.length:''}</button></nav></>:<h2>Gestão operacional da equipe</h2>}
   {!standalone&&<><p>Perfis profissionais, competências e disponibilidade habitual. Permissões de acesso continuam independentes.</p>
   <div className="team-delivery team-profiles-tabs" role="group" aria-label="Áreas da gestão de equipes">
    <button type="button" className={tab==='profiles'?'selected':''} onClick={()=>setTab('profiles')}>Ficha profissional</button>
    <button type="button" className={tab==='matrix'?'selected':''} onClick={()=>setTab('matrix')}>Matriz de habilidades</button>
    <button type="button" className={tab==='shifts'?'selected':''} onClick={()=>setTab('shifts')}>Turnos e disponibilidade</button>
   </div></>}
-  {!journeyView&&<div className="team-directory-heading team-profiles-search"><label>Buscar colaborador
+  {!journeyView&&(!skillView||showMatrix)&&<div className={skillView?'six-panel six-matrix-filter':'team-directory-heading team-profiles-search'}>
+   {skillView&&<header className="six-panel-head"><div><h2>Matriz da equipe</h2><p>Compare habilidades declaradas e confirmadas.</p></div></header>}
+   <div className={skillView?'six-filters':'six-skill-legacy-filters'}><label className="six-search-field">Buscar colaborador
    <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome, cargo ou e-mail"/>
-  </label><label>Setor<select value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button type="button" onClick={()=>load()} disabled={loading}>Atualizar</button></div>}
-  {tab!=='shifts'&&requests.some(r=>r.status==='pending')&&<section className="team-review-requests" aria-label="Solicitações de revisão de habilidades">
-   <h3>Solicitações de habilidades pendentes</h3><p>Analise os pedidos dos colaboradores e faça as alterações pela ficha profissional após confirmar a competência.</p>
-   {requests.filter(r=>r.status==='pending').map(r=><article key={r.id}><strong>{members.find(m=>m.uid===r.uid||m.accountUid===r.uid)?.name||'Colaborador da unidade'}</strong>
-    <span>Habilidade: {abilities[r.skill]||r.skill}</span><p>{r.reason}</p></article>)}
+   </label><label>Setor<select aria-label="Setor" value={sectorFilter} onChange={e=>setSectorFilter(e.target.value)}><option value="all">Todos os setores</option>{Object.entries(sectors).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>{skillView?<label>Grupo de habilidades<select aria-label="Grupo de habilidades" value={skillGroup} onChange={e=>setSkillGroup(e.target.value)}>{Object.entries(skillGroups).map(([key,g])=><option key={key} value={key}>{g.label}</option>)}</select></label>:<button type="button" onClick={()=>load()} disabled={loading}>Atualizar</button>}</div>
+  </div>}
+  {(skillView?skillSection==='requests':tab!=='shifts'&&pendingRequests.length>0)&&<section className="six-panel team-review-requests" aria-label="Solicitações de revisão de habilidades">
+   <header className="six-panel-head"><div><h2>Solicitações de habilidades pendentes</h2><p>Revise os pedidos na ficha profissional. Abrir a ficha não concede a habilidade.</p></div></header>
+   {skillView&&!loading&&!error&&!pendingRequests.length&&<div className="six-empty"><span className="six-icon"><ShieldCheck size={19} aria-hidden="true"/></span><strong>Nenhuma solicitação pendente</strong><p>Novos pedidos da equipe aparecem aqui.</p></div>}
+   {pendingRequests.map(r=>{const m=members.find(m=>m.uid===r.uid||m.accountUid===r.uid);return <article className="six-skill-request" key={r.id}><div><strong>{m?.name||'Colaborador da unidade'}</strong>
+    <span className="six-chip">{abilities[r.skill]||r.skill}</span><p>{r.reason}</p></div>{m?<button className="six-secondary" type="button" onClick={()=>select(m)}>Revisar na ficha</button>:<small>Conta sem ficha vinculada para revisão.</small>}</article>})}
   </section>}
   {error&&<p role="alert" className="team-error">{error}</p>}
   {notice&&<p role="status" className="team-notice">{notice}</p>}
@@ -140,13 +150,13 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
     <label>Observações profissionais</label><textarea maxLength={240} disabled={!editable} value={form.notes} onChange={e=>update('notes',e.target.value)}/>
     <div className="team-edit-actions">{editable&&<button disabled={saving} type="submit">{saving?'Salvando...':'Salvar ficha'}</button>}<button type="button" className="team-secondary" onClick={()=>setSelected('')}>Fechar</button></div>
    </form></div></div>}
-  {tab==='matrix'&&<div className="inventory-table-wrap team-matrix-scroll" role="region" aria-label="Matriz de habilidades" tabIndex={0}><table className="inventory-table"><thead><tr><th>Colaborador</th><th>Setor</th>{Object.entries(abilities).map(([k,l])=><th key={k}>{l}</th>)}</tr></thead><tbody>{filtered.map(m=><tr key={m.uid}><td>{m.name||m.email}</td><td>{sectors[m.professional?.sector]||'—'}</td>{Object.keys(abilities).map(k=><td key={k}>{m.professional?.certifications?.includes(k)?<span className="ti-skill-status confirmed" title="Habilidade confirmada pela gerência" aria-label="Confirmada">✓</span>:m.professional?.skills?.includes(k)?<span className="ti-skill-status declared" title="Habilidade declarada, não certificada" aria-label="Declarada">•</span>:<span className="ti-skill-status missing" aria-label="Não atribuída">—</span>}</td>)}</tr>)}</tbody></table><p className="ti-skill-legend"><span>✓ Confirmada</span><span>• Declarada</span><span>— Sem registro</span></p></div>}
-  {tab==='matrix'&&<div className="ti-skill-mobile" aria-label="Habilidades por colaborador">
-   {filtered.map(m=>{const p=m.professional||{};const skills=Object.entries(abilities).filter(([key])=>p.skills?.includes(key)||p.certifications?.includes(key));return <article className="ti-skill-person" key={m.uid}>
+  {showMatrix&&<div className="inventory-table-wrap team-matrix-scroll" role="region" aria-label="Matriz de habilidades" tabIndex={0}><table className="inventory-table"><thead><tr><th scope="col">Colaborador</th><th scope="col">Setor</th>{matrixAbilities.map(([k,l])=><th scope="col" key={k}>{l}</th>)}</tr></thead><tbody>{filtered.map(m=><tr key={m.uid}><td>{m.name||m.email}</td><td>{sectors[m.professional?.sector]||'—'}</td>{matrixAbilities.map(([k])=><td key={k}>{m.professional?.certifications?.includes(k)?<span className="ti-skill-status confirmed" title="Habilidade confirmada pela gerência" aria-label="Confirmada">✓</span>:m.professional?.skills?.includes(k)?<span className="ti-skill-status declared" title="Habilidade declarada, não certificada" aria-label="Declarada">•</span>:<span className="ti-skill-status missing" aria-label="Não atribuída">—</span>}</td>)}</tr>)}</tbody></table>{!loading&&!error&&!filtered.length&&<p className="six-result">Nenhum colaborador encontrado.</p>}<p className="ti-skill-legend"><span>✓ Confirmada</span><span>• Declarada</span><span>— Sem registro</span></p></div>}
+  {showMatrix&&<div className="ti-skill-mobile" aria-label="Habilidades por colaborador">
+   {filtered.map(m=>{const p=m.professional||{};const skills=matrixAbilities.filter(([key])=>p.skills?.includes(key)||p.certifications?.includes(key));return <article className="ti-skill-person" key={m.uid}>
     <div className="ti-skill-person-head"><strong>{m.name||m.email}</strong><small>{sectors[p.sector]||'Setor pendente'} · {p.jobTitle||'Cargo pendente'}</small></div>
     {skills.length?<div className="ti-skill-person-tags">{skills.map(([key,title])=><span key={key} className={p.certifications?.includes(key)?'confirmed':'declared'}><b aria-hidden="true">{p.certifications?.includes(key)?'✓':'•'}</b>{title}<small>{p.certifications?.includes(key)?'Confirmada':'Declarada'}</small></span>)}</div>:<p>Nenhuma habilidade cadastrada.</p>}
    </article>})}
-   {!loading&&filtered.length===0&&<p>Nenhum colaborador encontrado.</p>}
+   {!loading&&!error&&filtered.length===0&&<p>Nenhum colaborador encontrado.</p>}
   </div>}
   {journeyView&&<JourneyList {...{filtered,shiftFilter,setShiftFilter,search,setSearch,sectorFilter,setSectorFilter,loading,select}}/>}
   {tab==='shifts'&&!journeyView&&<div className="team-shift-list">{filtered.map(m=><article key={m.uid} className="team-shift-card">

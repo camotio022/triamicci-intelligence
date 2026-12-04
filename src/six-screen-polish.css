@@ -1,0 +1,134 @@
+/* Desktop directory grids and stacked phone layouts, scoped to the approved screens. */
+:is(.six-screen,.six-access,.l2-history-page){--six-red:#a71916;--six-text:#273044;--six-muted:#626875;--six-line:#e7e5eb;--six-soft:#f8f7fa;min-width:0}
+.six-screen{max-width:1240px;width:100%;margin-inline:auto;color:var(--six-text)}
+.six-heading{display:flex;align-items:center;gap:12px;margin:0 0 14px;min-width:0}
+.six-heading>div{min-width:0}.six-heading h1{font-size:clamp(1.43rem,3vw,1.92rem);letter-spacing:-.041em;color:#21191b;line-height:1.1;margin:0}
+.six-heading p,.six-panel-head p{margin:5px 0 0;color:var(--six-muted);font-size:.875rem;line-height:1.4}
+.six-heading>button{margin-inline-start:auto;flex-shrink:0}
+.six-icon{width:40px;height:40px;border-radius:11px;display:inline-grid;place-items:center;flex:none;background:#f9e9e8;color:var(--six-red)}
+.six-tabs{display:flex;gap:19px;border-bottom:1px solid var(--six-line);margin:0 0 13px;min-width:0}
+:is(.six-tabs,.ti-master.six-screen .six-tabs) button{color:#5d5563;border:0;border-bottom:2px solid transparent;background:none;white-space:normal;line-height:1.2;border-radius:0;font-weight:730;padding:6px 2px;min-height:44px;font-size:.86rem}
+:is(.six-tabs,.ti-master.six-screen .six-tabs) button[aria-pressed=true]{color:var(--six-red);border-bottom-color:var(--six-red)}
+.six-tabs-inset{padding-inline:15px}
+.six-panel,.six-history-card,.six-access .team-directory,.six-access .access-pending{background:white;border:1px solid var(--six-line);border-radius:13px;min-width:0}
+.six-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;min-width:0}
+.six-panel-head h2{margin:0;font-size:1.05rem;letter-spacing:-.02em;color:var(--six-text)}
+.six-panel-head p{margin:3px 0 0;font-size:.81rem}
+.six-panel-head>button{flex-shrink:0}
+.six-filters,.six-skill-legacy-filters{display:flex;align-items:end;gap:8px;min-width:0;padding:0 15px 12px}
+.six-filters label,.six-skill-legacy-filters label{display:grid;gap:4px;color:#4f4956;font-size:.8rem;font-weight:700;min-width:0}
+.six-filters .six-search-field,.six-skill-legacy-filters .six-search-field{flex:1}
+.six-filters :is(select,input[type=search]),.six-skill-legacy-filters :is(input,select){width:100%;min-width:0;background:white;border:1px solid #d9d7df;border-radius:9px;padding:0 10px;min-height:42px;color:#273044;font:inherit;font-weight:500;font-size:.875rem}
+.six-result,.six-feedback{margin:4px 15px 11px;color:var(--six-muted);font-size:.83rem;overflow-wrap:anywhere}
+.six-feedback[role=alert]{color:#a71916}
+.six-chip{display:inline-flex;align-items:center;border-radius:6px;padding:3px 7px;background:#f2f1f5;color:#514956;line-height:1.3;font-size:.75rem;font-weight:750;max-width:100%;white-space:normal}
+.six-chip.ok{background:#e7f6eb;color:#116b41}
+.six-inset{margin:9px 15px 13px}
+.six-guide{padding:10px 15px;border-top:1px solid var(--six-line);color:var(--six-muted);font-size:.85rem}
+.six-guide summary{cursor:pointer;font-weight:740;min-height:30px;align-content:center}
+.six-guide p{margin:6px 0 2px}
+.six-empty{margin:0 15px 13px;border:1px dashed #e5dee6;border-radius:10px;display:grid;gap:5px;place-items:center;align-content:center;min-height:165px;padding:15px;text-align:center;background:#fcfbfd}
+.six-empty strong{font-size:1rem}.six-empty p{margin:0;color:var(--six-muted);font-size:.83rem}
+.six-empty button,.six-empty-actions button,.six-secondary{font:inherit;font-size:.83rem;font-weight:750;color:#93221f;background:#fff;border:1px solid #e5dce1;border-radius:8px;min-height:41px;padding:6px 10px;cursor:pointer;max-width:100%}
+.six-empty button svg,.six-secondary svg{vertical-align:middle;margin-right:4px}
+.six-empty-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.six-empty-actions button:first-child,.six-empty>button{background:#fff3f1;color:#a71916}
+.six-source{display:flex;align-items:center;gap:9px;padding:11px 13px;background:#fff;border:1px solid var(--six-line);border-radius:11px;margin:0 0 12px}
+.six-source.is-active{background:#f3faf6;border-color:#d8ece0}.six-source.is-active .six-icon{background:#e7f6eb;color:#116b41}
+.six-source>div{flex:1;min-width:0}.six-source h2{font-size:1rem;margin:0;line-height:1.3}.six-source p{font-size:.83rem;color:var(--six-muted);margin:3px 0 0}
+.ti-master.six-screen{padding:0!important;margin:0 auto 24px!important;overflow:visible}
+.ti-master.six-screen .ti-master-directory-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 11px;gap:8px}
+.ti-master.six-screen .ti-master-directory-stats>span{background:white;border-color:var(--six-line);font-size:.78rem;min-width:0;overflow-wrap:anywhere}
+.ti-master.six-screen .ti-master-directory-stats strong{font-size:1.18rem}
+.six-master-row,.six-master-columns{display:grid;grid-template-columns:minmax(132px,1.6fr) minmax(54px,.7fr) minmax(54px,.64fr) minmax(64px,.78fr) minmax(89px,.92fr) minmax(84px,auto);gap:8px;align-items:center;padding:7px 12px}
+.six-master-columns,.six-access-columns{background:var(--six-soft);font-size:.76rem;color:#554e5c;border-top:1px solid var(--six-line)}
+.ti-master .six-master-row{border:0;border-radius:0;border-top:1px solid var(--six-line);font-size:.82rem;overflow-wrap:anywhere}
+.six-master-row:nth-child(odd){background:#fcfbfd}
+.six-person,.six-access-person{display:flex;gap:8px;align-items:center;min-width:0}
+.six-person>div,.six-access-person>div{min-width:0;overflow-wrap:anywhere}.six-person small{display:block;font-size:.73rem;line-height:1.3;color:var(--six-muted)}
+.six-avatar{display:grid;place-items:center;border-radius:50%;width:31px;height:31px;flex:none;background:#f5e8eb;color:#96283f;font-size:.73rem;font-weight:820}
+.six-master-row button{justify-self:start}.six-link-code{grid-column:1/-1}
+.six-screen .ti-master-import-table{margin:8px 15px 12px}
+.six-screen .ti-master-import-table table{min-width:0}
+.six-skills .six-matrix-filter{border-radius:13px 13px 0 0;border-bottom:0}
+.six-skills .team-matrix-scroll{margin:0;border-radius:0 0 13px 13px;background:white;border:1px solid var(--six-line)}
+.six-skills .team-matrix-scroll .inventory-table{min-width:0;width:100%}
+.six-skills .team-matrix-scroll .inventory-table :is(th,td){padding:7px 9px;font-size:.81rem}
+.six-skills .team-matrix-scroll .inventory-table th{font-size:.76rem;white-space:normal;background:var(--six-soft)}
+.six-skills .team-review-requests{padding:0;border-color:var(--six-line)}
+.six-skill-request{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 15px;min-width:0;overflow-wrap:anywhere}
+.six-skill-request strong{margin-right:8px}.six-skill-request p{margin:4px 0;color:var(--six-muted)}
+.six-access.access-page{max-width:none;width:100%;margin:0 auto}
+.six-access .access-heading{margin:0 0 12px}
+.six-access .access-tabs{gap:12px;padding:0;background:none;border-radius:0;border-bottom:1px solid var(--six-line);margin:0 0 10px}
+.six-access .access-tabs button{flex:0 1 auto;border-bottom:2px solid transparent;border-radius:0;white-space:normal}
+.six-access .access-tabs button[aria-pressed=true]{color:var(--six-red);background:none;border-bottom-color:var(--six-red);box-shadow:none}
+.six-access .team-directory{padding:0;background:white;border:1px solid var(--six-line);overflow:hidden;max-width:none}
+.six-access .team-directory .team-note{padding:0 15px}.six-access .team-member .team-note{padding:0}
+.six-access .team-member-list{gap:0;margin:0}
+.six-access .team-member,.six-access-columns{width:100%;display:grid;grid-template-columns:minmax(170px,1.8fr) minmax(88px,.8fr) minmax(68px,.5fr) minmax(82px,auto);gap:8px;align-items:center;padding:6px 12px}
+.six-access .team-member{border:0;border-top:1px solid var(--six-line);border-radius:0;min-width:0}
+.six-access .team-member .team-member-edit{justify-self:start;min-height:38px;padding:6px 9px}
+.six-access .access-avatar{width:35px;height:35px;flex-basis:35px;font-size:.8rem}
+.six-access .team-member-info>span{white-space:normal;overflow-wrap:anywhere}
+.six-history-card.receiving-card{padding:0;overflow:hidden}
+.six-history .six-panel-head{padding-bottom:8px}
+.six-history .ti-history-tools{padding:0;margin:0;background:transparent;border:0}
+.six-history .ti-history-tools .ti-history-toolbar{display:block;border:0;padding:0;box-shadow:none;background:none}
+.six-history .ti-history-count{padding:0 15px;margin:0 0 10px}
+.six-history-card>button{margin:0 15px 12px}
+.six-history .ti-history-cards{margin:0 15px 12px}
+@media(max-width:950px){
+ .six-master-columns,.six-access-columns{display:none}
+ .ti-master .six-master-row,.six-access .team-member{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px 11px}
+ .six-master-row .six-person,.six-access .six-access-person{grid-column:1/-1}
+ .six-master-row [data-label]:before,.six-access .team-member [data-label]:before{content:attr(data-label);display:block;font-size:.69rem;font-weight:740;color:var(--six-muted)}
+ .six-master-row>button,.six-access .team-member>.team-member-edit{grid-column:1/-1}
+}
+@media(max-width:600px){
+ .six-heading,.six-access .access-heading{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center}
+ .six-heading>button,.six-access .access-heading>.access-primary{grid-column:2;justify-self:start;width:auto;margin:0}
+ .six-heading .six-icon{width:34px;height:34px}
+ .six-heading p,.six-panel-head p{font-size:.81rem}
+ .six-tabs{gap:10px;min-width:0}.six-tabs button{font-size:.8rem}
+ .six-panel-head{padding:9px;flex-wrap:wrap}.six-panel-head button{max-width:100%;white-space:normal}
+ .six-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 9px 9px;gap:6px}
+ .six-filters .six-search-field{grid-column:1/-1}
+ .six-filters :is(input[type=search],select){font-size:16px}
+ .six-empty{min-height:142px;margin:0 9px 9px;padding:10px}.six-result,.six-inset{margin-inline:9px}
+ .six-source{align-items:start;flex-wrap:wrap}.six-source button{white-space:normal}
+ .six-access .access-tabs{gap:4px}.six-access .access-tabs button{padding-inline:4px}
+ .six-access .team-member .team-member-edit .access-manage-label{display:inline}
+ .six-access .team-member>.team-note{max-width:none;text-align:left}
+ .six-skill-request{align-items:start;flex-wrap:wrap;padding-inline:9px}
+ .six-skill-request>div{flex:1 1 150px}
+}
+.ti-master.six-screen .six-filters{display:flex;margin:0}
+.ti-master.six-screen .six-filters>label:not(.six-search-field){flex:0 1 165px}
+.six-skills .team-matrix-scroll .inventory-table td:not(:first-child):not(:nth-child(2)){min-width:0}
+@media(max-width:600px){
+ .ti-master.six-screen .six-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ti-master.six-screen .six-filters :is(select,input){font-size:16px}
+ .ti-master.six-screen .ti-master-import-table tbody tr td{grid-template-columns:minmax(70px, .65fr) minmax(0, 1fr)}
+}
+/* Higher specificity than legacy cards, which remain unchanged outside Acessos. */
+.six-access.access-page .team-directory.team-panel{padding:0;background:#fff;border:1px solid var(--six-line);border-radius:13px}
+.six-access.access-page .team-member-list{gap:0;margin:0}
+.six-access.access-page .team-member-list .team-member{display:grid;grid-template-columns:minmax(160px,1.8fr) minmax(88px,.8fr) minmax(68px,.5fr) minmax(82px,auto);gap:8px;align-items:center;padding:7px 12px;border:0;border-top:1px solid var(--six-line);border-radius:0}
+.six-access.access-page .team-member-info>span{text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
+.l2-history-page .six-history-card.receiving-card{padding:0}
+.l2-history-page .six-history .ti-history-tools{padding:0;background:transparent;border:0}
+.l2-history-page .six-history .ti-history-tools>.ti-history-toolbar{display:block;background:transparent;border:0;padding:0;box-shadow:none}
+@media(max-width:950px){
+ .six-access.access-page .team-member-list{gap:7px;padding:0 9px 9px}
+ .six-access.access-page .team-member-list .team-member{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 10px;border:1px solid var(--six-line);border-radius:9px}
+ .six-access.access-page .team-member .team-member-edit{min-height:40px;padding:5px 8px}
+}
+@media(max-width:600px){
+ .six-access.access-page .team-member .team-member-edit .access-manage-label{display:inline}
+}
+.ti-master.six-screen button:not(.ti-master-primary):not(.ti-master-tabs button):not(.six-tabs button):not(.ti-confirm-sheet button):not(.ti-unified-modal-top button){background:#fff;color:#382e39;border:1px solid #e5dce1;font-weight:720}
+.ti-master.six-screen .ti-master-primary{border:1px solid #a71916;font-weight:740}
+.ti-master.six-screen .six-empty>button{color:#a71916;background:#fff3f1}
+.six-access.access-page .rp-access-tabs button{border:0;border-bottom:2px solid transparent;background:none;border-radius:0;color:#635864;min-height:44px;padding:4px 2px}
+.six-access.access-page .rp-access-tabs button[aria-pressed=true]{border-bottom-color:#a71916;color:#a71916}

@@ -21,7 +21,8 @@ export default function MemberDirectory({user,membership,filterStatus=null,onCou
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [query,setQuery]=useViewState('MemberDirectory.jsx:query',membership.unitId,'');
-  const [editing,setEditing] = useState(null);
+  const [roleFilter,setRoleFilter] = useState('all');
+ const [editing,setEditing] = useState(null);
   const [role,setRole] = useState('auxiliar');
   const [status,setStatus] = useState('active');
   const [saving,setSaving] = useState(false);
@@ -40,9 +41,9 @@ export default function MemberDirectory({user,membership,filterStatus=null,onCou
 
  useUnitLive(membership.unitId,initial=>load(!initial),{domains:['team'],refreshKey:membership.role});
 
-  const filtered = useMemo(() => members.filter(item => (!filterStatus||item.status===filterStatus)&&
+  const filtered = useMemo(() => members.filter(item => (!filterStatus||item.status===filterStatus)&&(roleFilter==='all'||item.role===roleFilter)&&
     ((item.name || '') + ' ' + (item.email || '') + ' ' + (roleLabels[item.role] || '')).toLocaleLowerCase('pt-BR')
-      .includes(query.trim().toLocaleLowerCase('pt-BR'))),[members,query,filterStatus]);
+      .includes(query.trim().toLocaleLowerCase('pt-BR'))),[members,query,filterStatus,roleFilter]);
 
   const canManage = item => item.uid !== user.uid &&
     (isAdmin || ['cook','auxiliar'].includes(item.role));
@@ -67,19 +68,20 @@ export default function MemberDirectory({user,membership,filterStatus=null,onCou
   };
 
   return <section className="team-panel team-directory">
-    <h2 className="access-sr-only">Contas da unidade</h2>
-    <label htmlFor="member-search">Buscar pessoa</label>
-    <input id="member-search" type="search" placeholder="Buscar nome, e-mail ou função" value={query} onChange={event => setQuery(event.target.value)}/>
+    <header className="six-panel-head"><div><h2>Contas e convites</h2><p>Consulte as contas pelo nome, perfil ou situação do acesso.</p></div></header>
+    <div className="six-filters"><label className="six-search-field" htmlFor="member-search">Buscar pessoa<input id="member-search" type="search" placeholder="Buscar nome, e-mail ou função" value={query} onChange={event => setQuery(event.target.value)}/></label><label>Perfil no app<select aria-label="Filtrar por perfil" value={roleFilter} onChange={e=>setRoleFilter(e.target.value)}><option value="all">Todos</option>{roles.map(([role,label])=><option key={role} value={role}>{label}</option>)}</select></label></div>
     {error && <div role="alert" className="team-error"><p>{error}</p><button type="button" onClick={()=>load()} disabled={loading}>Tentar novamente</button></div>}
     {notice && <p role="status" className="team-notice">{notice}</p>}
     {!loading && !error && <p className="team-note">{filtered.length} {filtered.length===1?'conta encontrada':'contas encontradas'}</p>}
+    {loading&&<p role="status" className="six-result">Consultando contas…</p>}
+    {!!filtered.length&&<div className="six-access-columns" aria-hidden="true"><strong>Pessoa</strong><strong>Perfil no app</strong><strong>Acesso</strong><strong>Ações</strong></div>}
     <div className="team-member-list">
       {filtered.map(item => <article className="team-member" key={item.uid}>
-        <ProfileAvatar src={item.avatar} name={item.name||item.email}/><div className="team-member-info">
+        <div className="six-access-person"><ProfileAvatar src={item.avatar} name={item.name||item.email}/><div className="team-member-info">
           <strong>{item.name || item.email || 'Colaborador'}</strong>
           <span>{item.email || 'E-mail não informado'}</span>
-          <div className="team-member-tags"><span>{roleLabels[item.role] || item.role}</span><span className={item.status === 'active' ? 'team-status-active':'team-status-inactive'}>{statuses[item.status] || item.status}</span></div>
-        </div>
+          </div></div>
+        <div data-label="Perfil no app"><span className="six-chip">{roleLabels[item.role] || item.role}</span></div><div data-label="Acesso"><span className={'six-chip '+(item.status==='active'?'ok':'')}>{statuses[item.status] || item.status}</span></div>
         {canManage(item) ? <button type="button" className="team-member-edit" aria-label={'Gerir acesso de '+(item.name||item.email)} onClick={() => startEdit(item)}><span className="access-manage-label">Gerir acesso</span><span aria-hidden="true">›</span></button> :
           <span className="team-note">{item.uid === user.uid ? 'Sua conta' : 'Acesso protegido'}</span>}
       </article>)}

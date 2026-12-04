@@ -99,7 +99,7 @@ test('Lote 02: sete rotas e subfluxos em desktop e celular, sem gravar dados',{t
    await main.getByText('Primeira contagem: ainda não é possível estimar a saída física.').waitFor();await fit('inventario');
    assert.equal(await heading('Fechamentos para conferência').count(),role==='admin'?1:0);
    await button('Ver Histórico').click();await heading('Histórico da operação').waitFor();
-   await button('Personalizado').click();await main.getByLabel('De',{exact:true}).fill(day);await main.getByLabel('Até',{exact:true}).fill(day);
+   await main.getByLabel('Período',{exact:true}).selectOption('custom');await main.getByLabel('De',{exact:true}).fill(day);await main.getByLabel('Até',{exact:true}).fill(day);
    await main.getByRole('searchbox',{name:'Buscar registros históricos'}).fill('Arroz');
    await button('Ver detalhes de Arroz QA').click();await main.getByText('Responsável: Equipe QA').waitFor();
    await fit('historico');const historySearch=await main.getByRole('searchbox',{name:'Buscar registros históricos'}).boundingBox();assert.ok(historySearch.width>120&&historySearch.x+historySearch.width<=width,'busca do Histórico visível');assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();
