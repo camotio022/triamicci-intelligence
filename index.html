@@ -11,14 +11,79 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="description" content="Painel inteligente de estoque e operação da cozinha Triamicci." />
     <title>Triamicci Intelligence</title>
+    <script>
+      if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+        document.documentElement.classList.add('ti-installed');
+    </script>
     <style>
-      .ti-prelaunch{display:none}
-      @media (display-mode:standalone) and (max-width:760px) and (pointer:coarse){
-        html:has(.ti-prelaunch),body:has(.ti-prelaunch),#root:has(.ti-prelaunch){margin:0;min-height:100%;background:#f7f8fb}
-        .ti-prelaunch{display:flex;position:fixed;inset:0;background:#f7f8fb;color:#21191b;align-items:center;justify-content:center;flex-direction:column;gap:15px;font:750 13px system-ui,sans-serif;letter-spacing:.22em}
-        .ti-prelaunch img{width:82px;height:82px;border-radius:18px}
+      #ti-startup { display:none }
+      /* A single DOM node survives the first React commit and the access check. */
+      @media (max-width:760px) and (pointer:coarse) {
+        .ti-installed #root:empty + #ti-startup { display:grid }
+      }
+      #root:has([data-ti-launch-pending]) + #ti-startup { display:grid }
+      #ti-startup {
+        position:fixed; inset:0; z-index:100; place-items:center; box-sizing:border-box;
+        background:#f7f8fb; color:#23191b; padding:env(safe-area-inset-top, 0px) 24px env(safe-area-inset-bottom, 0px);
+        font-family:system-ui,sans-serif; text-align:center;
+      }
+      .ti-startup-identity { transform:translateY(-2dvh); width:min(100%, 260px); }
+      .ti-startup-identity svg { display:block; width:min(179px, 100%); height:auto; margin:auto; }
+      .ti-startup-brand { display:block; margin-top:8px; color:#5c5558; letter-spacing:.24em; font-size:9px; font-weight:750; }
+      .ti-startup-message { margin:23px 0 12px; color:#5a535a; font-size:13px; font-weight:600; }
+      .ti-startup-track { display:block; position:relative; overflow:hidden; width:102px; height:3px; margin:auto; background:#e1dde0; border-radius:3px; }
+      .ti-startup-track::after { content:""; position:absolute; left:0; width:31px; height:100%; background:#a71916; border-radius:3px; animation:ti-startup-move 1.45s ease-in-out infinite alternate; }
+      .ti-startup-retry { border:1px solid #d5c9cb; background:#fff; border-radius:10px; min-height:44px; padding:0 15px; color:#8d1514; font:700 13px system-ui,sans-serif; cursor:pointer; }
+      .ti-startup-retry:focus-visible { outline:2px solid #007934; outline-offset:3px; }
+      #ti-startup[data-recovery] .ti-startup-track { display:none }
+      @keyframes ti-startup-move { to { transform:translateX(71px) } }
+      @media (prefers-reduced-motion:reduce) {
+        .ti-startup-track::after { animation:none; left:35px; }
       }
     </style>
   </head>
-  <body><div id="root"><div class="ti-prelaunch" aria-label="Iniciando Triamicci Intelligence"><img src="/favicon.svg" alt="Triamicci" /><span>INTELLIGENCE</span></div></div><script type="module" src="/src/main.jsx"></script></body>
+  <body>
+    <div id="root"></div><main id="ti-startup" aria-label="Abertura do Triamicci Intelligence">
+      <div class="ti-startup-identity">
+        <svg viewBox="0 0 445 90" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="0" width="88" height="88" rx="7" fill="#007934"/>
+    <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 44 C20 34 68 33 82 44 C77 48 70 49 66 49" stroke-width="4.5"/>
+      <path d="M20 53 C31 47 59 46 73 51 C63 61 33 63 20 53Z" stroke-width="2.7"/>
+      <path d="M26 53 C40 50 58 50 67 52" stroke-width="1.8"/>
+    </g>
+    <rect x="93" y="0" width="352" height="88" rx="7" fill="#A71916"/>
+    <text x="107" y="71" fill="#fff" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="58" letter-spacing="-3.4" textLength="320" lengthAdjust="spacingAndGlyphs">TRIAMICCI</text>
+    <circle cx="194" cy="17" r="5.6" fill="#00843D"/>
+    <circle cx="422" cy="17" r="5.2" fill="none" stroke="#fff" stroke-width="1.7"/>
+  </svg>
+        <span class="ti-startup-brand" aria-hidden="true">INTELLIGENCE</span>
+        <p id="ti-startup-message" class="ti-startup-message" role="status">Abrindo o Triamicci…</p>
+        <span class="ti-startup-track" aria-hidden="true"></span>
+        <button class="ti-startup-retry" type="button" hidden>Tentar novamente</button>
+      </div>
+    </main>
+    <script>
+      (() => {
+        if (!document.documentElement.classList.contains('ti-installed')) return;
+        const screen = document.getElementById('ti-startup');
+        const message = document.getElementById('ti-startup-message');
+        const retry = screen.querySelector('button');
+        const sync = () => {
+          const offline = navigator.onLine === false;
+          const recover = offline || screen.dataset.delayed === 'true';
+          message.textContent = offline ? 'Sem conexão. Confira a internet.' :
+            recover ? 'A abertura está demorando.' : 'Abrindo o Triamicci…';
+          screen.toggleAttribute('data-recovery', recover);
+          retry.hidden = !recover;
+        };
+        retry.addEventListener('click', () => location.reload());
+        addEventListener('offline', sync);
+        addEventListener('online', sync);
+        setTimeout(() => { screen.dataset.delayed = 'true'; sync(); }, 12000);
+        sync();
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>
