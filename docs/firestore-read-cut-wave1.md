@@ -28,3 +28,10 @@ Estimativas locais das consultas comparadas; não incluem cobrança de entradas 
 - node --experimental-test-module-mocks scripts/measure-firestore-reads.mjs --session
 
 Executar a leitura em um ambiente de homologação isolado com uma conta auxiliar e outra gerencial. Validar contagem conciliada mesmo com paginação, alerta ativo e entregue, mês atual e passado, mudança de edição, cobertura confirmada e retirada. Só medir produção no uso normal autorizado, nunca com testes de carga no Firebase oficial.
+
+## Complemento: revisitas sem mudanças
+
+- **Inventário:** reutiliza apenas a primeira página completa, do dia operacional atual, quando a sessão tem sinal ao vivo confirmado. Páginas seguintes continuam no servidor; cursor vencido força uma primeira página nova. Planejamento isolado não relê o inventário; movimentações de produção sinalizam estoque. Contagem, catálogo, reconexão e a virada do dia ainda atualizam a tela.
+- **Mural:** a consulta da edição vigente é reutilizada por até cinco minutos na mesma sessão e no mesmo dia, desde que a conexão esteja confirmada. Mudanças de equipe, edição ou cobertura invalidam a resposta. Atualização manual continua indo ao servidor. Histórico, seleção explícita e rascunhos mantêm a política anterior.
+- A configuração de push é somente leitura e não limpa mais o cache ao abrir Notificações. Inscrição, remoção e teste de push não mudaram.
+- Na simulação mobile isolada, revisitar as duas telas em dois minutos disparou **zero novas consultas-alvo**, contra uma em cada tela antes. As alterações de estoque e cobertura continuaram trazendo resultados novos. Isso não estima leituras faturadas por turno.

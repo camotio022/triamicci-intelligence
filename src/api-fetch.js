@@ -1,5 +1,5 @@
 import {changedLiveDomains} from './live-hub.js';
-import {readDomains} from './read-policy.js';
+import {isMuralCurrentMonth,isTodayCountsHead,readDomains} from './read-policy.js';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 // Responses and bearer tokens are never stored outside memory. Keep the expensive Firestore
 // dashboards briefly reusable while live events, React rerenders and navigation settle.
@@ -37,8 +37,11 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
   const headers=new Headers(init.headers),actor=headers.get('authorization');
   if(!actor||init.method!=='POST'||typeof input!=='string'||!input.startsWith('/api/'))return fetcher(input,init);
   const coverageRead=input==='/api/coverage/manage'&&['assessMonth','assessShift','planningRules','recurringImpact'].includes(body.action);
-  const read=coverageRead||readActions.has(body.action),domains=readDomains(input,body.action);
-  const key=scope()+'|'+input+'|'+actor+'|'+init.body+(domains?'|'+restaurantDay(new Date(now())):'');
+  const pushConfigRead=input==='/api/members/manage'&&body.module===undefined&&body.action==='pushConfiguration';
+  const read=coverageRead||pushConfigRead||readActions.has(body.action),domains=readDomains(input,body.action,body);
+  const todayHead=isTodayCountsHead(input,body),liveOnly=todayHead||isMuralCurrentMonth(input,body);
+  const day=domains?restaurantDay(new Date(now())):'';
+  const key=scope()+'|'+input+'|'+actor+'|'+init.body+(day?'|'+day:'');
   if(!read){
    // A read completed during a write must never become the post-write snapshot.
    mutations++;invalidate();
@@ -61,7 +64,15 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
    request=(async()=>{
     const response=await fetcher(input,init);
     await monitorQuota(response,actor);
-    if(response.ok&&!bypass&&!mutations&&readGeneration===generation&&heavyActions.has(body.action)&&cacheMs>0){
+    // Do not reuse a first page that represents a different operational day or an
+    // incomplete per-product calculation. Cursor requests always go to the server.
+    let complete=true;
+    if(todayHead&&response.ok&&liveReady()){
+     try{const data=await response.clone().json();complete=data.day===day&&data.complete===true&&Array.isArray(data.products)&&data.products.every(p=>p?.state&&p.state!=='unavailable');}
+     catch{complete=false;}
+    }
+    if(response.ok&&complete&&!bypass&&!mutations&&readGeneration===generation
+      &&(liveOnly?liveReady():heavyActions.has(body.action))&&cacheMs>0){
      // Never renew freshness merely by reading the cache. Revisions invalidate it
      // immediately; the five-minute ceiling also bounds missing external signals.
      const ttl=domains&&liveReady()?Math.max(cacheMs,liveCacheMs):cacheMs;
