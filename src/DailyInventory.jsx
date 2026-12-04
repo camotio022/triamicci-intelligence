@@ -2,6 +2,7 @@ import PageHeading from './ui/PageHeading.jsx';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {useUnitLive} from './useUnitLive.js';
+import {useOperationDay} from './useOperationDay.js';
 import {investigationReasons} from '../server/operations/investigation-rules.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Search,ClipboardCheck,AlertTriangle,CheckCircle2,Clock3,ChevronDown} from 'lucide-react';
@@ -11,8 +12,8 @@ import {useFeedback} from './FeedbackProvider.jsx';
 import ConfirmSheet from './ConfirmSheet.jsx';
 const fmt=n=>typeof n==='number'?n.toLocaleString('pt-BR',{maximumFractionDigits:3}):'—';
 const date=x=>x?new Date(x).toLocaleString('pt-BR'):'—';
-async function request(path,action,extra={}){
- return requestJson(path,{action,...extra},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Erro ao carregar inventário.'});
+async function request(path,action,extra={},options={}){
+ return requestJson(path,{action,...extra},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Erro ao carregar inventário.',...options});
 }
 export default function DailyInventory({membership,onOpenHistory}){
  const {notify}=useFeedback();
@@ -20,28 +21,48 @@ export default function DailyInventory({membership,onOpenHistory}){
  const [result,setResult]=useState(null),[loading,setLoading]=useState(false);
  const [error,setError]=useState('');
  const [todayCursor,setTodayCursor]=useState(null),[triage,setTriage]=useState('all'),[todayReload,setTodayReload]=useState(0);
- const todayGeneration=useRef(0);
- const [todayCounts,setTodayCounts]=useState([]),[todayLoading,setTodayLoading]=useState(true),[todayCountComplete,setTodayCountComplete]=useState(false),[todayCountError,setTodayCountError]=useState('');
+ const todayGeneration=useRef(0),retryTodayFresh=useRef(false);
+ const day=useOperationDay();
+ const [loadedToday,setLoadedToday]=useState(null),[pendingToday,setTodayLoading]=useState(true),[todayCountError,setTodayCountError]=useState('');
+ const sameDay=loadedToday?.day===day&&loadedToday.unitId===membership.unitId;
+ const todayCounts=sameDay?loadedToday.products:[];
+ const todayCountComplete=sameDay&&loadedToday.complete;
+ const todayLoading=pendingToday||(!sameDay&&!todayCountError);
  const [closures,setClosures]=useState([]),[moreClosures,setMoreClosures]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [investigations,setInvestigations]=useState([]),[allocations,setAllocations]=useState([{reason:'unidentified',quantity:'',notes:''}]),[decisionNote,setDecisionNote]=useState('');
  const [revision,setRevision]=useState(null);
  const [reviewAction,setReviewAction]=useState(null),[rejectDraft,setRejectDraft]=useState(null);
- useUnitLive(membership.unitId,()=>setRevision(x=>(x??-1)+1),{domains:['stock','production','catalog']});
+ // Production writes that move stock also signal stock; planning-only changes do not.
+ useUnitLive(membership.unitId,()=>setRevision(x=>(x??-1)+1),{domains:['stock','catalog']});
  const isManager=MANAGEMENT_ROLES.includes(membership.role);
- useEffect(()=>{if(revision===null)return;let active=true;todayGeneration.current++;setTodayLoading(true);setTodayCountError('');setTodayCountComplete(false);request('/api/operations/stock','todayCounts').then(data=>{if(active){setTodayCounts(data.products||[]);setTodayCountComplete(!!data.complete);setTodayCursor(data.nextCursor||null)}}).catch(e=>{if(active){setTodayCountError(e.message);setTodayCountComplete(false)}}).finally(()=>{if(active)setTodayLoading(false)});return()=>{active=false;todayGeneration.current++}},[membership.unitId,revision,todayReload]);
+ useEffect(()=>{
+  if(revision===null)return;
+  let active=true;todayGeneration.current++;setTodayLoading(true);setTodayCountError('');setTodayCursor(null);
+  const options=retryTodayFresh.current?{cache:'reload'}:{};
+  retryTodayFresh.current=false;
+  request('/api/operations/stock','todayCounts',{},options).then(data=>{
+   if(!active)return;
+   // A response in flight at midnight can belong to the next day. Wait for the
+   // local operational-day hook instead of displaying it as the previous day.
+   const responseDay=data.day||day;
+   setLoadedToday({day:responseDay,unitId:membership.unitId,products:data.products||[],complete:!!data.complete});
+   setTodayCursor(data.nextCursor||null);
+  }).catch(e=>{if(active)setTodayCountError(e.message)}).finally(()=>{if(active)setTodayLoading(false)});
+  return()=>{active=false;todayGeneration.current++};
+ },[membership.unitId,revision,day,todayReload]);
  const loadTodayMore=async()=>{
-  if(busy||todayLoading||!todayCursor)return;
+  if(busy||todayLoading||!sameDay||!todayCursor)return;
   const generation=todayGeneration.current;setBusy(true);
   try{
    const d=await request('/api/operations/stock','todayCounts',{before:todayCursor});
    if(generation!==todayGeneration.current)return;
    // A re-count can move a product behind the current cursor; replace its old row.
-   setTodayCounts(a=>[...new Map([...a,...(d.products||[])].map(item=>[item.productId,item])).values()]);
+   setLoadedToday(a=>a?{...a,products:[...new Map([...a.products,...(d.products||[])].map(item=>[item.productId,item])).values()]}:a);
    setTodayCursor(d.nextCursor||null);setTodayCountError('');
   }catch(e){
    if(generation!==todayGeneration.current)return;
    if(e.code==='TODAY_COUNTS_CURSOR_STALE'){
-    setTodayCursor(null);setTodayReload(n=>n+1);return;
+    retryTodayFresh.current=true;setTodayCursor(null);setTodayReload(n=>n+1);return;
    }
    setTodayCountError(e.message);
   }finally{setBusy(false)}
@@ -126,7 +147,7 @@ export default function DailyInventory({membership,onOpenHistory}){
    {moreClosures&&<button type="button" className="ti-inventory-v4-more" disabled={busy} onClick={loadMoreClosures}>Carregar fechamentos anteriores</button>}
   </section>}
   <ConfirmSheet open={!!reviewAction} title={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Recusar fechamento'} description={reviewAction?.action==='closeApprove'?'Aprovar o fechamento selecionado? A decisão ficará registrada na auditoria.':'Confirmar a recusa com a justificativa informada? Esta decisão ficará registrada.'} confirmLabel={reviewAction?.action==='closeApprove'?'Aprovar fechamento':'Confirmar recusa'} tone={reviewAction?.action==='closeReject'?'danger':'primary'} busy={busy} onCancel={()=>setReviewAction(null)} onConfirm={async()=>{if(!reviewAction||busy)return;const action=reviewAction;const ok=await decide(action.action,action.id,action.pid,action.reason||'');if(ok){setReviewAction(null);setRejectDraft(null)}}}/>
-  <section className="receiving-card ti-v4-inventory-today"><h2>Produtos contados hoje</h2><div className="ti-stock-filters">{[['all','Todos'],['investigate','Investigar'],['history','Histórico insuficiente'],['clear','Sem divergência'],['unavailable','Indisponível']].map(([key,label])=><button type="button" key={key} aria-pressed={triage===key} onClick={()=>setTriage(key)}>{label} · {todayCounts.filter(p=>key==='all'||p.state===key).length}</button>)}</div><p>Toque em um item para investigar as últimas contagens e movimentações. Os totais dos filtros referem-se aos produtos carregados.</p>{todayCountError&&<p role="alert">{todayCountError}</p>}{todayLoading&&<p role="status">Carregando contagens de hoje…</p>}{!todayLoading&&!todayCountComplete&&!todayCountError&&<p role="status">Não foi possível concluir a consulta. Atualize antes de avaliar os resultados.</p>}{!todayCounts.length?(!todayLoading&&todayCountComplete&&!todayCountError&&!todayCursor&&<p className="ti-inventory-v4-empty">Nenhuma contagem de hoje foi encontrada nesta consulta.</p>):<div className="ti-v4-today-list">{todayCounts.filter(p=>triage==='all'||p.state===triage).sort((a,b)=>({investigate:0,unavailable:1,history:2,clear:3}[a.state]??4)-({investigate:0,unavailable:1,history:2,clear:3}[b.state]??4)).map(p=><button type="button" key={p.productId} aria-pressed={productId===p.productId} onClick={()=>{setProductId(p.productId);document.getElementById('inventory-report-title')?.focus()}}><strong>{p.name}</strong><span>{({investigate:'Investigar',history:'Histórico insuficiente',clear:'Sem divergência identificada',unavailable:'Apuração indisponível'})[p.state]||'Consultar apuração'} · {date(p.at)}</span></button>)}</div>}{todayCursor&&<button type="button" disabled={busy||todayLoading} onClick={loadTodayMore}>Carregar mais produtos de hoje</button>}</section>
+  <section className="receiving-card ti-v4-inventory-today"><h2>Produtos contados hoje</h2><div className="ti-stock-filters">{[['all','Todos'],['investigate','Investigar'],['history','Histórico insuficiente'],['clear','Sem divergência'],['unavailable','Indisponível']].map(([key,label])=><button type="button" key={key} aria-pressed={triage===key} onClick={()=>setTriage(key)}>{label} · {todayCounts.filter(p=>key==='all'||p.state===key).length}</button>)}</div><p>Toque em um item para investigar as últimas contagens e movimentações. Os totais dos filtros referem-se aos produtos carregados.</p>{todayCountError&&<p role="alert">{todayCountError}</p>}{todayLoading&&<p role="status">Carregando contagens de hoje…</p>}{!todayLoading&&!todayCountComplete&&!todayCountError&&<p role="status">Não foi possível concluir a consulta. Atualize antes de avaliar os resultados.</p>}{!todayCounts.length?(!todayLoading&&todayCountComplete&&!todayCountError&&!todayCursor&&<p className="ti-inventory-v4-empty">Nenhuma contagem de hoje foi encontrada nesta consulta.</p>):<div className="ti-v4-today-list">{todayCounts.filter(p=>triage==='all'||p.state===triage).sort((a,b)=>({investigate:0,unavailable:1,history:2,clear:3}[a.state]??4)-({investigate:0,unavailable:1,history:2,clear:3}[b.state]??4)).map(p=><button type="button" key={p.productId} aria-pressed={productId===p.productId} onClick={()=>{setProductId(p.productId);document.getElementById('inventory-report-title')?.focus()}}><strong>{p.name}</strong><span>{({investigate:'Investigar',history:'Histórico insuficiente',clear:'Sem divergência identificada',unavailable:'Apuração indisponível'})[p.state]||'Consultar apuração'} · {date(p.at)}</span></button>)}</div>}{sameDay&&todayCursor&&<button type="button" disabled={busy||todayLoading} onClick={loadTodayMore}>Carregar mais produtos de hoje</button>}</section>
   </div></div>
   {notice&&<p role="status">{notice}</p>}
  </section>;

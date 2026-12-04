@@ -87,3 +87,31 @@ test('notification cache is invalidated immediately after a successful mutation'
  assert.equal(hits,2);
  assert.equal((await (await api(...req('notifications'))).json()).seq,3);
 });
+
+test('inventory and current mural reuse only verified same-day data on live connection',async()=>{
+ let clock=Date.parse('2026-12-04T23:56:00-03:00'),hits=0,day='2026-12-04',state='clear',unit='shop',domain={stock:'1',catalog:'1',team:'1',schedules:'1',coverage:'1',production:'1'};
+ const api=createApiFetch(async(_url)=>new Response(JSON.stringify({seq:++hits,day,complete:true,products:[{state}]})),{now:()=>clock,scope:()=>`user:${unit}:manager:active`});
+ const stock=(options={})=>api('/api/operations/stock',{method:'POST',headers:{Authorization:'Bearer fixture'},body:JSON.stringify({action:'todayCounts',...options})});
+ const schedule=(extra={})=>api('/api/members/manage',{method:'POST',headers:{Authorization:'Bearer fixture'},body:JSON.stringify({action:'list',module:'schedules',muralView:'month',period:'2026-12',...extra})});
+ const live=(connected=true)=>api.observeLive('user:'+unit,{connected,data:{protocolVersion:2,domains:{...domain}}});
+ const seq=async promise=>(await (await promise).json()).seq;
+ assert.equal(await seq(stock()),1);assert.equal(await seq(stock()),2,'no successful cache without confirmed listener');
+ assert.equal(await seq(schedule()),3);assert.equal(await seq(schedule()),4);
+ live();assert.equal(await seq(stock()),5);assert.equal(await seq(schedule()),6);
+ clock+=60000; domain.production='2';live();
+ assert.equal(await seq(stock()),5);assert.equal(await seq(schedule()),6,'an unrelated event preserves both');
+ assert.equal(await seq(stock({before:'cursor'})),7);assert.equal(await seq(stock({before:'cursor'})),8,'cursor pages are not cached');
+ domain.stock='2';live();state='unavailable';
+ assert.equal(await seq(stock()),9);assert.equal(await seq(stock()),10,'incomplete item is never retained');
+ assert.equal(await seq(schedule()),6);
+ state='clear';assert.equal(await seq(stock()),11);
+ domain.coverage='2';live();assert.equal(await seq(schedule()),12);
+ assert.equal(await seq(stock()),11,'a coverage change does not reread inventory');
+ clock+=181000;day='2026-12-05';
+ assert.equal(await seq(stock()),13,'a new date drops a still-valid time-based cache');
+ assert.equal(await seq(schedule()),14);
+ live(false);assert.equal(await seq(stock()),15);assert.equal(await seq(schedule()),16);
+ unit='other';live();assert.equal(await seq(stock()),17);assert.equal(await seq(schedule()),18);
+ clock+=300001;assert.equal(await seq(stock()),19,'finite cache even without a live event');
+ assert.equal(await seq(schedule()),20);
+});
