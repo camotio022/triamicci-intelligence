@@ -1,3 +1,5 @@
+import './six-screen-polish.css';
+import {KeyRound} from 'lucide-react';
 import RolePermissions from './RolePermissions.jsx';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
 import {apiFetch} from './api-fetch.js';
@@ -21,7 +23,7 @@ const roleOptions = [
   { value: 'admin', label: 'Administrador' }
 ];
 
-function InviteManagement({ user, membership, accessOnly = false }) {
+function InviteManagement({ user, membership, accessOnly = false, navigation }) {
  const {notify}=useFeedback();
  const [inviteOpen,setInviteOpen]=useState(false),[tab,setTab]=useState('active'),[counts,setCounts]=useState({active:0,inactive:0});
  const inviteDialog=useRef(null);
@@ -134,8 +136,9 @@ function InviteManagement({ user, membership, accessOnly = false }) {
 
   const pending=invitations.filter(invitationPending),history=invitations.filter(item=>!invitationPending(item));
   const inviteRow=item=><article key={item.id} className="access-invite-row"><div><strong>{item.email||'E-mail não informado'}</strong><span>{roleLabels[item.role]||'Função não informada'} · {invitationLabels[invitationState(item)]||'Situação indisponível'}</span><small>{item.deliveryMethod==='link'?'Link / WhatsApp':'E-mail'}{item.createdAt?' · '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(item.createdAt)):''}</small></div>{invitationPending(item)&&(membership.role==='admin'||item.createdBy===user.uid)&&<button type="button" disabled={!!revokingId} onClick={()=>setPendingRevoke({id:item.id,email:item.email||'destinatário não identificado',role:item.role})}>{revokingId===item.id?'Revogando…':'Revogar convite'}</button>}</article>;
-  return <section className="team-page access-page">
-    <header className="access-heading"><div><p className="eyebrow">EQUIPE · ACESSOS</p><h1>Acessos da unidade</h1><p>{membership.unitId} · {counts.active} {counts.active===1?'conta ativa':'contas ativas'}</p></div><button type="button" className="access-primary" onClick={()=>{setEmail('');setRole('auxiliar');setShareInvite(null);setFeedback('');setInviteOpen(true);}}>+ Convidar pessoa</button></header>
+  return <section className="team-page access-page six-access">
+    <header className="six-heading access-heading"><span className="six-icon"><KeyRound size={22} aria-hidden="true"/></span><div><h1>Acessos da unidade</h1><p>Gerencie contas e convites sem alterar as fichas profissionais.</p></div><button type="button" className="access-primary" onClick={()=>{setEmail('');setRole('auxiliar');setShareInvite(null);setFeedback('');setInviteOpen(true);}}>+ Convidar pessoa</button></header>
+    {navigation}
     <nav className="access-tabs" aria-label="Situação dos acessos">{[['active','Ativos',counts.active],['pending','Pendentes',pending.length],['inactive','Desativados',counts.inactive]].map(([key,label,count])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label} <span>{count}</span></button>)}</nav>
     <div hidden={tab==='pending'}><MemberDirectory key={membership.unitId} user={user} membership={membership} filterStatus={tab==='inactive'?'inactive':'active'} onCounts={setCounts}/></div>
     {tab==='pending'&&<section className="team-panel access-pending"><h2>Convites pendentes</h2><p>A pessoa precisa aceitar com o e-mail informado.</p>{readState==='loading'?<p role="status">Carregando convites…</p>:readState==='error'?<p role="alert">{readError}</p>:pending.length?pending.map(inviteRow):<p className="access-empty">Nenhum convite pendente.</p>}</section>}
@@ -157,11 +160,11 @@ function InviteManagement({ user, membership, accessOnly = false }) {
 export default function TeamManagement(props){
  const [section,setSection]=useState('invites');
  if(!props.accessOnly||!MANAGEMENT_ROLES.includes(props.membership.role))return <InviteManagement {...props}/>;
- return <div className="rp-access-shell">
-  <nav className="rp-access-tabs" aria-label="Seções de Acessos">
+ const navigation=<nav className="rp-access-tabs" aria-label="Seções de Acessos">
    <button type="button" aria-pressed={section==='invites'} onClick={()=>setSection('invites')}>Convites e vínculos</button>
    <button type="button" aria-pressed={section==='permissions'} onClick={()=>setSection('permissions')}>Perfis e permissões</button>
-  </nav>
-  {section==='permissions'?<RolePermissions key={props.membership.unitId} unitId={props.membership.unitId}/>:<InviteManagement {...props}/>}
+  </nav>;
+ return <div className="rp-access-shell">
+  {section==='permissions'?<>{navigation}<RolePermissions key={props.membership.unitId} unitId={props.membership.unitId}/></>:<InviteManagement {...props} navigation={navigation}/>}
  </div>;
 }

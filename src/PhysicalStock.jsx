@@ -1,3 +1,5 @@
+import './six-screen-polish.css';
+import {History} from 'lucide-react';
 import PageHeading from './ui/PageHeading.jsx';
 import {historyQuantity} from './operation-time.js';
 import {requestJson} from './api-client.js';
@@ -25,6 +27,7 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
  const [amount,setAmount]=useState(''),[orderedQuantity,setOrderedQuantity]=useState(''),[pendingId,setPendingId]=useState(null),[reserve,setReserve]=useState(''),[rotation,setRotation]=useState('');
  const [lot,setLot]=useState(''),[expiry,setExpiry]=useState(''),[notes,setNotes]=useState('');
  const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
+ const [historyReady,setHistoryReady]=useState(false),[historyError,setHistoryError]=useState('');
  const [receiveStep,setReceiveStep]=useState(1);
  const [operational,setOperational]=useState({products:[],orders:[]});
  const [summary,setSummary]=useState(null);
@@ -33,11 +36,15 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
  const canReceive=MANAGEMENT_ROLES.includes(membership.role);
  const load=useCallback(async()=>{
   try{
-   const [p,h,c]=await Promise.all([api('/api/products/manage','list'),api('/api/operations/stock','list'),api('/api/catalog/manage','list')]);
-   setProducts(p.products||[]);setCatalog(c.catalog||[]);setHistory({receipts:h.receipts||[],counts:h.counts||[],outflows:h.outflows||[],transfers:h.transfers||[],productions:h.productions||[]});
+   const historyRequest=api('/api/operations/stock','list');
+   const [p,h,c]=mode==='history'?[null,await historyRequest,null]:await Promise.all([api('/api/products/manage','list'),historyRequest,api('/api/catalog/manage','list')]);
+   if(p)setProducts(p.products||[]);
+   if(c)setCatalog(c.catalog||[]);
+   setHistory({receipts:h.receipts||[],counts:h.counts||[],outflows:h.outflows||[],transfers:h.transfers||[],productions:h.productions||[]});
    if(mode==='receive'){const d=await api('/api/operations/stock','v3Dashboard');setOperational({products:d.products||[],orders:d.orders||[]});}
+   if(mode==='history'){setHistoryReady(true);setHistoryError('');}
    setMore({receipts:!!h.hasMore_receipts,counts:!!h.hasMore_counts,outflows:!!h.hasMore_outflows,transfers:!!h.hasMore_transfers,productions:!!h.hasMore_productions});
-  }catch(e){setStatus(e.message)}
+  }catch(e){if(mode==='history')setHistoryError(e.message);else setStatus(e.message)}
  },[mode]);
  useUnitLive(membership?.unitId,()=>load(),{domains:['stock','catalog','production'],refreshKey:mode});
 
@@ -66,7 +73,7 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
    const h=await api('/api/operations/stock','list',args);
    setHistory(old=>Object.fromEntries(types.map(key=>[key,[...old[key],...(h[key]||[])]])));
    setMore(Object.fromEntries(types.map(key=>[key,!!h['hasMore_'+key]])));
-  }catch(e){setStatus(e.message)}finally{setLoadingMore(false)}
+  }catch(e){if(mode==='history')setHistoryError(e.message);else setStatus(e.message)}finally{setLoadingMore(false)}
  };
  const p=products.find(x=>x.id===productId);
  const catalogProduct=catalog.find(x=>x.id===p?.catalogId);
@@ -108,8 +115,10 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
  if(mode==='receive')return <section className="receiving-page receiving-audit">{status&&<p role="status">{status}</p>}<KitchenV3Workflows standalone kind="receive" approvedReceipts={history.receipts} products={operational.products} orders={operational.orders} membership={membership} initialProductId={initialProductId} onChange={load} onConfigure={()=>window.dispatchEvent(new CustomEvent('ti-navigate',{detail:'kitchen-v3'}))}/></section>;
  if(mode==='count'&&!canReceive)return <section className="ti-premium-card"><h2>Contagem oficial</h2><p>A contagem física que altera saldos é restrita à gestão. Comunique divergências pela Central de Insumos.</p></section>;
  return <section className={'receiving-page'+(mode==='history'?' l2-history-page':'')}>
-  <PageHeading className="l2-stock-hero" eyebrow={'CONSULTAS · '+membership.unitId.toUpperCase()} title={mode==='history'?'Histórico da operação':'Contagem diária — reserva e giro'} description={mode==='history'?'Encontre recebimentos, contagens e movimentações por período ou produto.':'Informe o estoque físico encontrado em cada área; confira o histórico antes de salvar.'}/>
-  <div className="receiving-notice">Cada operação mantém data e responsável. Após a primeira contagem, as movimentações atualizam o saldo. Quantidades antigas sem conferência ficam separadas; lotes com pendência precisam de revisão da gestão.</div>
+  {mode==='history'?<header className="six-heading"><span className="six-icon"><History size={22} aria-hidden="true"/></span><div><h1>Histórico da operação</h1><p>Consulte recebimentos, contagens e movimentações da unidade.</p></div></header>:<>
+   <PageHeading className="l2-stock-hero" eyebrow={'CONSULTAS · '+membership.unitId.toUpperCase()} title="Contagem diária — reserva e giro" description="Informe o estoque físico encontrado em cada área; confira o histórico antes de salvar."/>
+   <div className="receiving-notice">Cada operação mantém data e responsável. Após a primeira contagem, as movimentações atualizam o saldo. Quantidades antigas sem conferência ficam separadas; lotes com pendência precisam de revisão da gestão.</div>
+  </>}
   {mode==='history'?null:mode==='receive'&&!canReceive?<p>Somente administrador ou gerente pode registrar recebimentos.</p>:
   <form className={mode==='receive'?'ti-receive-form':'receiving-card'} onSubmit={submit}>
    {mode==='receive'?<>
@@ -168,7 +177,9 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
     {lots.map(x=><tr key={x.id}><td>{x.lot}</td><td>{x.expiryDate}</td><td>{qty(x.receivedQuantity)} {x.unit}</td><td>{Number.isFinite(x.availableQuantity)?qty(x.availableQuantity)+' '+x.unit:'A conferir'}</td></tr>)}
    </tbody></table></div>
   </section>}
-  <section className="receiving-card"><TriamicciHistory compact={mode==='history'} title="Histórico de operações" records={rows}
+  <section className={'receiving-card'+(mode==='history'?' six-history-card':'')}>
+   {mode==='history'&&historyError&&<p role="alert" className="six-result">{historyError} <button type="button" onClick={load}>Tentar novamente</button></p>}
+   <TriamicciHistory compact={mode==='history'} operationView={mode==='history'} loading={mode==='history'&&!historyReady&&!historyError} unavailable={mode==='history'&&!historyReady&&Boolean(historyError)} types={mode==='history'?{receive:'Recebimento',count:'Contagem',dispatch:'Saída',transfer:'Transferência',production:'Produção'}:null} title={mode==='history'?'Movimentações':'Histórico de operações'} records={rows}
     getTitle={r=>r.productName||r.recipeName||(r.productId?'Produto · '+r.productId:'Produto sem identificação no registro')} getDate={r=>r.at}
     getBadge={r=>({receive:'Recebimento',count:'Contagem',dispatch:'Saída',transfer:'Transferência',production:'Produção'})[r.kind]||'Operação'}
     getQuantity={r=>historyQuantity(r.kind==='receive'?r.physicalQuantity:r.kind==='count'?(r.total??(Number.isFinite(r.reserve)&&Number.isFinite(r.rotation)?r.reserve+r.rotation:null)):r.kind==='production'?r.portions:r.quantity,r.kind==='production'?r.outputUnit||'porcao':r.unit)}
@@ -176,6 +187,7 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
     getPerson={r=>r.actorName||r.actorUid} renderDetails={r=><div>Tipo: {({receive:'Recebimento',count:'Contagem',dispatch:'Saída',transfer:'Transferência',production:'Produção'})[r.kind]||'Operação'} · ID: {r.id}{(r.productNameSource||r.actorNameSource)&&<p>Nome consultado no cadastro atual; o registro original foi preservado.</p>}</div>}
     empty="Nenhum registro encontrado para o período."/>
    {(more.receipts||more.counts||more.outflows||more.transfers||more.productions)&&<button type="button" onClick={loadMore} disabled={loadingMore}>{loadingMore?'Carregando...':'Carregar registros anteriores'}</button>}
+   {mode==='history'&&<details className="six-guide"><summary>Como o histórico calcula os saldos</summary><p>Cada operação mantém data e responsável. Após a primeira contagem, as movimentações atualizam o saldo. Quantidades antigas sem conferência ficam separadas; lotes com pendência precisam de revisão da gestão.</p></details>}
   </section>
  </section>;
 }
