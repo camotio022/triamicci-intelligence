@@ -4,7 +4,7 @@ import {evaluateOperationalDay} from '../coverage/operational.js';
 import {coverageDecisionChanges,coveragePlanningRows,reconcileCoverageDecisions} from '../schedules/coverage-contract.js';
 import {fixedResponsibilities} from '../schedules/fixed-responsibility.js';
 import {publishedCoverages} from '../schedules/published-coverages.js';
-import {publishedDailySnapshot} from '../schedules/restaurant-today.js';
+import {currentPublishedSchedule,publishedDailySnapshot} from '../schedules/restaurant-today.js';
 import {recurringJourneyIssues,verifiedRecurringReinforcements} from '../schedules/recurring-coverage.js';
 import {alertStaff,writeCoverageAlerts} from '../coverage/alerts.js';
 import {queuePush,tryDrainPush} from '../push/delivery.js';
@@ -84,6 +84,66 @@ async function livePublishedCoverage(unit,record,names){
  ]);
  return publishedCoverages(record,proposals.docs.map(d=>({...d.data(),id:d.id})),alerts.docs.map(d=>d.data()),names);
 }
+async function enrichRecords(db,unit,m,records,manager){
+ if(!records.length)return [];
+ const assigned=[...new Set(records.flatMap(r=>(r.entries||[]).map(e=>e.uid)))].slice(0,200);
+ const memberships=assigned.length?await db.getAll(...assigned.map(uid=>db.collection('memberships').doc(uid))):[];
+ const byId=new Map(memberships.filter(x=>x.exists&&x.data().unitId===m.unitId).map(x=>[x.id,x.data().name||'']));
+ const missing=assigned.filter(uid=>!byId.get(uid));
+ for(let i=0;i<missing.length;i+=100){
+  const batch=await getAuth().getUsers(missing.slice(i,i+100).map(uid=>({uid})));
+  for(const user of batch.users)if(!byId.has(user.uid)||!byId.get(user.uid))byId.set(user.uid,user.displayName||'Colaborador da unidade');
+ }
+ const registry=await unit.collection('staffRegistry').limit(200).get();
+ for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
+ return await Promise.all(records.map(async r=>{const {fixedCoveragePlan,...safe}=r;return {...(manager?r:safe),...await livePublishedCoverage(unit,r,byId),entries:(r.entries||[]).map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))};}));
+}
+
+const publicMuralPlan=doc=>doc?.exists&&doc.data()?.status==='published'&&!doc.data()?.archivedAt;
+const publicationSummary=({id,period,title,status,updatedAt})=>({id,period,title,status,updatedAt});
+export async function readMuralSchedules(db,unit,m,body){
+ const {muralView,period,id}=body;
+ const schedules=unit.collection('schedules'),manager=MANAGEMENT_ROLES.includes(m.role);
+ if(muralView==='catalog'){
+  // Deliberately lazy: the month picker doesn't need roster entries, details or covers.
+  const all=await schedules.select('period','title','status','updatedAt','archivedAt').limit(120).get();
+  const records=all.docs.map(clean).filter(r=>yyyyMm(r.period)&&!r.archivedAt).sort((a,b)=>b.period.localeCompare(a.period));
+  const summaries=records.filter(r=>r.status==='published').slice(0,12).map(publicationSummary);
+  const drafts=[];
+  if(manager){
+   // Preserve existing edit shortcuts only for plans using the current planner.
+   const candidates=records.filter(r=>r.status==='draft');
+   if(candidates.length){
+    const draftDocs=await db.getAll(...candidates.map(r=>schedules.doc(r.id)),{fieldMask:['roster']});
+    const editable=new Set(draftDocs.filter(d=>d.exists&&d.data()?.roster).map(d=>d.id));
+    drafts.push(...candidates.filter(r=>editable.has(r.id)).map(publicationSummary));
+   }
+  }
+  return {schedules:summaries,drafts};
+ }
+ if(muralView!=='month'||!yyyyMm(period)||(id!==undefined&&!idOk(id)))return null;
+ let chosen;
+ if(id!==undefined){
+  const explicit=await schedules.doc(id).get();
+  if(publicMuralPlan(explicit)&&explicit.data().period===period)chosen=explicit;
+ }else{
+  const pointer=await unit.collection('schedulePublicationState').doc(period).get();
+  const current=pointer.data()?.activeId;
+  if(idOk(current)){
+   const official=await schedules.doc(current).get();
+   if(publicMuralPlan(official)&&official.data().period===period)chosen=official;
+  }
+  if(!chosen){
+   // Legacy publications predate the pointer. The period equality is indexed and
+   // retains the legacy publication/revision ranking; do not inspect other months.
+   const legacy=await schedules.where('period','==',period).limit(120).get();
+   const latest=currentPublishedSchedule(legacy.docs.filter(publicMuralPlan).map(clean),period+'-01');
+   chosen=latest?legacy.docs.find(doc=>doc.id===latest.id):null;
+  }
+ }
+ const values=chosen?[clean(chosen)]:[];
+ return {schedules:await enrichRecords(db,unit,m,manager?values:values.map(outsidePlanner),manager)};
+}
 export default async function handler(req,res){
  if(!checkRequest(req,res))return;
  res.setHeader('Cache-Control','no-store');
@@ -91,8 +151,12 @@ export default async function handler(req,res){
   const actor=await authenticate(req),m=await membership(actor.uid);
   if(!m)return send(res,403,'Acesso não autorizado.');
   const db=getDb(),unit=db.collection('units').doc(m.unitId),schedules=unit.collection('schedules');
-  const config=await unit.collection('configuration').doc('staffRegistry').get();const masterActive=config.data()?.active===true;
   const action=req.body?.action;
+  if(action==='list'&&req.body?.muralView!==undefined){
+   const data=await readMuralSchedules(db,unit,m,req.body);
+   return data?send(res,200,'Escalas do Mural carregadas.',data):send(res,400,'Selecione um mês válido.');
+  }
+  const config=await unit.collection('configuration').doc('staffRegistry').get();const masterActive=config.data()?.active===true;
   if(action==='fixedOffList'){
    if(!MANAGEMENT_ROLES.includes(m.role))return send(res,403,'Apenas a gerência consulta o planejamento de folgas.');
    const snap=await unit.collection('fixedOffDays').limit(200).get();
@@ -117,17 +181,7 @@ export default async function handler(req,res){
    const snap=await schedules.limit(120).get();
    const manager=MANAGEMENT_ROLES.includes(m.role);
    const records=snap.docs.filter(x=>manager||x.data().status==='published').map(d=>manager?clean(d):outsidePlanner(clean(d))).sort((a,b)=>String(b.period).localeCompare(String(a.period)));
-   const assigned=[...new Set(records.flatMap(r=>(r.entries||[]).map(e=>e.uid)))].slice(0,200);
-   const memberships=assigned.length?await db.getAll(...assigned.map(uid=>db.collection('memberships').doc(uid))):[];
-   const byId=new Map(memberships.filter(x=>x.exists&&x.data().unitId===m.unitId).map(x=>[x.id,x.data().name||'']));
-   const missing=assigned.filter(uid=>!byId.get(uid));
-   for(let i=0;i<missing.length;i+=100){
-    const batch=await getAuth().getUsers(missing.slice(i,i+100).map(uid=>({uid})));
-    for(const user of batch.users)if(!byId.has(user.uid)||!byId.get(user.uid))byId.set(user.uid,user.displayName||'Colaborador da unidade');
-   }
-   const registry=await unit.collection('staffRegistry').limit(200).get();
-   for(const doc of registry.docs)byId.set(doc.id,doc.data().name||'Colaborador');
-   const enriched=await Promise.all(records.map(async r=>{const {fixedCoveragePlan,...safe}=r;return {...(manager?r:safe),...await livePublishedCoverage(unit,r,byId),entries:(r.entries||[]).map(e=>({...e,name:e.name||byId.get(e.uid)||'Colaborador da unidade'}))};}));
+   const enriched=await enrichRecords(db,unit,m,records,manager);
    return send(res,200,'Escalas carregadas.',{schedules:enriched});
   }
   if(action==='reviewReinforcements'){

@@ -46,13 +46,16 @@ class Ref{
  limit(n){return new Ref(this.path,this.isDoc,n,this.filters)}orderBy(){return this}
  startAfter(cursor){return new Ref(this.path,this.isDoc,this.lim,[...this.filters,['__after','==',cursor.id]])}
  where(...args){return new Ref(this.path,this.isDoc,this.lim,[...this.filters,args])}
- async get(){
+ count(){return {syntheticAggregate:this}}
+ async get(aggregate=false){
   if(this.isDoc){events.push({type:'LOOKUP',path:this.path,docs:1});return makeDoc(this.path,document(this.path))}
-  let docs=rows(this.path);for(const [k,op,v] of this.filters){if(op==='=='&&k==='productId')docs=docs.filter(d=>d.data()[k]===v);if(op==='in')docs=docs.filter(d=>v.includes(d.data()[k]));if(op==='>='&&k==='completedAt')docs=docs.filter(d=>d.data()[k]?.toDate()>=v);if(k==='__after')docs=docs.slice(docs.findIndex(d=>d.id===v)+1)}
-  docs=docs.slice(0,this.lim);events.push({type:'QUERY',path:this.path,docs:docs.length,minimumReads:Math.max(1,docs.length),limit:Number.isFinite(this.lim)?this.lim:null});return {docs,size:docs.length,empty:!docs.length};
+  let docs=rows(this.path);for(const [k,op,v] of this.filters){if(op==='=='&&k==='productId')docs=docs.filter(d=>d.data()[k]===v);if(op==='in')docs=docs.filter(d=>v.includes(d.data()[k]));if(op==='not-in')docs=docs.filter(d=>d.data()[k]!=null&&!v.includes(d.data()[k]));if(op==='>='&&k==='completedAt')docs=docs.filter(d=>d.data()[k]?.toDate()>=v);if(k==='__after')docs=docs.slice(docs.findIndex(d=>d.id===v)+1)}
+  docs=docs.slice(0,this.lim);
+  if(aggregate){events.push({type:'AGGREGATE',path:this.path,docs:0,minimumReads:Math.max(1,Math.ceil(docs.length/1000))});return {data:()=>({count:docs.length})};}
+  events.push({type:'QUERY',path:this.path,docs:docs.length,minimumReads:Math.max(1,docs.length),limit:Number.isFinite(this.lim)?this.lim:null});return {docs,size:docs.length,empty:!docs.length};
  }
 }
-const db={collection:k=>new Ref(k),doc:k=>new Ref(k,true),getAll:(...refs)=>Promise.all(refs.map(r=>r.get())),runTransaction:()=>{throw Error('WRITES_FORBIDDEN_IN_HARNESS')}};
+const db={collection:k=>new Ref(k),doc:k=>new Ref(k,true),getAll:(...refs)=>Promise.all(refs.map(r=>r.get())),runTransaction:(fn,options)=>{if(options?.readOnly!==true)throw Error('WRITES_FORBIDDEN_IN_HARNESS');return fn({get:r=>r.syntheticAggregate?r.syntheticAggregate.get(true):r.get()})}};
 const libPath=root+'/server/_lib.js';
 const real=await import(pathToFileURL(libPath));
 mock.module(libPath,{namedExports:{...real,getDb:()=>db,authenticate:async()=>({uid:'synthetic'}),membership:async uid=>{const s=await db.doc('memberships/'+uid).get();return s.data()},checkRequest:()=>true}});
@@ -72,7 +75,7 @@ for(const [path,action,extra] of [
  await handlers[path]({body:{action,...extra},headers:{},method:'POST'},res);
  assert.equal(status,200,JSON.stringify({path,action,status,body}));
  responses.set(JSON.stringify([path,action,extra]),body);
- output.push({path,action,extra,status,queryCalls:events.filter(x=>x.type==='QUERY').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0),events});
+ output.push({path,action,extra,status,queryCalls:events.filter(x=>x.type==='QUERY').length,aggregateCalls:events.filter(x=>x.type==='AGGREGATE').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0),events});
 }
 const productsResponse=responses.get(JSON.stringify(['api/products/manage.js','list',{}]));
 const productionResponse=responses.get(JSON.stringify(['api/production/manage.js','list',{}]));
@@ -100,7 +103,7 @@ if(process.argv.includes('--session')){
  const loadTasks=()=>call('/api/production/manage','dayList');
  const callback=new Function('load','loadTasks','return ('+expression+')')(load,loadTasks);
  for(let i=0;i<98;i++){await callback(true,null);clock+=30000;}
- const session={test:'one synthetic user, provider once, 98 Production initial callbacks separated by 30s, zero writes',requests,queryCalls:events.filter(x=>x.type==='QUERY').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)};
+ const session={test:'one synthetic user, provider once, 98 Production initial callbacks separated by 30s, zero writes',requests,queryCalls:events.filter(x=>x.type==='QUERY').length,aggregateCalls:events.filter(x=>x.type==='AGGREGATE').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)};
  if(workspaceResponse.products&&api.observeLive)assert.ok(session.estimatedDocumentReads<=3000,'unchanged-session read budget exceeded');
  events=[];fallback=true;requests=0;
  for(let i=0;i<34;i++){await call('/api/operations/stock','summary',{productId:id(1)});clock+=30000;}
