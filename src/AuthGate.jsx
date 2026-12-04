@@ -7,7 +7,6 @@ import {setApiScope} from './api-fetch.js';
 import TriamicciLogo from './TriamicciLogo.jsx';
 import { ShieldCheck, Package, CookingPot, Users, ArrowRight, AlertCircle } from 'lucide-react';
 import './auth-v41.css';
-import './mobile-launch.css';
 import {disableDevicePush} from './PushSettings.jsx';
 
 const installedMobile=()=>typeof window!=='undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone===true) && window.matchMedia?.('(max-width: 760px) and (pointer: coarse)').matches;
@@ -127,9 +126,9 @@ export default function AuthGate({ children, loginOptions }) {
     } finally { setLoggingIn(false); }
   };
   const pending=user === undefined || (user && (membership === undefined || membershipUid !== user.uid));
-  // Only the installed phone app gets a minimal branded launch while access is verified.
-  // Never expose Workspace until a server-confirmed, active membership is available.
-  if (pending && installedMobile()) return <main className="ti-mobile-launch" role="status" aria-live="polite" aria-label="Verificando acesso ao Triamicci Intelligence"><div className="ti-mobile-launch-brand"><TriamicciLogo/><span>INTELLIGENCE</span></div><span className="ti-mobile-launch-progress" aria-hidden="true"/></main>;
+  // Keep the original HTML splash visible rather than mounting a second screen.
+  // Workspace still waits for an active membership confirmed by the server.
+  if (pending && installedMobile()) return <span hidden data-ti-launch-pending=""/>;
   if (pending || !user || !membership) {
     const title=pending?'Verificando seu acesso':!user?'Bem-vindo ao Triamicci Intelligence':accessError?'Não foi possível verificar o acesso':accessStatus==='inactive'?'Acesso desativado':accessStatus==='offline'?'Verificação indisponível':'Acesso pendente';
     return <main className="ti-auth-portal">
@@ -141,7 +140,7 @@ export default function AuthGate({ children, loginOptions }) {
         </section>
         <section className="ti-auth-content" aria-label="Acesso ao sistema">
           <div className="ti-auth-panel"><span className="ti-auth-section-tag">PORTAL DE ACESSO</span><h2>{title}</h2>{isIndependentSession&&<p className="ti-auth-security">Sessão independente nesta aba. O acesso da conta principal será preservado.</p>}
-          {pending?<p role="status">Estamos confirmando sua sessão e suas permissões.</p>:!user?<><p>Entre com sua conta Google para acessar seu ambiente de trabalho.</p><button type="button" className="ti-auth-primary" onClick={login} disabled={loggingIn}>{loggingIn?'Abrindo acesso...':'Entrar com Google'}<ArrowRight size={18} aria-hidden="true"/></button>{loginOptions}{error&&<div className="ti-auth-alert" role="alert"><AlertCircle size={19} aria-hidden="true"/><span>{error}</span></div>}<div className="ti-auth-security"><ShieldCheck size={20} aria-hidden="true"/><span>O acesso depende de vínculo ativo e das permissões da unidade.</span></div></>:<><p className="ti-auth-email">{user.email}</p><p>{accessError||accessReason||'Esta conta ainda não tem vínculo ativo com uma unidade. Solicite um convite ao responsável.'}</p>{invite&&accessStatus==='missing'&&<div className="ti-auth-invite"><p>Existe um convite neste link. Confirme que você entrou com o e-mail convidado.</p><button type="button" className="ti-auth-primary" onClick={acceptInvite} disabled={accepting}>{accepting?'Validando convite...':'Aceitar convite'}<ArrowRight size={18} aria-hidden="true"/></button>{inviteFeedback&&<div role="alert" className="ti-auth-alert">{inviteFeedback}</div>}</div>}<button type="button" className="ti-auth-secondary" onClick={logout}>Sair desta conta</button></>}
+          {pending?<p role="status">Estamos confirmando sua sessão e suas permissões.</p>:!user?<><p>Entre com sua conta Google para acessar seu ambiente de trabalho.</p><button type="button" className="ti-auth-primary" onClick={login} disabled={loggingIn}>{loggingIn?'Abrindo acesso...':'Entrar com Google'}<ArrowRight size={18} aria-hidden="true"/></button>{loginOptions}{error&&<div className="ti-auth-alert" role="alert"><AlertCircle size={19} aria-hidden="true"/><span>{error}</span></div>}<div className="ti-auth-security"><ShieldCheck size={20} aria-hidden="true"/><span>O acesso depende de vínculo ativo e das permissões da unidade.</span></div></>:<><p className="ti-auth-email">{user.email}</p><p>{accessError||accessReason||'Esta conta ainda não tem vínculo ativo com uma unidade. Solicite um convite ao responsável.'}</p>{invite&&accessStatus==='missing'&&<div className="ti-auth-invite"><p>Existe um convite neste link. Confirme que você entrou com o e-mail convidado.</p><button type="button" className="ti-auth-primary" onClick={acceptInvite} disabled={accepting}>{accepting?'Validando convite...':'Aceitar convite'}<ArrowRight size={18} aria-hidden="true"/></button>{inviteFeedback&&<div role="alert" className="ti-auth-alert">{inviteFeedback}</div>}</div>}{installedMobile()&&(accessStatus==='offline'||accessStatus==='error')&&<button type="button" className="ti-auth-secondary" onClick={()=>window.location.reload()}>Tentar novamente</button>}<button type="button" className="ti-auth-secondary" onClick={logout}>Sair desta conta</button></>}
           </div>
         </section>
       </div>
