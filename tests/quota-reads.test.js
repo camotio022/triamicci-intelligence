@@ -5,6 +5,7 @@ import {createLiveHub,liveRevision,changedLiveDomains} from '../src/live-hub.js'
 import {signalUnitChange} from '../server/live-signal.js';
 import {isQuotaError,sendQuotaError} from '../server/quota-error.js';
 import {todayCountPage} from '../server/operations/today-count-page.js';
+import {counted,todayCountCollection} from './helpers/today-count-fixture.mjs';
 const options=(action='list',token='user-a')=>({method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({action})});
 const response=()=>new Response(JSON.stringify({products:[{id:'test'}]}),{headers:{'content-type':'application/json'}});
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
@@ -59,12 +60,16 @@ test('a shared page can refresh presence without rereading its roster and notice
  assert.deepEqual(changedLiveDomains(previous,next,['attendance','team','mural']),['attendance']);
  assert.equal(changedLiveDomains(previous,{...next,allRevision:'global'},['attendance']),null);
 });
-test('today page returns twelve documents for twelve matching balances without losing following rows',async()=>{
- const docs=Array.from({length:56},(_,i)=>({id:String(i).padStart(40,'0'),data:()=>({at:new Date('2026-10-29T12:00:00Z')})}));let returned=0;
- const collection={orderBy(){let after='';return {startAfter(id){after=id;return this},limit(limit){return {async get(){const page=docs.filter(d=>d.id>after).slice(0,limit);returned+=page.length;return {docs:page,size:page.length}}}}}}};
- const range={start:new Date('2026-10-29T03:00:00Z'),end:new Date('2026-10-30T03:00:00Z')};const seen=[];let before;
- do{const result=await todayCountPage(collection,{...range,before});seen.push(...result.selected.map(d=>d.id));before=result.nextCursor;if(seen.length===12)assert.equal(returned,12)}while(before);
- assert.equal(seen.length,56);assert.equal(new Set(seen).size,56);assert.equal(returned,56);
+test('today page reads twelve rows plus one look-ahead, excludes 200 expired balances',async()=>{
+ const range={start:new Date('2026-10-29T03:00:00Z'),end:new Date('2026-10-30T03:00:00Z')};
+ const expired=Array.from({length:200},(_,i)=>counted('old-'+i,'2026-10-28T12:00:00Z'));
+ const empty={calls:0,documents:0,estimatedReads:0};
+ assert.deepEqual(await todayCountPage(todayCountCollection(expired,empty),range),{selected:[],nextCursor:null});
+ assert.deepEqual(empty,{calls:1,documents:0,estimatedReads:1});
+ const docs=[...expired,...Array.from({length:56},(_,i)=>counted(String(i).padStart(40,'0'),'2026-10-29T12:00:00Z'))];
+ const counter={calls:0,documents:0,estimatedReads:0},seen=[];let before;
+ do{const result=await todayCountPage(todayCountCollection(docs,counter),{...range,before});seen.push(...result.selected.map(d=>d.id));before=result.nextCursor;if(seen.length===12)assert.equal(counter.documents,13)}while(before);
+ assert.equal(seen.length,56);assert.equal(new Set(seen).size,56);assert.deepEqual(counter,{calls:5,documents:60,estimatedReads:60});
 });
 test('quota error is distinguished from authorization, ordinary failures and conflicts',()=>{
  assert.equal(isQuotaError({code:8}),true);assert.equal(isQuotaError({message:'8 RESOURCE_EXHAUSTED: Quota exceeded.'}),true);assert.equal(isQuotaError({code:7,message:'FORBIDDEN'}),false);

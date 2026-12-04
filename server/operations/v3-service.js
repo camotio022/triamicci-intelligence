@@ -1,3 +1,4 @@
+import {readActiveAlerts} from './read-active-alerts.js';
 import {requireRoleAction,actionFlags} from '../permissions/role-control-store.js';
 import {hasArchiveStock} from './stock-scope.js';
 import {configuredProduct} from './configured-product.js';
@@ -43,11 +44,10 @@ export default async function kitchenV3(req,res){
   const products=unit.collection('products'),profiles=unit.collection('operationalProfiles'),issues=unit.collection('stockSignals'),orders=unit.collection('purchaseOrdersV3'),balances=unit.collection('physicalBalances');
   const actorRef=db.doc('memberships/'+user.uid),action=req.body?.action;
   if(action==='v3Alerts'){
-   const [s,o]=await Promise.all([issues.limit(201).get(),orders.limit(201).get()]);
-   if(s.size>200||o.size>200)return send(res,409,'Há muitos avisos. Paginação necessária.');
-   const today=restaurantDay();
-   return send(res,200,'Alertas operacionais carregados.',{signals:s.docs.map(obj).filter(x=>x.status!=='resolved'),
-    deliveries:o.docs.map(obj).filter(x=>!['received','cancelled'].includes(x.status)).sort((a,b)=>a.etaDate.localeCompare(b.etaDate)),today});
+   const active=await readActiveAlerts(db,issues,orders);
+   if(active.tooLarge)return send(res,409,'Há muitos avisos. Paginação necessária.');
+   return send(res,200,'Alertas operacionais carregados.',{signals:active.signals.map(obj),
+    deliveries:active.deliveries.map(obj).sort((a,b)=>String(a.etaDate??'').localeCompare(String(b.etaDate??''))),today:restaurantDay()});
   }
   if(action==='v3Dashboard'||action==='v3Conference'){
    const [a,b,c,d,e,checks]=await Promise.all([products.limit(201).get(),profiles.limit(201).get(),issues.limit(201).get(),action==='v3Conference'?Promise.resolve({docs:[],size:0}):orders.limit(201).get(),balances.limit(201).get(),action==='v3Conference'?unit.collection('availabilityChecks').limit(401).get():Promise.resolve({docs:[],size:0})]);
