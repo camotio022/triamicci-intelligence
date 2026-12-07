@@ -51,6 +51,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  const [approvedLeaves,setApprovedLeaves]=useState([]);
  const [registryState,setRegistryState]=useState({activated:false,registeredCount:0});
  const [loaded,setLoaded]=useState(false);
+ const [generatedReview,setGeneratedReview]=useState(null);
  const [today,setToday]=useState(()=>restaurantDay());
  const currentMonth=today.slice(0,7);
  useEffect(()=>{const interval=setInterval(()=>setToday(restaurantDay()),60000);return()=>clearInterval(interval)},[]);
@@ -76,7 +77,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  },[validMonth,period,people,plans,approvedLeaves,coveragePolicy.timeOffExceptions]);
  const resolved=useMemo(()=>reconcile(boardRoster),[reconcile,boardRoster]);
  const boardEntries=chosen?.roster&&chosen.status!=='draft'?entries:resolved.entries;
- const setBoard=(next=emptyRoster)=>{setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
+ const setBoard=(next=emptyRoster)=>{setGeneratedReview(null);setRoster(next);setUndoHistory([]);setRosterDirty(false);setTitleDirty(false);};
  const autoOpenedDraft=useRef(null);
  const open=async(p,automatic=false)=>{
   if(hasUnsaved&&!await askConfirmation('Abrir outra escala e descartar as alterações deste rascunho?'))return;
@@ -104,7 +105,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   setScheduleView('active');
   return true;
  };
- const updateRoster=next=>{setUndoHistory(old=>[...old.slice(-29),{roster:boardRoster,dirty:rosterDirty}]);setRoster(next);setRosterDirty(true);};
+ const updateRoster=next=>{setGeneratedReview(null);setUndoHistory(old=>[...old.slice(-29),{roster:boardRoster,dirty:rosterDirty}]);setRoster(next);setRosterDirty(true);};
  const undoRoster=()=>{
   const previous=undoHistory.at(-1);
   if(!previous)return;
@@ -156,7 +157,7 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
   if(!await askConfirmation('Gerar as folgas do mês? A proposta pode reorganizar folgas não travadas. Revise antes de salvar.'))return;
   const result=generateMonth({period,roster:boardRoster,people,plans,lockedWeeks,policy:coveragePolicy,reconcile,rates:coverageRates.rates,individualRates:coverageRates.individualRates,requirements:coverageRules});
   if(result.issues.length){setError(result.issues.join(' · '));return;}
-  updateRoster(result.roster);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
+  updateRoster(result.roster);setGeneratedReview(result.minimumGaps);notify('Proposta mensal gerada. '+result.essential.length+' necessidades de cobertura para revisar.','success');
  };
  const workflow=chosen?.archivedAt?null:<div className="ti-planning-actions">
   {chosen?.status==='draft'&&<button disabled={busy||hasUnsaved} type="button" onClick={()=>transition('submit')}>Enviar para análise</button>}
@@ -202,6 +203,12 @@ export default function SchedulePlanner({membership,onOpenCoverage,initialPlanId
  {loaded&&<section className="ti-planning-card ti-roster-record ti-current-draft"><strong>{chosen?chosen.title+' · '+chosen.period.split('-').reverse().join('/'):'Novo rascunho (ainda não salvo)'}</strong><small>{chosen?'Versão '+(draftRevision||chosen.revision)+' · '+(labels[chosen.status]||chosen.status):'Abra a escala existente antes de aplicar coberturas.'}</small>
  {activePlans.some(p=>p.status==='draft')&&<label>Rascunho em edição<select value={selected} onChange={e=>{const draft=activePlans.find(p=>p.id===e.target.value);if(draft)void open(draft);}}><option value="" disabled>Selecione um rascunho salvo</option>{activePlans.filter(p=>p.status==='draft'||p.id===selected).map(p=><option key={p.id} value={p.id}>{p.title} · {p.period.split('-').reverse().join('/')} · v{p.revision}</option>)}</select></label>}</section>}
  {loaded&&validMonth&&canPlan&&<section className="sw-generate"><div><strong>Planejamento inteligente</strong><small>Distribuição de folgas e domingos · revisão antes de salvar</small></div><button type="button" disabled={busy||loading||!canSave} onClick={generate}>Gerar escala do mês</button></section>}
+ {canPlan&&generatedReview?.length>0&&<aside className="ti-roster-attention" role="status">
+  <strong>Domingos abaixo do mínimo de equipe</strong>
+  <span>A proposta foi gerada. Revise estes turnos antes de publicar.</span>
+  <details><summary>Ver datas e turnos</summary><ul>{generatedReview.map(({date,shift,sector,minimum})=>
+   <li key={date+shift+sector}>{date.slice(8)}/{date.slice(5,7)} · {sector==='cozinha'?'Cozinha':'Frente'} {shift==='manha'?'manhã':'noite'} · Abaixo de {minimum} em parte do turno</li>)}</ul></details>
+ </aside>}
  {validMonth&&<section className="tif-editor-roster" id="tif-editor-roster" tabIndex={-1} aria-label="Editar quadro de folgas"><RosterBoard key={'board-'+period} period={period} currentMonth={currentMonth}
   roster={boardRoster} reconcile={reconcile} lockedWeeks={lockedWeeks} approvedLeaves={approvedLeaves} coveragePolicy={effectivePolicy} updateRoster={updateRoster} members={people} entries={boardEntries} requirements={coverageRules}
   editable={canPlan&&!busy&&!loading} saving={busy||loading} onSave={save} canSave={canSave}

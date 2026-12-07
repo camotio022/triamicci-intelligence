@@ -14,6 +14,14 @@ const cook=p=>['cook','head_cook'].includes(rateRoleFor(p));
 const weekday=date=>new Date(date+'T12:00:00Z').getUTCDay();
 const duration=(start,end)=>{const a=minutes(start),b=minutes(end);return a==null||b==null?0:(b-a+1440)%1440;};
 const keyOf=e=>e.uid+'|'+e.date;
+const teamKey=p=>{
+ const {sector,shift}=profile(p);
+ if(!['manha','noite'].includes(shift))return null;
+ if(sector==='cozinha')return shift+'|cozinha';
+ if(['frente','atendimento','caixa','apoio','gestao'].includes(sector))return shift+'|frente';
+ return null;
+};
+const ZERO_DAY={essential:0,worstShift:0,operational:0,blocked:0,unknownRates:0,fees:0,minimumGaps:[]};
 
 function headcountGap(row,target,eligible){
  const a=minutes(target?.start), length=duration(target?.start,target?.end);
@@ -75,7 +83,7 @@ function makeDayScorer({period,people,policy,requirements,rates,individualRates,
  };
  return (date,groups)=>{
   const context=dateRules.get(date);
-  if(!context.open.length)return [0,0,0,0,0];
+  if(!context.open.length)return ZERO_DAY;
   const entries=forDate(date,groups),dayKey=signature(entries);
   const cacheKey=context.fixedRules.length>0?[context.prev,date,context.next].map(d=>signature(forDate(d,groups))).join('|'):dayKey;
   if(context.cache.has(cacheKey))return context.cache.get(cacheKey);
@@ -90,12 +98,16 @@ function makeDayScorer({period,people,policy,requirements,rates,individualRates,
   let dayScore=context.operationalCache.get(dayKey);
   if(!dayScore){
    const evaluation=evaluateOperationalDay({date,entries,people,policy,requirements});
-   let operational=0;
+   let operational=0,worstShift=0;
+   const minimumGaps=[];
    for(const row of evaluation.shifts){
     const minimum=row.sector==='cozinha'?(context.busy?4:3):context.busy?3:policy.frontWeekdayMinimum??0;
     const target={...(context.hours[row.shift]||row.window),minimum};
-    operational+=headcountGap(row,target,p=>row.sector!=='frente'||policy.countManagement!==false||!managers.has(p.uid))/60;
-    operational+=row.roleGap*4 + row.missingHours;
+    const gap=headcountGap(row,target,p=>row.sector!=='frente'||policy.countManagement!==false||!managers.has(p.uid));
+    const severity=gap/60 + row.roleGap*4 + row.missingHours;
+    operational+=severity;
+    worstShift=Math.max(worstShift,severity);
+    if(gap>0)minimumGaps.push({date,shift:row.shift,sector:row.sector,minimum});
    }
    for(const interval of evaluation.intervals){
     // Headcount above uses the configured operating window, including breaks.
@@ -122,7 +134,7 @@ function makeDayScorer({period,people,policy,requirements,rates,individualRates,
      operational+=montageCost(peak)-montageCost(evaluation);
     }else operational+=6;
    }
-   dayScore={shifts:evaluation.shifts.map(({shift,sector,people})=>({shift,sector,people})),operational};
+   dayScore={shifts:evaluation.shifts.map(({shift,sector,people})=>({shift,sector,people})),operational,worstShift,minimumGaps};
    context.operationalCache.set(dayKey,dayScore);
   }
   let blocked=0,unknownRates=0,fees=0;
@@ -158,7 +170,7 @@ function makeDayScorer({period,people,policy,requirements,rates,individualRates,
     else fees+=amount;
    }
   }
-  const score=[missingEssential,dayScore.operational,blocked,unknownRates,fees];
+  const score={essential:missingEssential,operational:dayScore.operational,worstShift:dayScore.worstShift,minimumGaps:dayScore.minimumGaps,blocked,unknownRates,fees};
   context.cache.set(cacheKey,score);
   return score;
  };
@@ -177,20 +189,38 @@ export function generateMonth({period,roster,people,lockedWeeks=[],policy={},rec
  let next={...roster,sundayPolicy:'replacement',weekly:Object.fromEntries(weeks.map(w=>[w,{...roster.weekly?.[w]}])),sundays:{...roster.sundays},sundayFixed:{...roster.sundayFixed}};
  const locked=new Set(lockedWeeks),lockedSunday=new Set(roster.lockedSundays||[]);
  const scoreDay=makeDayScorer({period,people:active,policy,requirements,rates,individualRates,plans});
- const score=r=>{
-  const result=reconcile(r),groups=new Map();
+ const groupEntries=result=>{
+  const groups=new Map();
   for(const e of result.entries){
    if(!e.date.startsWith(period))continue;
    const group=groups.get(e.date)||[];
    group.push(e);groups.set(e.date,group);
   }
+  return groups;
+ };
+ const score=r=>{
+  const result=reconcile(r),groups=groupEntries(result);
   const work=new Set(result.entries.filter(e=>e.type==='work').map(keyOf));
   const lost=(roster.journeys||[]).filter(j=>!work.has(keyOf(j))).length;
-  const totals=[0,0,0,0,0];
-  for(const date of days)scoreDay(date,groups).forEach((value,index)=>totals[index]+=value);
+  let essential=0,worstShift=0,operational=0,blocked=0,unknownRates=0,fees=0;
+  for(const date of days){
+   const d=scoreDay(date,groups);
+   essential+=d.essential;worstShift=Math.max(worstShift,d.worstShift);
+   operational+=d.operational;blocked+=d.blocked;unknownRates+=d.unknownRates;fees+=d.fees;
+  }
+  // Count pairs of coworkers assigned a monthly Sunday off on the same open shift.
+  // Preference only: never reject an otherwise viable roster or sacrifice coverage.
+  let collisions=0;
+  const counts=new Map();
+  for(const p of active){
+   const date=r.sundays[p.uid],team=teamKey(p);
+   if(!date||!team||!shiftsOperatingOn(date,policy.operatingExceptions).includes(profile(p).shift))continue;
+   const key=date+'|'+team,n=counts.get(key)||0;
+   collisions+=n;counts.set(key,n+1);
+  }
   let preferences=0;
   for(const p of active){const pair=preferred(p);if(pair!==null)for(const w of weeks)if(r.weekly[w]?.[p.uid]!==pair)preferences++;}
-  return [result.conflicts.length+lost,...totals,preferences];
+  return [result.conflicts.length,lost,essential,worstShift,operational,blocked,collisions,unknownRates,fees,preferences];
  };
  const choose=options=>{
   if(!options.length)return;
@@ -217,10 +247,29 @@ export function generateMonth({period,roster,people,lockedWeeks=[],policy={},rec
   }
   if(previous===next)break;
  }
+ // A single move may worsen its destination even when a two-person swap helps.
+ // Bound the extra work, try operationally relevant pairs first, and retain exact ties.
+ const swapBudget=160;
+ for(let pass=0;pass<2;pass++){
+  const candidates=ordered.filter(p=>next.sundays[p.uid]&&editableSunday(p));
+  const pairs=[];
+  for(const [i,a] of candidates.entries())for(const b of candidates.slice(i+1)){
+   if(next.sundays[a.uid]===next.sundays[b.uid])continue;
+   const priority=Number(teamKey(a)!==teamKey(b))+Number(cook(a)||cook(b)||manager(a)||manager(b));
+   pairs.push({a,b,priority});
+  }
+  pairs.sort((a,b)=>b.priority-a.priority);
+  const previous=next;
+  const options=pairs.slice(0,swapBudget).map(({a,b})=>({...next,sundays:{...next.sundays,[a.uid]:next.sundays[b.uid],[b.uid]:next.sundays[a.uid]}}));
+  choose([next,...options]);
+  if(previous===next)break;
+ }
  const result=reconcile(next);
  const issues=validateFiveTwoRoster({period,roster:next,members:active,complete:true});
  if(result.conflicts.length)issues.push('Conflito com uma semana compartilhada.');
  const work=new Set(result.entries.filter(e=>e.type==='work').map(keyOf));
  if((roster.journeys||[]).some(j=>!work.has(keyOf(j))))issues.push('Uma jornada planejada ficaria em dia de folga.');
- return {roster:next,issues,essential:essentialCoverageIssues({period,entries:result.entries,people:active,operatingExceptions:policy.operatingExceptions})};
+ const groups=groupEntries(result);
+ const minimumGaps=sundays.flatMap(date=>scoreDay(date,groups).minimumGaps);
+ return {roster:next,issues,essential:essentialCoverageIssues({period,entries:result.entries,people:active,operatingExceptions:policy.operatingExceptions}),minimumGaps};
 }
