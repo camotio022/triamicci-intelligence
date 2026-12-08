@@ -10,6 +10,7 @@ import {useUnitLive} from './useUnitLive.js';
 import {useViewState} from './useViewState.js';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
 import './master-registry.css';
+import './lote4-modal-controls.css';
 const sectorLabels={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
 const shiftLabel=id=>({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[id]||'Pendente';
 const days=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
