@@ -150,7 +150,7 @@ export default function Production48({membership,registerBack,initialTaskId,init
  const posted=tasks.filter(t=>t.status==='completed');
  const initiative=data.runs.filter(x=>x.workflow===48&&retainRunForQueue(x));
  const display=tasks.filter(t=>filter==='all'||t.displayState===filter);
- const review=gestao?catalog.reviewRecipes:catalog.recipes;
+ const review=(gestao?catalog.reviewRecipes:catalog.recipes).filter(x=>!x.archivedAt);
  const switchBatches=v=>{
   setBatches(v);if(!yes(v))return;
   setSrc(r.lines.map(l=>({original:l.productId,productId:l.productId,kind:'stock',area:l.location||'reserva',quantity:String(Math.round(l.quantity*Number(v)*1000)/1000),measure:true})));
