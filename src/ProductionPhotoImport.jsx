@@ -7,7 +7,7 @@ import ProductionPhotoFrame from './ProductionPhotoFrame.jsx';
 import {initialPhotoFrame,photoJpeg} from './production-photo-image.js';
 import './ProductionPhotoImport.css';
 
-export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose,onBack=onClose,backLabel='Fila de produção',registerBack,planningLabel='lista de produção de hoje'}){
+export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose,onBack=onClose,backLabel='Fila de produção',registerBack,planningLabel='lista de produção de hoje',doneLabel='Voltar à produção do dia'}){
  const inputRef=useRef(null),galleryRef=useRef(null),idRef=useRef(null),fileUrl=useRef(null),scanRef=useRef(null);
  const [image,setImage]=useState(null),[frame,setFrame]=useState(initialPhotoFrame),[preview,setPreview]=useState(''),[text,setText]=useState(''),[rows,setRows]=useState([]);
  const [stage,setStage]=useState('photo'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reviewed,setReviewed]=useState(false),[allowDay,setAllowDay]=useState(false);
@@ -123,7 +123,7 @@ export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,o
    {!!selected.length&&<button type="button" className="photo-import-primary" disabled={!valid} onClick={importNow}><ClipboardCheck size={17}/>{busy?'Adicionando…':'Adicionar '+selected.length+' tarefa(s) de hoje'}</button>}
    {!!selected.length&&<p className="photo-import-footnote">Nada será lançado no estoque. Apenas tarefas de planejamento serão criadas após sua confirmação.</p>}
   </div>}
-  {stage==='done'&&<div className="photo-import-done"><CheckCircle2 size={34}/><h4>{saved.length} tarefa(s) adicionada(s)</h4><p>As preparações foram enviadas à {planningLabel}. O estoque permanece inalterado.</p><button type="button" className="photo-import-primary" onClick={onClose}>Voltar à produção</button></div>}
+  {stage==='done'&&<div className="photo-import-done"><CheckCircle2 size={34}/><h4>{saved.length} tarefa(s) adicionada(s)</h4><p>As preparações foram enviadas à {planningLabel}. O estoque permanece inalterado.</p><button type="button" className="photo-import-primary" onClick={onClose}>{doneLabel}</button></div>}
   {error&&<div className="photo-import-warning" role="alert"><AlertTriangle size={16}/>{error}</div>}
   {failed&&<p className="photo-import-footnote">A tentativa pode ter sido processada. Ao tentar novamente, o mesmo identificador impedirá tarefas duplicadas.</p>}
  </div>;
