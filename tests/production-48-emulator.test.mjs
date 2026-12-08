@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,randomUUID} from 'node:crypto';
+test('central 48h: autorização, recebimento pendente, rendimento múltiplo e baixa atômica',{timeout:90000},async()=>{
+ const project='demo-triamicci-v31',{privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ Object.assign(process.env,{APP_ENV:'staging',PUBLIC_APP_URL:'https://triamicci-e2e.test',FIREBASE_EXPECTED_PROJECT_ID:project,FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080',FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099',FIREBASE_SERVICE_ACCOUNT_JSON:JSON.stringify({project_id:project,client_email:'audit@'+project+'.iam.gserviceaccount.com',private_key:privateKey.export({type:'pkcs8',format:'pem'}).toString()})});
+ const [{getDb},{default:handler},{default:stockHandler}]=await Promise.all([import('../server/_lib.js'),import('../api/production/manage.js'),import('../api/operations/stock.js')]);
+ const db=getDb(),unitId='audit-'+randomUUID(),unit=db.collection('units').doc(unitId);
+ const user=async(role,tenant=unitId)=>{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=local',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:randomUUID()+'@audit.test',password:'only-test-password',returnSecureToken:true})});const u=await r.json();assert.equal(r.status,200);await db.doc('memberships/'+u.localId).set({unitId:tenant,role,status:'active',displayName:role+' auditoria'});return {uid:u.localId,token:u.idToken}};
+ const manager=await user('manager'),aux=await user('auxiliar'),foreign=await user('manager','other-'+unitId);
+ const call=async(actor,action,payload={},route=handler)=>{const res={code:200,setHeader(){},status(n){this.code=n;return this},json(body){this.body=body;return this}};await route({method:'POST',headers:{origin:'https://triamicci-e2e.test','content-type':'application/json',authorization:'Bearer '+actor.token},body:{action,...payload}},res);return {http:res.code,...res.body}};
+ const cook=await user('cook');
+ const p='a'.repeat(40),y='b'.repeat(40),z='c'.repeat(40),w='d'.repeat(40),ch='e'.repeat(40),milk='f'.repeat(40),flour='1'.repeat(40),sauce='2'.repeat(40);
+ const setup=async(id,name,unitName,quantity=0,tracked=false)=>{
+  await unit.collection('products').doc(id).set({name,unit:unitName,status:'active',operationalCatalogVersion:'56-v1',...(tracked?{lotTrackingMode:'per_lot'}:{})});
+  await unit.collection('operationalProfiles').doc(id).set({controlMode:'quantitative',countUnit:unitName,origin:'both',locations:['reserva','giro']});
+  if(quantity)await unit.collection('physicalBalances').doc(id).set({productId:id,unit:unitName,reserve:quantity,rotation:0,total:quantity});
+ };
+ await setup(p,'Tilápia','kg',12,true);await setup(y,'Filé para grelhar','un');await setup(z,'Filé para empanar','un');await setup(w,'Isca','kg');
+ await setup(ch,'Frango','kg',4);await setup(milk,'Leite','L',5);await setup(flour,'Farinha','kg',3);await setup(sauce,'Molho','kg');
+ const initialLot='8'.repeat(64);
+ await unit.collection('physicalLots').doc(p).collection('lots').doc(initialLot).set({unit:'kg',lot:'TIL-01',expiryDate:'2099-12-31',reserva:12,giro:0,availableQuantity:12});
+ const config={type:'transform',name:'Preparar tilápia',sourceProductId:p,outputProductId:y,extraOutputProductIds:[z,w],portionWeight:120,weightUnit:'g',resultUnit:'porcao',batchYield:1,method:'',location:'reserva',outputPerBatch:null,ingredients:[]};
+ const safe=async(action,a=manager,data={})=>{const res=await call(a,action,data);assert.equal(res.http,200,JSON.stringify(res));return res;};
+ await safe('savePreparation',manager,{id:'tilapia-48',configuration:config,activate:true});
+ await safe('savePreparation',manager,{id:'frango-48',configuration:{...config,name:'Frango a passarinho',type:'portion',sourceProductId:ch,outputProductId:ch,extraOutputProductIds:[],portionWeight:500},activate:true});
+ await safe('savePreparation',manager,{id:'molho-48',configuration:{...config,name:'Molho',type:'recipe',sourceProductId:'',outputProductId:sauce,extraOutputProductIds:[],resultUnit:'kg',batchYield:1,ingredients:[{name:'Leite',amount:'1',unit:'L',tracked:true,productId:milk},{name:'Farinha',amount:'0.25',unit:'kg',tracked:true,productId:flour}]},activate:true});
+ const req={key:randomUUID(),entries:[{recipeId:'tilapia-48',goals:[40,40,null]}]};
+ assert.equal((await call(aux,'opsPlan',req)).http,403);
+ assert.equal((await call(manager,'opsPlan',req)).http,403);
+ const plan=await safe('opsPlan',cook,req);assert.equal((await safe('opsPlan',cook,req)).duplicate,true);
+ const t=(await safe('opsList',cook)).tasks.find(t=>t.id===plan.taskIds[0]);assert.equal(Date.parse(t.dueAt)-Date.parse(t.createdAt),48*3600000);
+ const total=async id=>(await unit.collection('physicalBalances').doc(id).get()).data()?.total||0;
+ // Register a recorded, but unapproved, receipt as source; the stock does not move.
+ const delivery=randomUUID();
+ await unit.collection('receiptShipments').doc(delivery).set({status:'pending',createdAt:new Date(),lines:[{productId:p,location:'reserva',lot:'TIL-02',expiryDate:'2099-12-30',stockQuantity:12}]});
+ const options=await safe('opsOrigins',aux,{recipeId:'tilapia-48'});
+ assert.equal(options.receipts.find(x=>x.id===delivery+':0').status,'pending');
+ const record={key:randomUUID(),recipeId:'tilapia-48',taskId:t.id,allowPending:true,items:[{productId:p,kind:'receipt',receiptId:delivery+':0',quantity:12}],results:[{productId:y,quantity:40},{productId:z,quantity:38},{productId:w,quantity:2.64}]};
+ assert.equal((await call(foreign,'opsRecord',record)).http,409);
+ const saved=await safe('opsRecord',aux,record);assert.equal(saved.status,'awaiting_stock');assert.equal(await total(p),12);assert.equal(await total(y),0);
+ assert.equal((await safe('opsRecord',aux,record)).duplicate,true);
+ assert.equal((await safe('opsList',aux)).tasks.find(x=>x.id===t.id).actuals[1],38);
+ assert.equal((await call(aux,'opsReconcile',{key:record.key})).http,403);
+ assert.equal((await call(manager,'opsReconcile',{key:record.key})).http,409);
+ // Re-select an actual existing lot, preserving what was entered and the one run.
+ const reconciliation={key:record.key,items:[{productId:p,kind:'stock',area:'reserva',lotId:initialLot,quantity:12}]};
+ assert.equal((await safe('opsReconcile',manager,reconciliation)).status,'posted');
+ assert.equal((await safe('opsReconcile',manager,reconciliation)).duplicate,true);
+ assert.equal(await total(p),0);assert.equal(await total(y),40);assert.equal(await total(z),38);assert.equal(await total(w),2.64);
+ assert.deepEqual((await safe('opsList',aux)).tasks.find(x=>x.id===t.id).actuals,[40,38,2.64]);
+ const portion={key:randomUUID(),recipeId:'frango-48',items:[{productId:ch,kind:'stock',area:'reserva',quantity:null}],results:[{productId:ch,quantity:4}]};
+ assert.equal((await safe('opsRecord',aux,portion)).status,'posted');assert.equal(await total(ch),4);
+ assert.equal((await unit.collection('portioningState').doc(ch+'-reserva').get()).data().weight,2);
+ const mix={key:randomUUID(),recipeId:'molho-48',items:[{productId:milk,kind:'stock',area:'reserva',quantity:2},{productId:flour,kind:'stock',area:'reserva',quantity:.5}],results:[{productId:sauce,quantity:1.9}]};
+ assert.equal((await safe('opsRecord',aux,mix)).status,'posted');
+ assert.equal(await total(milk),3);assert.equal(await total(flour),2.5);assert.equal(await total(sauce),1.9);
+ const detail=(await safe('opsList',aux)).runs.find(x=>x.id===record.key);assert.equal(detail.items[0].lots[0].lot,'TIL-01');
+ assert.equal(detail.outputs.length,3);
+ assert.equal((await call(aux,'opsRecord',{...mix,key:randomUUID(),items:[{productId:milk,kind:'stock',area:'reserva',quantity:1}]})).http,400);
+ assert.equal((await call(aux,'opsVoid',{key:mix.key,reason:'Erro informado pela cozinha'})).http,403);
+ await safe('opsVoid',manager,{key:mix.key,reason:'Estorno de teste com saldo preservado'});
+ assert.equal(await total(milk),5);assert.equal(await total(flour),3);assert.equal(await total(sauce),0);
+ assert.equal((await safe('opsVoid',manager,{key:mix.key,reason:'Estorno de teste com saldo preservado'})).duplicate,true);
+ const historical=(await safe('opsList',aux)).runs.find(x=>x.id===mix.key);
+ assert.equal(historical.status,'void');assert.equal(historical.outputs.length,1);
+
+});

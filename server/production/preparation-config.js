@@ -10,6 +10,9 @@ export const physicalUnit=p=>p?.physicalUnit|| (p?countUnit(p):undefined);
 export function validatePreparation(c){
  if(!c||!preparationTypes.some(t=>t.id===c.type)||typeof c.name!=='string'||c.name.trim().length<3||c.name.length>100)return 'Informe o nome e o processo da preparação.';
  if(!pid.test(c.outputProductId||''))return 'Selecione o produto preparado do catálogo.';
+ const extras=c.extraOutputProductIds||[];
+ if(!Array.isArray(extras)||extras.length>4||extras.some(id=>!pid.test(id)||[c.outputProductId,c.sourceProductId].includes(id))||new Set(extras).size!==extras.length||extras.length&&(c.type!=='transform'||c.sourceProductId===c.outputProductId))return 'Revise os resultados adicionais do corte.';
+ if(c.substituteProductId&&(!pid.test(c.substituteProductId)||[c.outputProductId,c.sourceProductId,...extras].includes(c.substituteProductId)||c.type!=='transform'||c.sourceProductId===c.outputProductId))return 'Revise o insumo alternativo.';
  if(typeof c.method!=='string'||c.method.length>2000)return 'Revise o modo de preparo.';
  if(!RECIPE_RESULT_UNITS.includes(c.resultUnit))return 'Revise a unidade de saída.';
  if(!validQuantity(c.batchYield)||c.batchYield>10000)return 'Informe um rendimento válido.';
@@ -33,9 +36,11 @@ export function preparationPlan(c,products){
  if(c.type==='transform'){
   const source=find(c.sourceProductId);
   if(!source||source.status!=='active')errors.push('O insumo de origem precisa estar ativo.');
-  if(!sameProduct&&!['un','porcao'].includes(outputUnit))errors.push('A transformação precisa de um produto preparado contado em unidades ou porções.');
+  if(!sameProduct&&!['un','porcao','kg','g'].includes(outputUnit))errors.push('A transformação precisa de um produto preparado contado em unidades ou porções.');
   // Quantidade variável: esta relação identifica a origem, sem proporção de consumo.
-  lines.push({productId:c.sourceProductId,quantity:null,location:c.location,substitutes:[]});
+  if((c.extraOutputProductIds||[]).some(id=>{const p=find(id);return !p||p.status!=='active'||!['un','porcao','kg','g'].includes(physicalUnit(p));}))errors.push('Cada resultado adicional precisa de um produto ativo em peso, unidades ou porções.');
+  if(c.substituteProductId){const p=find(c.substituteProductId);if(!p||p.status!=='active'||!physicalUnit(p))errors.push('O insumo alternativo precisa estar ativo.');}
+  lines.push({productId:c.sourceProductId,quantity:null,location:c.location,substitutes:c.substituteProductId?[c.substituteProductId]:[]});
  }
  // Cadastro não depende de saldo físico. Conferir contagem e lotes somente na execução.
  let yieldQuantity=c.batchYield;

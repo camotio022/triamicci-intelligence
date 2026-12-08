@@ -13,7 +13,7 @@ export function balanceProblem(product){
 export function recipeAvailability(recipe,products){
  const errors=[];
  if(recipe.active!==true)errors.push('Preparação em revisão ou arquivada.');
- const ids=[...new Set([...(recipe.lines||[]).map(l=>l.productId),recipe.outputProductId].filter(Boolean))];
+ const ids=[...new Set([...(recipe.lines||[]).flatMap(l=>[l.productId,...(l.substitutes||[])]),...(recipe.preparationConfig?.extraOutputProductIds||[]),recipe.outputProductId].filter(Boolean))];
  for(const id of ids){
   const p=products.find(p=>p.id===id);
   if(!p||!isOperationalProduct(p)){errors.push(`${p?.name||'Insumo vinculado'}: indisponível no catálogo operacional desta unidade.`);continue;}
@@ -25,7 +25,7 @@ export function recipeAvailability(recipe,products){
 }
 // Apenas dependências das fichas desta página, deduplicadas. Não cria listeners.
 export async function recipeProducts(db,root,recipes,productDocs,reader=db){
- const ids=new Set(recipes.flatMap(r=>[...(r.lines||[]).map(l=>l.productId),r.outputProductId].filter(Boolean)));
+ const ids=new Set(recipes.flatMap(r=>[...(r.lines||[]).flatMap(l=>[l.productId,...(l.substitutes||[])]),...(r.preparationConfig?.extraOutputProductIds||[]),r.outputProductId].filter(Boolean)));
  const docs=productDocs.filter(d=>ids.has(d.id));
  const catalogIds=[...new Set(docs.map(d=>d.data().catalogId).filter(Boolean))];
  const [catalogs,balances,profiles]=await Promise.all([
