@@ -34,7 +34,7 @@ export default async function preparationHandler(req,res){
   const {id,configuration,expectedDraftVersion=0,expectedVersion=0,activate=false}=req.body;
   if(!/^[a-z0-9-]{3,64}$/.test(id||'')||!Number.isInteger(expectedDraftVersion)||!Number.isInteger(expectedVersion)||typeof activate!=='boolean')return send(res,400,'Identificador ou versão inválida.');
   const invalid=validatePreparation(configuration);if(invalid)return send(res,400,invalid);
-  const c={type:configuration.type,name:configuration.name.trim(),sourceProductId:configuration.type==='recipe'?'':configuration.sourceProductId,outputProductId:configuration.outputProductId,resultUnit:configuration.resultUnit,batchYield:configuration.batchYield,portionWeight:configuration.type==='recipe'?null:configuration.portionWeight,weightUnit:configuration.weightUnit,method:configuration.method,location:configuration.location,outputPerBatch:configuration.outputPerBatch,countMode:configuration.countMode||'weight',ingredients:configuration.ingredients.map(i=>({name:i.name.trim(),amount:i.amount.trim(),unit:i.unit,productId:i.productId||'',tracked:i.tracked}))};
+  const c={type:configuration.type,name:configuration.name.trim(),sourceProductId:configuration.type==='recipe'?'':configuration.sourceProductId,outputProductId:configuration.outputProductId,resultUnit:configuration.resultUnit,batchYield:configuration.batchYield,portionWeight:configuration.type==='recipe'?null:configuration.portionWeight,weightUnit:configuration.weightUnit,method:configuration.method,location:configuration.location,outputPerBatch:configuration.outputPerBatch,extraOutputProductIds:configuration.extraOutputProductIds||[],substituteProductId:configuration.substituteProductId||'',countMode:configuration.countMode||'weight',ingredients:configuration.ingredients.map(i=>({name:i.name.trim(),amount:i.amount.trim(),unit:i.unit,productId:i.productId||'',tracked:i.tracked}))};
   const ref=recipes.doc(id);
   await db.runTransaction(async tx=>{
    const [a,old,catalog,graph,profiles]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref),tx.get(root.collection('products').limit(201)),tx.get(recipes.limit(101)),tx.get(root.collection('operationalProfiles').limit(201))]);
@@ -45,13 +45,13 @@ export default async function preparationHandler(req,res){
    const central=await Promise.all(operational.map(d=>d.data().catalogId?tx.get(db.collection('productCatalog').doc(d.data().catalogId)):Promise.resolve(null)));
    const profileMap=new Map(profiles.docs.map(d=>[d.id,d.data()]));
    const products=operational.map((d,i)=>{const p=configuredProduct(d.data(),profileMap.get(d.id));return {id:d.id,...p,physicalUnit:countUnit(p,central[i]?.data())};});
-   const ids=[c.outputProductId,...(c.sourceProductId?[c.sourceProductId]:[]),...c.ingredients.filter(i=>i.tracked).map(i=>i.productId)];
+   const ids=[c.outputProductId,...c.extraOutputProductIds,...(c.substituteProductId?[c.substituteProductId]:[]),...(c.sourceProductId?[c.sourceProductId]:[]),...c.ingredients.filter(i=>i.tracked).map(i=>i.productId)];
    if(ids.some(id=>!products.some(p=>p.id===id)))throw Error('PRODUCT');
    const balanceIds=[...new Set(ids)],balances=await Promise.all(balanceIds.map(id=>tx.get(root.collection('physicalBalances').doc(id))));
    const balanceMap=new Map(balances.map((b,i)=>[balanceIds[i],b.data()||null]));
    plan=preparationPlan(c,products.map(p=>({...p,physicalBalance:balanceMap.get(p.id)})));
    if(activate&&!plan.ready)throw Error('NOT_READY');
-   if(activate&&!plan.sameProduct&&hasRecipeCycle([...graph.docs.filter(d=>d.id!==id&&d.data().active===true).map(d=>d.data()),{outputProductId:c.outputProductId,lines:plan.lines}]))throw Error('CYCLE');
+   if(activate&&!plan.sameProduct&&hasRecipeCycle([...graph.docs.filter(d=>d.id!==id&&d.data().active===true).map(d=>d.data()),{outputProductId:c.outputProductId,preparationConfig:c,lines:plan.lines}]))throw Error('CYCLE');
    const now=new Date();
    // O nome da preparação é sempre o nome do produto de saída no catálogo operacional.
    const canonicalName=products.find(p=>p.id===c.outputProductId)?.name;

@@ -7,7 +7,7 @@ import ProductionPhotoFrame from './ProductionPhotoFrame.jsx';
 import {initialPhotoFrame,photoJpeg} from './production-photo-image.js';
 import './ProductionPhotoImport.css';
 
-export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose,onBack=onClose,backLabel='Fila de produção',registerBack}){
+export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,onClose,onBack=onClose,backLabel='Fila de produção',registerBack,planningLabel='lista de produção de hoje'}){
  const inputRef=useRef(null),galleryRef=useRef(null),idRef=useRef(null),fileUrl=useRef(null),scanRef=useRef(null);
  const [image,setImage]=useState(null),[frame,setFrame]=useState(initialPhotoFrame),[preview,setPreview]=useState(''),[text,setText]=useState(''),[rows,setRows]=useState([]);
  const [stage,setStage]=useState('photo'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reviewed,setReviewed]=useState(false),[allowDay,setAllowDay]=useState(false);
@@ -19,7 +19,7 @@ export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,o
   if(dirty&&!await askConfirmation('Voltar e descartar a importação que ainda não foi enviada?'))return;
   (stage==='done'?onClose:onBack)();
  };
- // The footer's successful “Voltar à produção do dia” remains the next step.
+ // The footer's successful “Voltar à produção” remains the next step.
  useHeaderBack(registerBack,stage==='done'?null:backLabel,returnFromImport,busy);
  const fileInput=async e=>{
   const f=e.target.files?.[0];e.target.value='';if(!f)return;
@@ -81,7 +81,7 @@ export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,o
  };
  return <div className="photo-import" role="region" aria-label="Importar planejamento por foto" data-unsaved-navigation={dirty||undefined}>
   {confirmationSheet}
-  <div className="photo-import-header"><div><small>PLANEJAMENTO INTELIGENTE</small><h3>Importar por foto</h3><p>Fotografe a anotação, revise o reconhecimento e crie as tarefas de hoje.</p></div>{!registerBack&&<button type="button" aria-label="Fechar importação" disabled={busy} onClick={returnFromImport}><X size={19}/></button>}</div>
+  <div className="photo-import-header"><div><small>PLANEJAMENTO INTELIGENTE</small><h3>Importar por foto</h3><p>Fotografe a anotação e revise antes de enviar à {planningLabel}.</p></div>{!registerBack&&<button type="button" aria-label="Fechar importação" disabled={busy} onClick={returnFromImport}><X size={19}/></button>}</div>
   <div className="photo-import-steps"><span className={stage==='photo'?'active':''}>1 · Foto</span><span className={stage==='review'?'active':''}>2 · Revisar</span><span className={stage==='done'?'active':''}>3 · Concluir</span></div>
   {stage==='photo'&&<div className="photo-import-photo">
    <input ref={inputRef} type="file" accept="image/*" capture="environment" onChange={fileInput} aria-label="Tirar foto da lista" hidden/>
@@ -123,7 +123,7 @@ export default function ProductionPhotoImport({recipes=[],onRecognize,onImport,o
    {!!selected.length&&<button type="button" className="photo-import-primary" disabled={!valid} onClick={importNow}><ClipboardCheck size={17}/>{busy?'Adicionando…':'Adicionar '+selected.length+' tarefa(s) de hoje'}</button>}
    {!!selected.length&&<p className="photo-import-footnote">Nada será lançado no estoque. Apenas tarefas de planejamento serão criadas após sua confirmação.</p>}
   </div>}
-  {stage==='done'&&<div className="photo-import-done"><CheckCircle2 size={34}/><h4>{saved.length} tarefa(s) adicionada(s)</h4><p>As preparações foram enviadas à lista de produção de hoje. O estoque permanece inalterado.</p><button type="button" className="photo-import-primary" onClick={onClose}>Voltar à produção do dia</button></div>}
+  {stage==='done'&&<div className="photo-import-done"><CheckCircle2 size={34}/><h4>{saved.length} tarefa(s) adicionada(s)</h4><p>As preparações foram enviadas à {planningLabel}. O estoque permanece inalterado.</p><button type="button" className="photo-import-primary" onClick={onClose}>Voltar à produção</button></div>}
   {error&&<div className="photo-import-warning" role="alert"><AlertTriangle size={16}/>{error}</div>}
   {failed&&<p className="photo-import-footnote">A tentativa pode ter sido processada. Ao tentar novamente, o mesmo identificador impedirá tarefas duplicadas.</p>}
  </div>;

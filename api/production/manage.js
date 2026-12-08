@@ -15,6 +15,7 @@ import {hasRecipeCycle} from '../../server/production/recipe-graph.js';
 import {signalUnitChange} from '../../server/live-signal.js';
 import {getDb,authenticate,membership,checkRequest,send} from '../../server/_lib.js';
 import dayListHandler from '../../server/production/day-list.js';
+import workflow48,{isWorkflow48Action} from '../../server/production/workflow48.js';
 import {countUnit,validQuantity} from '../../server/operations/logic.js';
 import {areaTotals,allocateFEFO} from '../../server/operations/lot-logic.js';
 import {validProductionSelection} from '../../server/production/logic.js';
@@ -32,6 +33,7 @@ function validLine(x){
   (x?.substitutes===undefined||Array.isArray(x.substitutes)&&x.substitutes.length<=4&&x.substitutes.every(id=>productIdPattern.test(id)));
 }
 export default async function handler(req,res){
+ if(isWorkflow48Action(req.body?.action)){if(process.env.PRODUCTION_48_ENABLED==='false')return send(res,503,'A central de 48 horas está temporariamente desativada.');return workflow48(req,res);}
  if(['assistantDraftList','assistantDraftCreate','assistantDraftGet','assistantDraftDelete'].includes(req.body?.action))return aiDraftsHandler(req,res);
  if(['assistantHistoryList','assistantHistoryGet','assistantHistoryDelete'].includes(req.body?.action))return historyHandler(req,res);
  if(req.body?.action==='assistantChat')return chatHandler(req,res);
@@ -135,6 +137,7 @@ export default async function handler(req,res){
    if(!recipe.exists||recipe.data().active!==true)throw Error('RECIPE_NOT_FOUND');
    if(taskId&&(!task?.exists||task.data().recipeId!==recipeId||!['pending','partial'].includes(task.data().status)))throw Error('TASK_NOT_PENDING');
    if(recipe.data().stockEffect==='portion_same_product')throw Error('INVALID_TRANSFORMATION');
+   if(recipe.data().preparationConfig?.extraOutputProductIds?.length)throw Error('MULTI_OUTPUT');
    const recipeData=recipe.data(),productDocs=docs.slice(0,items.length),balanceDocs=docs.slice(items.length);
    const transformed=Boolean(recipeData.outputProductId);
    const outputRef=transformed?unit.collection('products').doc(recipeData.outputProductId):null;
@@ -223,7 +226,7 @@ export default async function handler(req,res){
  }catch(e){
   if(e.message==='RECIPE_CYCLE')return send(res,409,'As fichas formam um ciclo de preparações. Revise as origens.');
   if(e.message==='RECIPE_GRAPH_LIMIT')return send(res,409,'Mais de cem fichas: revisão administrativa necessária.');
-  const errors={ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],OUTPUT_LOT_REQUIRED:[409,'Informe lote e validade reais do preparo final.'],FORBIDDEN:[403,'Sem permissão.'],PRODUCT_NOT_FOUND:[409,'Produto da receita não está ativo.'],
+  const errors={MULTI_OUTPUT:[409,'Use Já fiz na Central de Produção para registrar todos os resultados do corte.'],ROLE_ACTION_DISABLED:[403,'A gestão desativou esta ação para o seu perfil nesta unidade.'],UNAUTHENTICATED:[401,'Faça login.'],OUTPUT_LOT_REQUIRED:[409,'Informe lote e validade reais do preparo final.'],FORBIDDEN:[403,'Sem permissão.'],PRODUCT_NOT_FOUND:[409,'Produto da receita não está ativo.'],
    LEGACY_CUT:[409,'Alcatra genérica é cadastro legado; selecione bife ou cubos de alcatra com contagem própria.'],
    INVALID_UNIT_QUANTITY:[409,'Peças devem ser inteiras; revise a quantidade da ficha técnica.'],
    RECIPE_NOT_FOUND:[404,'Preparação não encontrada.'],MISSING_STOCK:[409,'Faça a contagem física antes de produzir.'],

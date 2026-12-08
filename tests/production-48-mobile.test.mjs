@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from './helpers/browser.mjs';
+const fixture='/p48-fixture.html';
+const raw='a'.repeat(40),fillet='b'.repeat(40),breading='c'.repeat(40),strips='d'.repeat(40);
+test('Production 48 opens the real desktop/mobile route and records three outputs just once',{timeout:60000},async()=>{
+ let app,b;
+ const errors=[];
+ try{
+ app=await createServer({configFile:false,server:{host:'127.0.0.1',port:0},plugins:[{name:'production-fixture',enforce:'pre',
+ configureServer(s){s.middlewares.use((req,res,next)=>{if(req.url?.startsWith(fixture)){res.setHeader('Content-Type','text/html');return res.end('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/@p48"></script>');}next();});},
+ resolveId(x){if(x==='/@p48')return '\0p48-app';if(x==='./firebase.js')return '\0p48-auth';if(x==='firebase/firestore')return '\0p48-store';},
+ load(x){if(x==='\0p48-auth')return 'export const auth={currentUser:{uid:"cook",getIdToken:async()=>"demo"}};export const sessionAuth=auth;export const db={};export const isIndependentSession=false;';
+ if(x==='\0p48-store')return 'export const doc=(...a)=>a;export function onSnapshot(a,o,f){queueMicrotask(()=>f({data:()=>({protocolVersion:2,revision:"fixture"}),metadata:{fromCache:false}}));return ()=>{}}';
+ if(x==='\0p48-app')return `import React from 'react';import {createRoot} from 'react-dom/client';import Production from '/src/ProductionRoute.jsx';import {FeedbackProvider} from '/src/FeedbackProvider.jsx';import '/src/styles.css';import '/src/mobile-v42.css';const h=React.createElement;createRoot(document.getElementById('root')).render(h(FeedbackProvider,null,h(Production,{membership:{unitId:'qa',role:'cook'}})));`;
+ }}]});
+ await app.listen();b=await chromium.launch({headless:true});
+ for(const width of [320,390,1360]){
+ const page=await b.newPage({viewport:{width,height:900},hasTouch:width<600});page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
+ const url='http://127.0.0.1:'+app.httpServer.address().port, writes=[],saved=[];
+ const recipe={id:'tilapia-48',name:'Preparar tilápia',outputProductId:fillet,outputUnit:'un',stockEffect:'measured_transformation',preparationConfig:{type:'transform',sourceProductId:raw,extraOutputProductIds:[breading,strips]},lines:[{productId:raw,location:'reserva',quantity:null,substitutes:[]}]};
+ const products=[[raw,'Tilápia crua','kg'],[fillet,'Para grelhar','un'],[breading,'Para empanar','un'],[strips,'Isca','kg']].map(([id,name,unit])=>({id,productId:id,name,unit,tracked:false}));
+ await page.route('**/*',route=>{
+  if(new URL(route.request().url()).origin!==url)return route.abort();
+  if(!new URL(route.request().url()).pathname.startsWith('/api/'))return route.continue();
+  const inData=route.request().postDataJSON()||{};
+  if(inData.action==='opsList')return route.fulfill({json:{tasks:[],runs:saved,pending:[],canRecord:true}});
+  if(inData.action==='list')return route.fulfill({json:{productionWorkflow:48,recipes:[recipe],products,runs:[]}});
+  if(inData.action==='opsOrigins')return route.fulfill({json:{products,receipts:[]}});
+  if(inData.action==='opsRecord'){writes.push(inData);saved.push({workflow:48,id:'demo-run',recipeName:recipe.name,actorName:'Auxiliar QA',at:new Date().toISOString(),status:'posted'});return route.fulfill({json:{message:'Produção registrada.'}});}
+  return route.fulfill({json:{}});
+ });
+ await page.goto(url+fixture);
+ await page.getByRole('button',{name:'Já fiz',exact:true}).click().catch(async e=>{console.error(await page.locator('body').innerText(),errors);throw e;});
+ await page.getByRole('combobox',{name:'Preparação',exact:true}).selectOption('tilapia-48');
+ await page.getByLabel('Para grelhar (un)',{exact:true}).fill('40');
+ await page.getByLabel('Para empanar (un)',{exact:true}).fill('38');
+ await page.getByLabel('Isca (kg)',{exact:true}).fill('2.64');
+ await page.getByLabel('Quantidade retirada (kg)',{exact:true}).fill('12');
+ assert.equal(writes.length,0);
+ await page.getByRole('button',{name:'Revisar e registrar',exact:true}).click();
+ const confirm=page.getByRole('alertdialog');
+ await confirm.getByRole('button',{name:'Confirmar',exact:true}).click();
+ await page.getByText('Auxiliar QA',{exact:false}).waitFor();
+ assert.equal(writes.length,1);
+ assert.deepEqual(writes[0].results.map(x=>x.quantity),[40,38,2.64]);
+ assert.equal(writes[0].items[0].quantity,12);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'viewport '+width);
+ await page.close();
+ }
+ assert.deepEqual(errors,[]);
+ }finally{await b?.close();await app?.close()}
+});
