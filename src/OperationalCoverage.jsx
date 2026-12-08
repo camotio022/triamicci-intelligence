@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {reviewCoverageAssignment,wholeTurnAssignment} from '../server/coverage/operational.js';
 import './roster-board.css';
+import './lote4-modal-controls.css';
 import CoverageMonth from './CoverageMonth.jsx';
 import CoverageDayDesign,{CoverageWeekStrip} from './CoverageDayDesign.jsx';
 import RecurringDraftImpact from './RecurringDraftImpact.jsx';
@@ -79,7 +80,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
    ? 'Há recebimentos pendentes. Alguma conferência está prevista para este turno?'
    : '';
  useEffect(()=>{const dialog=panel.current;dialog.showModal();return ()=>{if(dialog.open)dialog.close();};},[]);
- return <dialog ref={panel} className="ti-cov-drawer" aria-labelledby="coverage-drawer-title" onCancel={event=>{event.preventDefault();close();}}>
+ return <dialog ref={panel} className="ti-cov-drawer ti-cov-turn-drawer" aria-labelledby="coverage-drawer-title" onCancel={event=>{event.preventDefault();close();}}>
   <header className="ti-cov-row"><div><h2 id="coverage-drawer-title">{sectors[row.sector]} · {shifts[row.shift]}</h2><p>{problems(row,impact)}</p></div><button type="button" className="ti-cov-quiet" onClick={close}>Fechar</button></header>
   {(actionError||failure)&&<p className="status-notice" role="alert">{actionError||'A ação não foi concluída. Revise os dados e tente novamente.'}</p>}
   {actionNotice&&!actionError&&<p className="status-notice" role="status">{actionNotice}</p>}
@@ -100,7 +101,7 @@ function CoverageDrawer({card,data,context,date,plan,request,run,busy,selected,s
    {!row.people.length&&<p>Ninguém confirmado na escala.</p>}
    {onRecordAbsence&&date>=restaurantDay()&&plan.status==='published'&&row.people.length>0&&<details>
     <summary>Registrar indisponibilidade</summary>
-    <form className="ti-cov-policy" onSubmit={async event=>{event.preventDefault();const result=await onRecordAbsence({planId:plan.id,date,staffId:absent,reason:absenceReason.trim()});setFailure(!result);}}>
+    <form className="ti-cov-policy ti-cov-absence-form" onSubmit={async event=>{event.preventDefault();const result=await onRecordAbsence({planId:plan.id,date,staffId:absent,reason:absenceReason.trim()});setFailure(!result);}}>
      <label>Pessoa escalada<select required value={absent} onChange={event=>setAbsent(event.target.value)}>
       <option value="">Selecione</option>{row.people.map(item=><option key={item.uid} value={item.uid}>{item.name}</option>)}
      </select></label>

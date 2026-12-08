@@ -1,0 +1,72 @@
+/* Lote 4: apenas os formulários auditados. Mantém os controles nativos e suas regras. */
+:is(.ti-skill-review-modal .team-profile-form,.ti-master .ti-unified-modal .ti-master-editor,.ti-cov-turn-drawer .ti-cov-absence-form)
+  :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #d7dce4;
+  border-radius: 10px;
+  background-color: #fff;
+  color: #293043;
+  font: inherit;
+  font-size: 16px;
+}
+:is(.ti-skill-review-modal .team-profile-form,.ti-master .ti-unified-modal .ti-master-editor,.ti-cov-turn-drawer .ti-cov-absence-form) select {
+  appearance: auto;
+}
+:is(.ti-skill-review-modal .team-profile-form,.ti-master .ti-unified-modal .ti-master-editor,.ti-cov-turn-drawer .ti-cov-absence-form) textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+:is(.ti-skill-review-modal .team-profile-form,.ti-master .ti-unified-modal .ti-master-editor,.ti-cov-turn-drawer .ti-cov-absence-form)
+  :is(input,select,textarea,button):focus-visible,
+.ti-cov-turn-drawer > header button:focus-visible {
+  outline: 2px solid var(--ti-btn-focus,#a71920);
+  outline-offset: 2px;
+}
+:is(.ti-skill-review-modal .team-profile-form,.ti-master .ti-unified-modal .ti-master-editor,.ti-cov-turn-drawer .ti-cov-absence-form)
+  :is(input,select,textarea):disabled {
+  background-color: #f5f6f8;
+  cursor: not-allowed;
+}
+.ti-skill-review-modal .team-profile-form .team-edit-actions > button,
+.ti-skill-review-modal .team-profile-form > button.team-secondary,
+.ti-cov-drawer.ti-cov-turn-drawer > header button.ti-cov-quiet {
+  border: 1px solid #d7dce4;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 9px 13px;
+  background: #fff;
+  color: #344054;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ti-skill-review-modal .team-profile-form .team-edit-actions > button[type=submit] {
+  border-color: var(--brand-red,#a71916);
+  background: var(--brand-red,#a71916);
+  color: #fff;
+}
+.ti-skill-review-modal .team-profile-form button:disabled {
+  cursor: not-allowed;
+}
+.ti-cov-turn-drawer .ti-cov-absence-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 650;
+}
+.ti-cov-turn-drawer .ti-cov-absence-form button[type=submit] {
+  min-height: 44px;
+  max-width: 100%;
+}
+@media (max-width: 420px) {
+  .ti-skill-review-modal .team-profile-form .team-edit-actions > button {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}

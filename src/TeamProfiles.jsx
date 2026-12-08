@@ -6,6 +6,7 @@ import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
 import {useFeedback} from './FeedbackProvider.jsx';
 import {ChevronRight,Clock3,RefreshCw,Search,ShieldCheck} from 'lucide-react';
 import './journey-audit.css';
+import './lote4-modal-controls.css';
 import {DEFAULT_DAY,defaultAvailability} from '../server/team/ux-rules.js';
 import {validateProfessionalProfile,eligibleSkills} from '../server/team/profile-rules.js';
 const sectors={cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'};
@@ -131,11 +132,11 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
    </article>)}
    {!loading&&!filtered.length&&<p>Nenhum colaborador encontrado.</p>}
   </div>}
-  {current&&<div className="ti-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected('')}}><div className={journeyView?"ti-profile-dialog team-panel":"ti-profile-dialog"} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ti-profile-title"><header className="ti-profile-dialog-header"><div><span>GESTÃO · FICHA PROFISSIONAL</span><h3 id="ti-profile-title">{current.name||current.email}</h3></div><button type="button" className="ti-profile-close" onClick={()=>setSelected('')} aria-label="Fechar ficha">×</button></header><form className="team-edit-form team-profile-form" onSubmit={save}>
+  {current&&<div className="ti-profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected('')}}><div className={journeyView?"ti-profile-dialog team-panel":skillView?"ti-profile-dialog ti-skill-review-modal":"ti-profile-dialog"} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="ti-profile-title"><header className="ti-profile-dialog-header"><div><span>GESTÃO · FICHA PROFISSIONAL</span><h3 id="ti-profile-title">{current.name||current.email}</h3></div><button type="button" className="ti-profile-close" onClick={()=>setSelected('')} aria-label="Fechar ficha">×</button></header><form className="team-edit-form team-profile-form" onSubmit={save}>
     {!editable&&<p className="team-warning">Este perfil é protegido e não pode ser alterado pelo seu nível de acesso.</p>}
-    <label>Setor</label><select disabled={!editable} value={form.sector} onChange={e=>update('sector',e.target.value)}>{Object.entries(sectors).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>
-    <label>Cargo operacional (não altera permissões)</label><input disabled={!editable} required maxLength={80} minLength={2} value={form.jobTitle} onChange={e=>update('jobTitle',e.target.value)}/>
-    <label>Turno habitual</label><select disabled={!editable} value={form.shift} onChange={e=>update('shift',e.target.value)}>{Object.entries(shifts).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+    <label htmlFor="ti-profile-sector">Setor</label><select id="ti-profile-sector" disabled={!editable} value={form.sector} onChange={e=>update('sector',e.target.value)}>{Object.entries(sectors).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select>
+    <label htmlFor="ti-profile-job">Cargo operacional (não altera permissões)</label><input id="ti-profile-job" disabled={!editable} required maxLength={80} minLength={2} value={form.jobTitle} onChange={e=>update('jobTitle',e.target.value)}/>
+    <label htmlFor="ti-profile-shift">Turno habitual</label><select id="ti-profile-shift" disabled={!editable} value={form.shift} onChange={e=>update('shift',e.target.value)}>{Object.entries(shifts).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
     <h4>Habilidades informadas</h4>
     <p className="team-note">Habilidades fora do setor ficam desabilitadas para novas atribuições. As já registradas permanecem no histórico.</p>
     <div className="team-skills-grid">{Object.entries(abilities).map(([v,l])=>{const permitted=(eligibleSkills(form.sector).includes(v)||(form.sectorExceptions||[]).includes(v)),historic=form.skills.includes(v);return <label key={v} title={!permitted?'Habilidade de outro setor':''}><input disabled={!editable||(!permitted&&!historic)} type="checkbox" checked={historic} onChange={()=>toggle('skills',v)}/>{l}{!permitted&&<small> · {historic?'histórico':'outro setor'}</small>}</label>})}</div>
@@ -147,7 +148,7 @@ export default function TeamProfiles({membership,initialTab='profiles',standalon
      <label className="team-checkbox"><input disabled={!editable} type="checkbox" checked={Boolean(d)} onChange={e=>setDay(key,e.target.checked)}/>{label}</label>
      {d&&<div className="team-times-grid">{[['start','Entrada'],['end','Saída'],['breakStart','Início da pausa'],['breakEnd','Fim da pausa']].map(([field,text])=><label key={field}>{text}<input disabled={!editable} type="time" value={d[field]} onChange={e=>setTime(key,field,e.target.value)}/></label>)}</div>}
     </div>})}
-    <label>Observações profissionais</label><textarea maxLength={240} disabled={!editable} value={form.notes} onChange={e=>update('notes',e.target.value)}/>
+    <label htmlFor="ti-profile-notes">Observações profissionais</label><textarea id="ti-profile-notes" maxLength={240} disabled={!editable} value={form.notes} onChange={e=>update('notes',e.target.value)}/>
     <div className="team-edit-actions">{editable&&<button disabled={saving} type="submit">{saving?'Salvando...':'Salvar ficha'}</button>}<button type="button" className="team-secondary" onClick={()=>setSelected('')}>Fechar</button></div>
    </form></div></div>}
   {showMatrix&&<div className="inventory-table-wrap team-matrix-scroll" role="region" aria-label="Matriz de habilidades" tabIndex={0}><table className="inventory-table"><thead><tr><th scope="col">Colaborador</th><th scope="col">Setor</th>{matrixAbilities.map(([k,l])=><th scope="col" key={k}>{l}</th>)}</tr></thead><tbody>{filtered.map(m=><tr key={m.uid}><td>{m.name||m.email}</td><td>{sectors[m.professional?.sector]||'—'}</td>{matrixAbilities.map(([k])=><td key={k}>{m.professional?.certifications?.includes(k)?<span className="ti-skill-status confirmed" title="Habilidade confirmada pela gerência" aria-label="Confirmada">✓</span>:m.professional?.skills?.includes(k)?<span className="ti-skill-status declared" title="Habilidade declarada, não certificada" aria-label="Declarada">•</span>:<span className="ti-skill-status missing" aria-label="Não atribuída">—</span>}</td>)}</tr>)}</tbody></table>{!loading&&!error&&!filtered.length&&<p className="six-result">Nenhum colaborador encontrado.</p>}<p className="ti-skill-legend"><span>✓ Confirmada</span><span>• Declarada</span><span>— Sem registro</span></p></div>}
