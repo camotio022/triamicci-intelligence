@@ -13,25 +13,33 @@ test('Production 48 opens the real desktop/mobile route and records three output
  resolveId(x){if(x==='/@p48')return '\0p48-app';if(x==='./firebase.js')return '\0p48-auth';if(x==='firebase/firestore')return '\0p48-store';},
  load(x){if(x==='\0p48-auth')return 'export const auth={currentUser:{uid:"cook",getIdToken:async()=>"demo"}};export const sessionAuth=auth;export const db={};export const isIndependentSession=false;';
  if(x==='\0p48-store')return 'export const doc=(...a)=>a;export function onSnapshot(a,o,f){queueMicrotask(()=>f({data:()=>({protocolVersion:2,revision:"fixture"}),metadata:{fromCache:false}}));return ()=>{}}';
- if(x==='\0p48-app')return `import React from 'react';import {createRoot} from 'react-dom/client';import Production from '/src/ProductionRoute.jsx';import {FeedbackProvider} from '/src/FeedbackProvider.jsx';import '/src/styles.css';import '/src/mobile-v42.css';const h=React.createElement;createRoot(document.getElementById('root')).render(h(FeedbackProvider,null,h(Production,{membership:{unitId:'qa',role:'cook'}})));`;
+ if(x==='\0p48-app')return `import React from 'react';import {createRoot} from 'react-dom/client';import Production from '/src/ProductionRoute.jsx';import {FeedbackProvider} from '/src/FeedbackProvider.jsx';import '/src/styles.css';import '/src/mobile-v42.css';const h=React.createElement;createRoot(document.getElementById('root')).render(h(FeedbackProvider,null,h(Production,{membership:{unitId:'qa',role:'admin'}})));`;
  }}]});
  await app.listen();b=await chromium.launch({headless:true});
  for(const width of [320,390,1360]){
  const page=await b.newPage({viewport:{width,height:900},hasTouch:width<600});page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
  const url='http://127.0.0.1:'+app.httpServer.address().port, writes=[],saved=[];
  const recipe={id:'tilapia-48',name:'Preparar tilápia',outputProductId:fillet,outputUnit:'un',stockEffect:'measured_transformation',preparationConfig:{type:'transform',sourceProductId:raw,extraOutputProductIds:[breading,strips]},lines:[{productId:raw,location:'reserva',quantity:null,substitutes:[]}]};
+ const archived={...recipe,id:'tilapia-archive',active:false,available:false,archivedAt:{_seconds:1},version:1};
+ const draft={...recipe,id:'tilapia-draft',name:'Corte em revisão',active:false,available:false,preparationConfig:null,configurationDraft:recipe.preparationConfig};
  const products=[[raw,'Tilápia crua','kg'],[fillet,'Para grelhar','un'],[breading,'Para empanar','un'],[strips,'Isca','kg']].map(([id,name,unit])=>({id,productId:id,name,unit,tracked:false}));
  await page.route('**/*',route=>{
   if(new URL(route.request().url()).origin!==url)return route.abort();
   if(!new URL(route.request().url()).pathname.startsWith('/api/'))return route.continue();
   const inData=route.request().postDataJSON()||{};
   if(inData.action==='opsList')return route.fulfill({json:{tasks:[],runs:saved,pending:[],canRecord:true}});
-  if(inData.action==='list')return route.fulfill({json:{productionWorkflow:48,recipes:[recipe],products,runs:[]}});
+  if(inData.action==='list')return route.fulfill({json:{productionWorkflow:48,recipes:[recipe],reviewRecipes:[archived,recipe,draft],products,runs:[]}});
   if(inData.action==='opsOrigins')return route.fulfill({json:{products,receipts:[]}});
   if(inData.action==='opsRecord'){writes.push(inData);saved.push({workflow:48,id:'demo-run',recipeName:recipe.name,actorName:'Auxiliar QA',at:new Date().toISOString(),status:'posted'});return route.fulfill({json:{message:'Produção registrada.'}});}
   return route.fulfill({json:{}});
  });
  await page.goto(url+fixture);
+ const tabs=page.getByRole('navigation',{name:'Seções da produção'});
+ await tabs.getByRole('button',{name:'Preparações',exact:true}).click();
+ await page.getByText('Preparar tilápia',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Preparar tilápia',{exact:true}).count(),1,'a ficha arquivada com o mesmo nome não reaparece');
+ assert.equal(await page.getByText('Corte em revisão',{exact:true}).count(),1,'a ficha em revisão não arquivada continua visível');
+ await page.getByRole('button',{name:'Voltar',exact:true}).click();
  await page.getByRole('button',{name:'Já fiz',exact:true}).click().catch(async e=>{console.error(await page.locator('body').innerText(),errors);throw e;});
  await page.getByRole('combobox',{name:'Preparação',exact:true}).selectOption('tilapia-48');
  await page.getByLabel('Para grelhar (un)',{exact:true}).fill('40');
