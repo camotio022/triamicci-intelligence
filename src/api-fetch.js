@@ -63,7 +63,8 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
    request=(async()=>{
     const response=await fetcher(input,init);
     await monitorQuota(response,actor);
-    if(response.ok&&!bypass&&!mutations&&readGeneration===generation&&heavyActions.has(body.action)&&cacheMs>0){
+    const canReuse=heavyActions.has(body.action)||body.action==='catalogReference'&&liveReady();
+    if(response.ok&&!bypass&&!mutations&&readGeneration===generation&&canReuse&&cacheMs>0){
      // Never renew freshness merely by reading the cache. Revisions invalidate it
      // immediately; the five-minute ceiling also bounds missing external signals.
      const ttl=domains&&liveReady()?Math.max(cacheMs,liveCacheMs):cacheMs;

@@ -110,3 +110,13 @@ test('known production writes do not reload unrelated notifications or stock ale
  await s.api(...alerts);
  assert.equal(s.hits(),6);
 });
+test('catalog revision requests reuse a confirmed scope but revalidate on catalog changes, timeout or disconnect',async()=>{
+ const s=setup(),r=req('/api/products/manage','catalogReference',{since:'initial',centralSince:'initial'});
+ const read=()=>s.api(...r);
+ s.emit(initial);await read();s.advance(30000);
+ s.emit({...initial,revision:'stock1',domains:{...initial.domains,stock:'1'}});await read();assert.equal(s.hits(),1);
+ s.emit({...initial,revision:'catalog1',domains:{...initial.domains,stock:'1',catalog:'1'}});await read();assert.equal(s.hits(),2);
+ s.advance(300001);await read();assert.equal(s.hits(),3);
+ s.api.observeLive(identity,{error:{code:'permission-denied'}});await read();await read();assert.equal(s.hits(),5);
+ s.scope('person:another-unit:manager:active');await read();assert.equal(s.hits(),6);
+});

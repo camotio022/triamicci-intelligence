@@ -113,7 +113,8 @@ if(process.argv.includes('--session')){
  const callback=new Function('load','loadTasks','return ('+expression+')')(load,loadTasks);
  for(let i=0;i<98;i++){await callback(true,null);clock+=30000;}
  const session={test:'one synthetic user, provider once, 98 Production initial callbacks separated by 30s, zero writes',requests,queryCalls:events.filter(x=>x.type==='QUERY').length,aggregateCalls:events.filter(x=>x.type==='AGGREGATE').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)};
- if(workspaceResponse.products&&api.observeLive)assert.ok(session.estimatedDocumentReads<=3000,`unchanged-session read budget exceeded: ${session.estimatedDocumentReads}`);
+ const sessionBudget=source.includes('loadProductionWorkspace')?2800:3000;
+ if(workspaceResponse.products&&api.observeLive)assert.ok(session.estimatedDocumentReads<=sessionBudget,`unchanged-session read budget exceeded: ${session.estimatedDocumentReads} > ${sessionBudget}`);
  events=[];fallback=true;requests=0;
  for(let i=0;i<34;i++){await call('/api/operations/stock','summary',{productId:id(1)});clock+=30000;}
  console.log(JSON.stringify([session,{test:'34 summary requests with missing accumulated balance, zero writes',requests,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)}],null,2));
