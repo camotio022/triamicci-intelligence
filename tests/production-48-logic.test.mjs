@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planKitchenMovement} from '../server/production/origin-plan.js';
-import {productionDeadline,productionTaskState,retainRunForQueue} from '../server/production/rolling.js';
+import {productionDeadline,productionTaskDayLabel,productionTaskState,retainRunForQueue} from '../server/production/rolling.js';
 
 test('48 hours is elapsed time, not the number of calendar days',()=>{
  const createdAt='2026-12-07T23:30:00-03:00',t={createdAt,status:'pending'};
@@ -9,6 +9,13 @@ test('48 hours is elapsed time, not the number of calendar days',()=>{
  assert.equal(productionDeadline(t),end);assert.equal(productionTaskState(t,end-1),'pending');assert.equal(productionTaskState(t,end),'overdue');
  assert.equal(productionTaskState({...t,status:'completed'},end),'completed');
  assert.ok(retainRunForQueue({at:createdAt},end-1));assert.ok(!retainRunForQueue({at:createdAt,taskId:'task'},end-1));
+});
+test('yesterday is the unit business date for both imported and 48-hour tasks',()=>{
+ const now=new Date('2026-12-09T04:00:00Z');
+ assert.equal(productionTaskDayLabel({day:'2026-12-08'},now),'Planejada ontem');
+ assert.equal(productionTaskDayLabel({createdAt:'2026-12-09T02:59:00Z'},now),'Planejada ontem');
+ assert.equal(productionTaskDayLabel({createdAt:'2026-12-09T03:00:00Z'},now),'');
+ assert.equal(productionTaskDayLabel({day:'2026-12-07'},now),'');
 });
 test('an exact lot is consumed from its confirmed area; all outputs move atomically',()=>{
  const b={unit:'kg',reserve:4,rotation:2,total:6},stock=new Map([

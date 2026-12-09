@@ -15,6 +15,11 @@ export function productionTaskState(record,now=Date.now()){
 export function productionCalendarDays(now=new Date(),count=3){
  return Array.from({length:count},(_,i)=>restaurantDay(new Date(now.getTime()-i*86400000)));
 }
+export function productionTaskDayLabel(task,now=new Date()){
+ const created=timeValue(task?.createdAt);
+ const plannedDay=task?.day||(Number.isFinite(created)?restaurantDay(new Date(created)):null);
+ return plannedDay&&plannedDay===productionCalendarDays(now,2)[1]?'Planejada ontem':'';
+}
 export function retainRunForQueue(run,now=Date.now()){
  const at=timeValue(run?.at);
  return !run?.taskId&&run?.status!=='void'&&Number.isFinite(at)&&at<=now&&at>now-productionWindowMs;

@@ -12,7 +12,7 @@ import TriamicciHistory from './TriamicciHistory.jsx';
 import ProductionPhotoImport from './ProductionPhotoImport.jsx';
 import useAppConfirmation from './useAppConfirmation.jsx';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
-import {productionTaskState,retainRunForQueue} from '../server/production/rolling.js';
+import {productionTaskDayLabel,productionTaskState,retainRunForQueue} from '../server/production/rolling.js';
 import './production-48.css';
 const call=(path,action,payload={})=>requestJson(path,{action,...payload},{sessionMessage:'Faça login.',formatError:d=>d.message||'Não foi possível continuar.'});
 const api=(action,data)=>call('/api/production/manage',action,data);
@@ -33,7 +33,8 @@ const Num=({value,onChange,whole=false,label})=><label>{label}<input type="numbe
 function TaskCard({t,r,run,adjust,plan}) {
  const status=productionTaskState({...t,dueAt:t.dueAt,createdAt:t.createdAt});
  const goals=t.goals||[t.plannedQuantity],actuals=t.actuals||[t.completedQuantity||0],open=t.status==='pending'||t.status==='partial';
- return <article className="p48-row"><div><strong>{t.recipeName}</strong><small>{goals.map((g,i)=>g===null?null:<span key={i}>{i?' · ':''}{format(actuals[i]||0)} de {format(g)}{goals.length>1?` (resultado ${i+1})`:''}</span>)}{goals.some(x=>x!==null)?' · ':''}{status==='overdue'?'Venceu':'Prazo'}: {clock(t.dueAt)}</small></div>
+ const planned=productionTaskDayLabel(t);
+ return <article className="p48-row"><div><strong>{t.recipeName}</strong><small>{planned?planned+' · ':''}{goals.map((g,i)=>g===null?null:<span key={i}>{i?' · ':''}{format(actuals[i]||0)} de {format(g)}{goals.length>1?` (resultado ${i+1})`:''}</span>)}{goals.some(x=>x!==null)?' · ':''}{status==='overdue'?'Venceu':'Prazo'}: {clock(t.dueAt)}</small></div>
  <div className="p48-actions"><Pill tone={t.stockPending||status==='overdue'?'warn':status==='completed'?'good':''}>{(states[status]||states[t.status])+(t.stockPending?' · saldo a conferir':'')}</Pill>{open&&r&&run&&<Button onClick={run}>{status==='partial'?'Continuar':'Registrar'}</Button>}{open&&plan&&<details><summary>Prazo</summary><div className="p48-actions"><Button onClick={()=>adjust('renew')}>Renovar 48 h</Button><Button onClick={()=>adjust('close')}>Encerrar restante</Button></div></details>}</div></article>;
 }
 function RunRow({r,open}){

@@ -3,6 +3,7 @@ import useAppConfirmation from './useAppConfirmation.jsx';
 import {restaurantDay} from '../shared/operation-day.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
+import {productionTaskDayLabel} from '../server/production/rolling.js';
 import {apiFetch} from './api-fetch.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Megaphone,CalendarDays,Clock3,RefreshCw,ChevronRight,Users,ShieldCheck,ClipboardList,CheckCircle2,Circle,Sun,Moon,ChevronDown,UserRound} from 'lucide-react';
@@ -164,7 +165,7 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
      const label=(done?'Feita':partial?'Parcial':task.displayState==='overdue'?'Vencida':'A fazer')+(task.stockPending?' · saldo a conferir':'');
      return <li key={(task.day||'')+':'+task.id} className={done&&!task.stockPending?'is-complete':''}>
       <span className="ti-mural-prod-icon" aria-hidden="true">{done&&!task.stockPending?<CheckCircle2 size={19}/>:<Circle size={19}/>}</span>
-      <span className="ti-mural-prod-content"><strong>{task.recipeName}</strong><small>{label} · {amounts}</small>{pct!==null&&<span className="ti-mural-prod-track" role="progressbar" aria-label={'Progresso de '+task.recipeName} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><span style={{width:pct+'%'}}/></span>}</span>
+      <span className="ti-mural-prod-content"><strong>{task.recipeName}</strong><small>{[productionTaskDayLabel(task),label,amounts].filter(Boolean).join(' · ')}</small>{pct!==null&&<span className="ti-mural-prod-track" role="progressbar" aria-label={'Progresso de '+task.recipeName} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><span style={{width:pct+'%'}}/></span>}</span>
       {!done&&productionView.canRecord!==false&&<button type="button" className="ti-mural-prod-action" onClick={()=>onOpenProduction?.(task.id)} aria-label={'Registrar execução de '+task.recipeName}>Registrar</button>}
      </li>})}</ul>}
    </section>
