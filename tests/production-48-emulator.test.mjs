@@ -30,6 +30,7 @@ test('central 48h: autorização, recebimento pendente, rendimento múltiplo e b
  assert.equal((await call(manager,'opsPlan',req)).http,403);
  const plan=await safe('opsPlan',cook,req);assert.equal((await safe('opsPlan',cook,req)).duplicate,true);
  const plannedView=await safe('opsList',cook),muralAtPlan=await safe('opsMural',cook);
+ assert.equal(plannedView.workflow,48);
  assert.deepEqual(muralAtPlan.tasks,plannedView.tasks);
  assert.equal(muralAtPlan.workflow,48);assert.equal(muralAtPlan.runs,undefined);assert.equal(muralAtPlan.pending,undefined);
  assert.equal((await safe('opsMural',foreign)).tasks.length,0);
@@ -72,5 +73,15 @@ test('central 48h: autorização, recebimento pendente, rendimento múltiplo e b
  assert.equal((await safe('opsVoid',manager,{key:mix.key,reason:'Estorno de teste com saldo preservado'})).duplicate,true);
  const historical=(await safe('opsList',aux)).runs.find(x=>x.id===mix.key);
  assert.equal(historical.status,'void');assert.equal(historical.outputs.length,1);
+ const highHistory=await safe('productionHistory',manager),oldWorkspace=await safe('list',manager,{includeProducts:true}),deferred=await safe('list',manager,{includeProducts:true,catalogReferenceOnly:true,omitRuns:true});
+ assert.deepEqual(highHistory.runs,oldWorkspace.runs,'history is preserved without needing product reads');
+ assert.deepEqual(deferred.runs,[]);
+ const prior=process.env.PRODUCTION_48_ENABLED;
+ try{
+  process.env.PRODUCTION_48_ENABLED='false';
+  assert.equal((await safe('opsList',cook,{detectWorkflow:true})).workflow,null);
+  assert.equal((await call(cook,'opsList')).http,503);
+  assert.equal((await safe('list',cook)).productionWorkflow,null);
+ }finally{if(prior===undefined)delete process.env.PRODUCTION_48_ENABLED;else process.env.PRODUCTION_48_ENABLED=prior;}
 
 });

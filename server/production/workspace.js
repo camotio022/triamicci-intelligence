@@ -11,6 +11,10 @@ function recipeResponse(docs,products,member){
  const reviewed=docs.filter(d=>!d.data().archivedAt&&(d.data().preparationConfig||d.data().configurationDraft)).map(d=>({...clean(d),...recipeAvailability(d.data(),products)}));
  return {recipes:reviewed.filter(r=>r.available&&r.preparationConfig).map(activeView),blockedRecipes:reviewed.filter(r=>r.active===true&&(!r.available||!r.preparationConfig)).map(r=>({id:r.id,name:r.name,errors:r.errors})),...(isManagement(member.role)?{reviewRecipes:reviewed}:{})};
 }
+export async function productionHistory(res,unit){
+ const runs=await unit.collection('productionRuns').orderBy('at','desc').limit(30).get();
+ return send(res,200,'Histórico de produção consultado.',{runs:runs.docs.map(clean)});
+}
 export async function preparationWorkspace(req,res,{db,unit,member}){
  const {since}=req.body||{};
  if(since!==undefined&&(typeof since!=='string'||!/^(initial|[a-f0-9-]{36})$/.test(since)))return send(res,400,'Versão de sincronização inválida.');
@@ -37,8 +41,8 @@ export default async function productionWorkspace(req,res,{db,unit,member}){
    const referenceOnly=req.body?.catalogReferenceOnly===true&&process.env.PRODUCTION_48_ENABLED!=='false';
    const includeProducts=req.body?.includeProducts===true&&!referenceOnly;
    const cursor=preparationCursor(await preparationCursorRef(unit).get());
-   const [r,p,available]=await Promise.all([recipes.orderBy('name').limit(100).get(),runs.orderBy('at','desc').limit(30).get(),referenceOnly?null:includeProducts?readOperationalCatalog(db,unit):unit.collection('products').limit(201).get()]);
+   const [r,p,available]=await Promise.all([recipes.orderBy('name').limit(100).get(),req.body?.omitRuns===true?null:runs.orderBy('at','desc').limit(30).get(),referenceOnly?null:includeProducts?readOperationalCatalog(db,unit):unit.collection('products').limit(201).get()]);
    if(available?.tooLarge||available?.size>200)return send(res,409,'Catálogo acima do limite desta consulta.');
    const products=referenceOnly?await lightRecipeProducts(db,unit,r.docs.map(d=>d.data())):includeProducts?available.contextProducts:await recipeProducts(db,unit,r.docs.filter(d=>d.data().active===true).map(d=>d.data()),available.docs);
-   return send(res,200,'Produção carregada.',{cursor,...(referenceOnly?{referenceOnly:true}:{}),productionWorkflow:process.env.PRODUCTION_48_ENABLED==='false'?null:48,canRecordProduction:await canUseAction(unit,member,'production.record'),...(includeProducts?{products:available.products}:{}),...recipeResponse(r.docs,products,member),runs:p.docs.map(clean)});
+   return send(res,200,'Produção carregada.',{cursor,...(referenceOnly?{referenceOnly:true}:{}),productionWorkflow:process.env.PRODUCTION_48_ENABLED==='false'?null:48,canRecordProduction:await canUseAction(unit,member,'production.record'),...(includeProducts?{products:available.products}:{}),...recipeResponse(r.docs,products,member),runs:p?.docs.map(clean)||[]});
 }

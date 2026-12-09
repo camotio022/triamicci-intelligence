@@ -5,7 +5,7 @@ import historyHandler from '../../server/ai/history-handler.js';
 import aiDraftsHandler from '../../server/ai/drafts-handler.js';
 import {restaurantDay} from '../../shared/operation-day.js';
 import {preparationCursorRef,writePreparationCursor} from '../../server/production/preparation-cursor.js';
-import productionWorkspace,{preparationWorkspace} from '../../server/production/workspace.js';
+import productionWorkspace,{preparationWorkspace,productionHistory} from '../../server/production/workspace.js';
 import {MANAGEMENT_ROLES} from '../../server/permissions/v31-policy.js';
 import {balanceProblem} from '../../server/production/readiness.js';
 import portioningHandler from '../../server/production/portioning-handler.js';
@@ -35,7 +35,7 @@ function validLine(x){
 }
 export default async function handler(req,res){
  if(req.body?.action==='opsMural'&&process.env.PRODUCTION_48_ENABLED==='false')return dayListHandler({...req,body:{...req.body,action:'dayList'}},res);
- if(isWorkflow48Action(req.body?.action)){if(process.env.PRODUCTION_48_ENABLED==='false')return send(res,503,'A central de 48 horas está temporariamente desativada.');return workflow48(req,res);}
+ if(isWorkflow48Action(req.body?.action)){if(process.env.PRODUCTION_48_ENABLED==='false'&&!(req.body.action==='opsList'&&req.body.detectWorkflow===true))return send(res,503,'A central de 48 horas está temporariamente desativada.');return workflow48(req,res);}
  if(['assistantDraftList','assistantDraftCreate','assistantDraftGet','assistantDraftDelete'].includes(req.body?.action))return aiDraftsHandler(req,res);
  if(['assistantHistoryList','assistantHistoryGet','assistantHistoryDelete'].includes(req.body?.action))return historyHandler(req,res);
  if(req.body?.action==='assistantChat')return chatHandler(req,res);
@@ -52,6 +52,7 @@ export default async function handler(req,res){
   const recipes=unit.collection('productionRecipes'),runs=unit.collection('productionRuns');
   const action=req.body?.action;
   if(action==='list')return await productionWorkspace(req,res,{db,unit,member});
+  if(action==='productionHistory')return await productionHistory(res,unit);
   if(action==='recipeSnapshot')return await preparationWorkspace(req,res,{db,unit,member});
   if(action==='archiveRecipe'){
    if(!MANAGEMENT_ROLES.includes(member.role))return send(res,403,'Somente gestão pode arquivar fichas.');
