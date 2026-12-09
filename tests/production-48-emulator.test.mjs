@@ -29,7 +29,11 @@ test('central 48h: autorização, recebimento pendente, rendimento múltiplo e b
  assert.equal((await call(aux,'opsPlan',req)).http,403);
  assert.equal((await call(manager,'opsPlan',req)).http,403);
  const plan=await safe('opsPlan',cook,req);assert.equal((await safe('opsPlan',cook,req)).duplicate,true);
- const t=(await safe('opsList',cook)).tasks.find(t=>t.id===plan.taskIds[0]);assert.equal(Date.parse(t.dueAt)-Date.parse(t.createdAt),48*3600000);
+ const plannedView=await safe('opsList',cook),muralAtPlan=await safe('opsMural',cook);
+ assert.deepEqual(muralAtPlan.tasks,plannedView.tasks);
+ assert.equal(muralAtPlan.workflow,48);assert.equal(muralAtPlan.runs,undefined);assert.equal(muralAtPlan.pending,undefined);
+ assert.equal((await safe('opsMural',foreign)).tasks.length,0);
+ const t=plannedView.tasks.find(t=>t.id===plan.taskIds[0]);assert.equal(Date.parse(t.dueAt)-Date.parse(t.createdAt),48*3600000);
  const total=async id=>(await unit.collection('physicalBalances').doc(id).get()).data()?.total||0;
  // Register a recorded, but unapproved, receipt as source; the stock does not move.
  const delivery=randomUUID();
@@ -41,6 +45,7 @@ test('central 48h: autorização, recebimento pendente, rendimento múltiplo e b
  const saved=await safe('opsRecord',aux,record);assert.equal(saved.status,'awaiting_stock');assert.equal(await total(p),12);assert.equal(await total(y),0);
  assert.equal((await safe('opsRecord',aux,record)).duplicate,true);
  assert.equal((await safe('opsList',aux)).tasks.find(x=>x.id===t.id).actuals[1],38);
+ assert.equal((await safe('opsMural',aux)).tasks.find(x=>x.id===t.id).stockPending,true);
  assert.equal((await call(aux,'opsReconcile',{key:record.key})).http,403);
  assert.equal((await call(manager,'opsReconcile',{key:record.key})).http,409);
  // Re-select an actual existing lot, preserving what was entered and the one run.
@@ -49,6 +54,9 @@ test('central 48h: autorização, recebimento pendente, rendimento múltiplo e b
  assert.equal((await safe('opsReconcile',manager,reconciliation)).duplicate,true);
  assert.equal(await total(p),0);assert.equal(await total(y),40);assert.equal(await total(z),38);assert.equal(await total(w),2.64);
  assert.deepEqual((await safe('opsList',aux)).tasks.find(x=>x.id===t.id).actuals,[40,38,2.64]);
+ const muralReconciled=await safe('opsMural',aux);
+ assert.deepEqual(muralReconciled.tasks,(await safe('opsList',aux)).tasks);
+ assert.equal(muralReconciled.tasks.find(x=>x.id===t.id).stockPending,false);
  const portion={key:randomUUID(),recipeId:'frango-48',items:[{productId:ch,kind:'stock',area:'reserva',quantity:null}],results:[{productId:ch,quantity:4}]};
  assert.equal((await safe('opsRecord',aux,portion)).status,'posted');assert.equal(await total(ch),4);
  assert.equal((await unit.collection('portioningState').doc(ch+'-reserva').get()).data().weight,2);

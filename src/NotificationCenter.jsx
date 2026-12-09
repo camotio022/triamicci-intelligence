@@ -1,5 +1,5 @@
 import {requestJson} from './api-client.js';
-import React,{createContext,useCallback,useContext,useMemo,useRef,useState} from 'react';
+import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {apiFetch} from './api-fetch.js';
 import {useUnitLive} from './useUnitLive.js';
 import {useOperationDay} from './useOperationDay.js';
@@ -16,7 +16,7 @@ async function call(action,payload={}){
  return requestJson('/api/members/manage',{action,...payload},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Não foi possível consultar os avisos.'});
 }
 export function NotificationProvider({unitId,children}){
- const {notify}=useFeedback(),mutation=useRef(false);
+ const {notify}=useFeedback(),mutation=useRef(false),supplyConsumers=useRef(0);
  const [items,setItems]=useState([]),[busy,setBusy]=useState(''),[refreshing,setRefreshing]=useState(false);
  const [supplyAlerts,setSupplyAlerts]=useState({signals:[],deliveries:[]});
  const [notificationsReady,setNotificationsReady]=useState(false),[supplyReady,setSupplyReady]=useState(false),[loaded,setLoaded]=useState(false);
@@ -26,14 +26,15 @@ export function NotificationProvider({unitId,children}){
   const response=await apiFetch('/api/operations/stock',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'v3Alerts'})});
   if(!response.ok)throw Error('Consulta indisponível');const data=await response.json();setSupplyAlerts({signals:data.signals||[],deliveries:data.deliveries||[]});setSupplyReady(true);return true;
  }catch{setSupplyReady(false);return false}},[]);
- useUnitLive(unitId,(_initial,changes)=>Promise.all([!changes||changes.includes('notifications')?load():true,!changes||changes.includes('stock')?loadSupply():true]),{domains:['notifications','stock']});
- const refresh=async()=>{if(refreshing)return;apiFetch.clearCache();setRefreshing(true);try{await Promise.all([load(),loadSupply()])}finally{setRefreshing(false)}};
+ useUnitLive(unitId,(_initial,changes)=>Promise.all([!changes||changes.includes('notifications')?load():true,supplyConsumers.current>0&&(!changes||changes.includes('kitchenAlerts'))?loadSupply():true]),{domains:['notifications','kitchenAlerts']});
+ const watchSupply=useCallback(()=>{supplyConsumers.current++;void loadSupply();return()=>{supplyConsumers.current--;}},[loadSupply]);
+ const refresh=async()=>{if(refreshing)return;apiFetch.clearCache();setRefreshing(true);try{await Promise.all([load(),supplyConsumers.current>0?loadSupply():true])}finally{setRefreshing(false)}};
  const mutate=async(id,action)=>{
   if(mutation.current)return false;mutation.current=true;setBusy(id);
   try{await call(action,{id});await load();if(action!=='notificationOpen')notify(action==='notificationDelete'?'Aviso enviado à lixeira.':action==='notificationRestore'?'Aviso restaurado.':'Aviso marcado como lido.','success');return true}
   catch(e){notify(e.message,'error');return false}finally{mutation.current=false;setBusy('')}
  };
- const value={unitId,items,busy,supplyAlerts,notificationsReady,supplyReady,loaded,refreshing,refresh,mutate};
+ const value={unitId,items,busy,supplyAlerts,notificationsReady,supplyReady,loaded,refreshing,refresh,mutate,watchSupply};
  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }
 const useNotifications=()=>useContext(NotificationContext);
@@ -47,6 +48,8 @@ const icons={Acesso:ShieldCheck,Escala:CalendarDays,Cozinha:Package,Equipe:UserR
 const fullTime=value=>{const date=value?new Date(value):null;return date&&Number.isFinite(date.getTime())?date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—'};
 export function NotificationsPage({role,onNavigate}){
  const data=useNotifications(),today=useOperationDay();
+ const watchSupply=data?.watchSupply;
+ useEffect(()=>watchSupply?.(),[watchSupply]);
  const [view,setView]=useState('inbox'),[onlyUnread,setOnlyUnread]=useState(false),[expanded,setExpanded]=useState(null);
  const titleRef=useRef(null);
  React.useEffect(()=>{titleRef.current?.focus()},[]);

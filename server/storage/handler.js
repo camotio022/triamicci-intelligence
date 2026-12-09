@@ -159,7 +159,7 @@ export default async function handler(req,res){
     const now=new Date();
     tx.set(ref,{name,icon:storage.icon,area:storage.area,frequency:storage.frequency,countMode:storage.countMode||'by_product',expiryPolicy:storage.expiryPolicy||'none',expiryDays:storage.expiryPolicy==='days'?storage.expiryDays:null,weekdays:daySet,active:true,version:version+1,updatedAt:now,updatedBy:actor.uid,...(!prior.exists?{createdAt:now,createdBy:actor.uid}:{})},{merge:true});
     tx.create(db.collection('auditLogs').doc(),{event:'storage.config_saved',unitId:member.unitId,actorUid:actor.uid,storageId:ref.id,at:now,before:prior.data()||null,after:{name,area:storage.area,icon:storage.icon,frequency:storage.frequency,countMode:storage.countMode||'by_product',expiryPolicy:storage.expiryPolicy||'none',expiryDays:storage.expiryPolicy==='days'?storage.expiryDays:null,weekdays:daySet}});
-    signalUnitChange(tx,db,member.unitId,['stock','catalog']);
+    signalUnitChange(tx,db,member.unitId,['stock']);
     result={id:ref.id,version:version+1};
    });
    return send(res,200,'Armazenamento salvo.',{storage:result});
@@ -181,7 +181,7 @@ export default async function handler(req,res){
      tx.set(links.doc(id),{productId:id,primaryStorageId:old.primaryStorageId&&!setPrimary?old.primaryStorageId:storageId,allowedStorageIds:[...new Set([...(old.allowedStorageIds||[]),storageId])],updatedAt:now,updatedBy:actor.uid},{merge:true});
     }
     tx.create(db.collection('auditLogs').doc(),{event:'storage.products_assigned',unitId:member.unitId,actorUid:actor.uid,storageId,productIds,at:now});
-    signalUnitChange(tx,db,member.unitId,['stock','catalog']);
+    signalUnitChange(tx,db,member.unitId,['stock']);
     result.assigned=productIds.length;
    });
    return send(res,200,'Insumos vinculados ao armazenamento.',result);

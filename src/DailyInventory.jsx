@@ -1,3 +1,4 @@
+import {loadCatalogReference} from './catalog-reference-client.js';
 import PageHeading from './ui/PageHeading.jsx';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
@@ -24,9 +25,12 @@ export default function DailyInventory({membership,onOpenHistory}){
  const [todayCounts,setTodayCounts]=useState([]),[todayLoading,setTodayLoading]=useState(true),[todayCountComplete,setTodayCountComplete]=useState(false),[todayCountError,setTodayCountError]=useState('');
  const [closures,setClosures]=useState([]),[moreClosures,setMoreClosures]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [investigations,setInvestigations]=useState([]),[allocations,setAllocations]=useState([{reason:'unidentified',quantity:'',notes:''}]),[decisionNote,setDecisionNote]=useState('');
- const [revision,setRevision]=useState(null);
+ const [revision,setRevision]=useState(null),[catalogRevision,setCatalogRevision]=useState(null);
  const [reviewAction,setReviewAction]=useState(null),[rejectDraft,setRejectDraft]=useState(null);
- useUnitLive(membership.unitId,()=>setRevision(x=>(x??-1)+1),{domains:['stock','production','catalog']});
+ useUnitLive(membership.unitId,(_initial,changes)=>{
+  if(!changes||changes.includes('catalog'))setCatalogRevision(x=>(x??-1)+1);
+  if(!changes||changes.some(x=>x==='stock'||x==='production'||x==='catalog'))setRevision(x=>(x??-1)+1);
+ },{domains:['stock','production','catalog'],refreshKey:membership.role});
  const isManager=MANAGEMENT_ROLES.includes(membership.role);
  useEffect(()=>{if(revision===null)return;let active=true;todayGeneration.current++;setTodayLoading(true);setTodayCountError('');setTodayCountComplete(false);request('/api/operations/stock','todayCounts').then(data=>{if(active){setTodayCounts(data.products||[]);setTodayCountComplete(!!data.complete);setTodayCursor(data.nextCursor||null)}}).catch(e=>{if(active){setTodayCountError(e.message);setTodayCountComplete(false)}}).finally(()=>{if(active)setTodayLoading(false)});return()=>{active=false;todayGeneration.current++}},[membership.unitId,revision,todayReload]);
  const loadTodayMore=async()=>{
@@ -52,11 +56,11 @@ export default function DailyInventory({membership,onOpenHistory}){
  useEffect(()=>{if(revision===null)return;if(isManager)refreshClosures().catch(e=>setError(e.message))},[membership.role,revision]);
  const decide=async(action,id,pid,reason='')=>{setBusy(true);setNotice('');try{const d=await request('/api/operations/stock',action,{productId:pid,requestId:id,reason});setNotice(d.message);notify(d.message,'success');await refreshClosures();return true}catch(e){setError(e.message);notify(e.message,'error');return false}finally{setBusy(false)}};
  useEffect(()=>{
-  if(revision===null)return;let active=true;
-  request('/api/products/manage','list').then(d=>{if(active)setProducts((d.products||[]).filter(p=>p.status==='active'))})
+  if(catalogRevision===null)return;let active=true;
+  setProducts([]);loadCatalogReference().then(d=>{if(active)setProducts((d.products||[]).filter(p=>p.status==='active'))})
    .catch(e=>{if(active)setError(e.message)});
   return()=>{active=false};
- },[revision]);
+ },[membership.unitId,membership.role,catalogRevision]);
  useEffect(()=>{setResult(null);setAllocations([{reason:'unidentified',quantity:'',notes:''}]);setDecisionNote('')},[productId]);
  useEffect(()=>{
   let active=true;setError('');

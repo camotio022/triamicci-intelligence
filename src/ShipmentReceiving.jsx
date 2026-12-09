@@ -71,7 +71,7 @@ export default function ShipmentReceiving({approvedReceipts=[],products,orders,m
  const [hasData,setHasData]=useState(false),[lastLoadedAt,setLastLoadedAt]=useState(null),[listError,setListError]=useState('');
  const management=MANAGEMENT_ROLES.includes(membership.role);
  const load=async(more=false)=>{const d=await api('shipmentsList',more&&cursor?{before:cursor}:{});if(!Array.isArray(d.shipments))throw Error('Resposta incompleta. Não foi possível confirmar as entregas.');setError('');setListError('');if(!more)setLastLoadedAt(new Date());setShipments(a=>more?[...a,...(d.shipments||[])]:d.shipments||[]);setPendingShipments(d.pendingShipments||(d.shipments||[]).filter(s=>s.status==='pending'));setPendingComplete(d.pendingComplete??null);setCursor(d.nextCursor||null);setHasData(true);};
- useUnitLive(membership.unitId,()=>load().catch(e=>{setListError(e.message);return false}),{domains:['stock'],refreshKey:membership.role});
+ useUnitLive(membership.unitId,()=>load().catch(e=>{setListError(e.message);return false}),{domains:['receiving'],refreshKey:membership.role});
  const selected=orders.find(o=>o.id===orderId);
  const setLine=(index,values)=>{setError('');setLines(a=>a.map((x,i)=>i===index?{...x,...values}:x));};
  const chooseOrder=id=>{setOrderId(id);const order=orders.find(o=>o.id===id);setSupplier(order?.supplier||'');setLines(order?order.items.filter(l=>l.quantity>(order.received?.[l.productId]||0)).map(l=>({...blank(),productId:l.productId,commercialUnit:l.unit})): [blank()]);};

@@ -1,3 +1,4 @@
+import {referenceRef,markProductReference,markCentralCatalog} from './reference.js';
 import {MANAGEMENT_ROLES} from '../permissions/v31-policy.js';
 import {sendQuotaError} from '../quota-error.js';
 import {CATALOG_56_UNITS} from '../operations/unit-engine.js';
@@ -49,7 +50,7 @@ export default async function handler(req,res){
   const now=new Date();
   await db.runTransaction(async tx=>{
    const root=db.collection('units').doc(m.unitId),profileRef=root.collection('operationalProfiles').doc(ref.id),balanceRef=root.collection('physicalBalances').doc(ref.id);
-   const [member,existing,central,all,profile,balance,legacy,allProfiles]=await Promise.all([tx.get(memberRef),tx.get(ref),tx.get(centralRef),tx.get(unitProducts.limit(201)),tx.get(profileRef),tx.get(balanceRef),tx.get(root.collection('v3PhysicalBalances').doc(ref.id)),tx.get(root.collection('operationalProfiles').limit(201))]);
+   const [member,existing,central,all,profile,balance,legacy,allProfiles,revision]=await Promise.all([tx.get(memberRef),tx.get(ref),tx.get(centralRef),tx.get(unitProducts.limit(201)),tx.get(profileRef),tx.get(balanceRef),tx.get(root.collection('v3PhysicalBalances').doc(ref.id)),tx.get(root.collection('operationalProfiles').limit(201)),tx.get(referenceRef(root))]);
    const profileMap=new Map(allProfiles.docs.map(d=>[d.id,d.data()]));
    if(all.size>200||allProfiles.size>200)throw Error('CATALOG_LIMIT');
    if(all.docs.some(doc=>doc.id!==ref.id&&(matchesCatalogProduct({...doc.data(),profile:profileMap.get(doc.id)},candidate))))throw Error('CATALOG_CONFLICT');
@@ -75,7 +76,7 @@ export default async function handler(req,res){
     schemaVersion:2,reviewRequired:false,ingredientsPending:source==='internal',active:true,
     brandId:'triamicci',approvedBy:actor.uid,approvedAt:now,updatedAt:now};
    // A conciliação preserva a configuração local e não reescreve a definição compartilhada.
-   if(central.exists){if(!existingProductId||central.data().active!==true)tx.update(centralRef,record)}else tx.create(centralRef,{...record,createdAt:now});
+   if(central.exists){if(!existingProductId||central.data().active!==true){tx.update(centralRef,record);markCentralCatalog(tx,db);}}else {tx.create(centralRef,{...record,createdAt:now});markCentralCatalog(tx,db);}
    if(existing.exists){
      tx.update(ref,{catalogId:id,status:'active',reviewRequired:false,operationalCatalogVersion:OPERATIONAL_CATALOG_VERSION,operationalUnitOverride:operationalUnit,receivingUnitOverride:source==='supplier'?receivingUnit:null,minStock,countFrequency,critical,updatedAt:now,updatedBy:actor.uid});
    }else tx.create(ref,{name,category,unit:stockUnit,minStock,countFrequency,critical,trackExpiry,lotTrackingMode:trackExpiry?'per_lot':'aggregate',quantity:0,status:'active',operationalCatalogVersion:OPERATIONAL_CATALOG_VERSION,
@@ -83,6 +84,7 @@ export default async function handler(req,res){
    if(!profile.exists)tx.create(profileRef,operationalProfileFor({name,source,operationalUnit,receivingUnit},actor.uid,now));
    else if(profile.data().origin!==source)throw Error('RECONCILIATION_REQUIRED');
    if(!balance.exists)tx.create(balanceRef,{productId:ref.id,unit:operationalUnit,reserve:0,rotation:0,total:0,quality:'NOT_COUNTED',updatedAt:now});
+   markProductReference(tx,root,revision,[ref.id]);
    signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
    tx.create(db.collection('auditLogs').doc(),{event:'catalog.manual_activation',unitId:m.unitId,
      productId:ref.id,catalogId:id,reconciled:existing.exists,previousCatalogId:existing.data()?.catalogId||null,actorUid:actor.uid,at:now});

@@ -1,3 +1,4 @@
+import {markCentralCatalog} from '../../server/catalog/reference.js';
 import {MANAGEMENT_ROLES} from '../../server/permissions/v31-policy.js';
 import {sendQuotaError} from '../../server/quota-error.js';
 import {CATALOG_56_UNITS} from '../../server/operations/unit-engine.js';
@@ -68,6 +69,7 @@ export default async function handler(req,res){
            actorUid:actor.uid,unitId:m.unitId,at:now});
           outcome.approved.push(id);
         }
+        if(outcome.approved.length)markCentralCatalog(tx,db);
       });
       return send(res,200,'Revisão em lote concluída.',outcome);
     }
@@ -89,6 +91,7 @@ export default async function handler(req,res){
           typeof p.trackExpiry!=='boolean'||!eligible(p)||!inRevisedCatalog(p))throw new Error('INVALID_CATALOG');
         if(p.active===true)return;
         tx.update(catalogRef,{active:true,approvedAt:now,approvedBy:actor.uid});
+        markCentralCatalog(tx,db);
         tx.create(auditRef,{event:'catalog.approved',unitId:m.unitId,catalogId,actorUid:actor.uid,at:now});
       });
       return send(res,200,'Produto aprovado no catálogo central.');

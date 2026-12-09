@@ -31,10 +31,17 @@ export default function PreparationSetup({products,call,onSaved,unitId,requested
   const key=id||creationId.current||(creationId.current=crypto.randomUUID());
   let persisted=false;setBusy(true);
   try{
-   await call('/api/production/manage','savePreparation',{id:key,configuration:c.type==='transform'?c:{...c,extraOutputProductIds:[],substituteProductId:''},expectedDraftVersion:selected?.draftVersion||0,expectedVersion:selected?.version||0,activate});
+   const result=await call('/api/production/manage','savePreparation',{id:key,configuration:c.type==='transform'?c:{...c,extraOutputProductIds:[],substituteProductId:''},expectedDraftVersion:selected?.draftVersion||0,expectedVersion:selected?.version||0,activate});
    persisted=true;setId(key);setDirty(false);
    setMessage(activate?'Preparação salva e disponível para planejar e registrar produção. Nenhum saldo foi alterado.':'Rascunho salvo. Ele ainda não aparece na produção; conclua as pendências e use “Salvar preparação”.');
-   await load();await onSaved({id:key,available:activate});
+   const saved=result?.saved;
+   if(saved?.configuration||saved?.draft){
+    setAll(old=>{
+     const next=saved.configuration||{...old.find(x=>x.id===key),...saved.draft};
+     return [...old.filter(x=>x.id!==key),next].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    });
+   }else await load();
+   await onSaved({id:key,available:activate,saved});
   }catch(e){if(persisted)setMessage('A preparação foi salva, mas não foi possível atualizar a tela. Reabra a preparação para continuar.');else setError(e.message);}
   finally{setBusy(false)}
  };

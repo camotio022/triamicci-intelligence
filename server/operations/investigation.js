@@ -44,7 +44,7 @@ export default async function investigation(req,res){
     if(!old.exists||old.data().status!=='pending'||old.data().actorUid===actor.uid||old.data().reportHash!==hash||old.data().version!==expectedVersion)throw Error('CONFLICT');
     tx.update(ref,{status:action==='investigationApprove'?'approved':'rejected',decidedBy:actor.uid,decidedAt:now,note:note.trim()});
    }
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(db.collection('auditLogs').doc(),{event:action,unitId:m.unitId,actorUid:actor.uid,investigationId:ref.id,version:action==='investigationSave'?expectedVersion+1:expectedVersion,note:action==='investigationSave'?null:note.trim(),at:now,informationalOnly:true});
   });
   return send(res,200,'Investigação registrada. Nenhum saldo foi alterado.');

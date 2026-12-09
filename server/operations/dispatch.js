@@ -93,7 +93,7 @@ export default async function handler(req,res){
      lotId:l.id,lot:l.lot,expiryDate:l.expiryDate,quantity:l.quantity
     }))};
    tx.create(movementRef,record);
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(auditRef,{event:'physical.dispatched',unitId:m.unitId,productId,operationId:requestId,
     actorUid:actor.uid,details:record,at:now});
   });

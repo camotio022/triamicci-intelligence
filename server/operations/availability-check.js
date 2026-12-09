@@ -29,7 +29,7 @@ export default async function availabilityCheck(req,res){
     const prior=previous.data()||{};tx.set(signal,{productId,productName:p.data().name,location,status:'reported',observation,updatedAt:at,resolution:null,version:(prior.version||0)+1,reports:[...(prior.reports||[]).slice(-19),{actorUid:actor.uid,observation,at,note:'Conferência de disponibilidade'}]});
    }
    tx.create(db.collection('auditLogs').doc(),{event:'stock.availability_checked',actorUid:actor.uid,unitId:m.unitId,productId,location,observation,at});
-   signalUnitChange(tx,db,m.unitId,['stock','notifications']);
+   signalUnitChange(tx,db,m.unitId,['stock','kitchenAlerts','notifications']);
   });
   return send(res,200,observation==='available'?'Disponibilidade registrada. Pendências anteriores continuam para revisão.':'Aviso enviado à equipe. Nenhuma quantidade foi alterada.');
  }catch(e){if(e.message==='ROLE_ACTION_DISABLED')return send(res,403,'A gestão desativou esta ação para o seu perfil nesta unidade.');const errors={UNAUTHENTICATED:401,FORBIDDEN:403,MISSING:404,CONFLICT:409};if(errors[e.message])return send(res,errors[e.message],'Não foi possível registrar. Confira acesso, produto e atualização dos dados.');if(sendQuotaError(res,e))return;console.error('Availability check:',e.message);return send(res,500,'Não foi possível salvar a disponibilidade.');}

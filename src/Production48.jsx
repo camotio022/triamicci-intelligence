@@ -1,3 +1,4 @@
+import {loadProductionWorkspace} from './catalog-reference-client.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,CheckCircle2,ChefHat,Plus} from 'lucide-react';
 import {requestJson} from './api-client.js';
@@ -33,7 +34,7 @@ function TaskCard({t,r,run,adjust,plan}) {
  const status=productionTaskState({...t,dueAt:t.dueAt,createdAt:t.createdAt});
  const goals=t.goals||[t.plannedQuantity],actuals=t.actuals||[t.completedQuantity||0],open=t.status==='pending'||t.status==='partial';
  return <article className="p48-row"><div><strong>{t.recipeName}</strong><small>{goals.map((g,i)=>g===null?null:<span key={i}>{i?' · ':''}{format(actuals[i]||0)} de {format(g)}{goals.length>1?` (resultado ${i+1})`:''}</span>)}{goals.some(x=>x!==null)?' · ':''}{status==='overdue'?'Venceu':'Prazo'}: {clock(t.dueAt)}</small></div>
- <div className="p48-actions"><Pill tone={status==='completed'?'good':status==='overdue'?'warn':''}>{states[status]||states[t.status]}</Pill>{open&&r&&run&&<Button onClick={run}>{status==='partial'?'Continuar':'Registrar'}</Button>}{open&&plan&&<details><summary>Prazo</summary><div className="p48-actions"><Button onClick={()=>adjust('renew')}>Renovar 48 h</Button><Button onClick={()=>adjust('close')}>Encerrar restante</Button></div></details>}</div></article>;
+ <div className="p48-actions"><Pill tone={t.stockPending||status==='overdue'?'warn':status==='completed'?'good':''}>{(states[status]||states[t.status])+(t.stockPending?' · saldo a conferir':'')}</Pill>{open&&r&&run&&<Button onClick={run}>{status==='partial'?'Continuar':'Registrar'}</Button>}{open&&plan&&<details><summary>Prazo</summary><div className="p48-actions"><Button onClick={()=>adjust('renew')}>Renovar 48 h</Button><Button onClick={()=>adjust('close')}>Encerrar restante</Button></div></details>}</div></article>;
 }
 function RunRow({r,open}){
  const pending=r.status==='awaiting_stock';
@@ -63,16 +64,50 @@ export default function Production48({membership,registerBack,initialTaskId,init
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[screen,setScreen]=useState('queue'),[filter,setFilter]=useState('all');
  const [recipeId,setRecipeId]=useState(''),[target,setTarget]=useState(''),[src,setSrc]=useState([]),[out,setOut]=useState([]),[details,setDetails]=useState(null);
  const [originData,setOriginData]=useState(null),[setup,setSetup]=useState(null),[setupDirty,setSetupDirty]=useState(false),[plan,setPlan]=useState([{recipeId:'',goals:[]}]),[notes,setNotes]=useState(''),[batches,setBatches]=useState('1'),[voidReason,setVoidReason]=useState('');
- const inheritedCatalog=useRef(Boolean(initialCatalog));
+ const inheritedCatalog=useRef(Boolean(initialCatalog)),cursor=useRef(initialCatalog?.cursor);
  const request=useRef(null), sourceSeq=useRef(0), opened=useRef(null), locking=useRef(false);
  const {notify}=useFeedback(),{askConfirmation,confirmationSheet}=useAppConfirmation();
  const update=useCallback(async(loadCatalog=true)=>{
   try{
-   const [d,c]=await Promise.all([api('opsList'),loadCatalog&&!inheritedCatalog.current?api('list',{includeProducts:true}):null]);
-   inheritedCatalog.current=false;setData(d);if(c)setCatalog(c);return true;
+   const [d,c]=await Promise.all([api('opsList'),loadCatalog&&!inheritedCatalog.current?loadProductionWorkspace(api):null]);
+   inheritedCatalog.current=false;setData(d);if(c){cursor.current=c.cursor;setCatalog(c);}return true;
   }catch(e){setError(e.message);return false;}finally{setLoading(false);}
  },[unit]);
- const live=useUnitLive(unit,(initial,domains)=>!initial&&domains&&!domains.some(d=>d==='catalog'||d==='production')?true:update(initial||!domains||domains.includes('catalog')),{domains:['stock','catalog','production']});
+ const reloadRecipes=async()=>{
+  try{
+   const next=await api('recipeSnapshot',cursor.current?{since:cursor.current}:{});
+   cursor.current=next.cursor;
+   if(next.unchanged)return true;
+   setCatalog(current=>{
+    if(!next.delta)return {...current,...next};
+    if(!next.changedId)return current;
+    const patch=(old,list)=>[...old.filter(r=>r.id!==next.changedId),...list].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    return {...current,recipes:patch(current.recipes,next.recipes),blockedRecipes:patch(current.blockedRecipes||[],next.blockedRecipes),
+     ...(next.reviewRecipes?{reviewRecipes:patch(current.reviewRecipes||[],next.reviewRecipes)}:{})};
+   });
+   return true;
+  }catch(e){setError(e.message);return false;}
+ };
+ const live=useUnitLive(unit,(initial,domains)=>{
+  if(initial||!domains||domains.includes('catalog'))return update(true);
+  if(domains.includes('preparations'))return domains.includes('production')?Promise.all([reloadRecipes(),update(false)]):reloadRecipes();
+  return domains.includes('production')?update(false):true;
+ },{domains:['stock','catalog','production','preparations']});
+ const applySaved=async saved=>{
+  if(!saved)return update(true);
+  const fresh=saved.recipe||saved.draft;
+  if(!fresh)return update(true);
+  const put=(a,x)=>[...a.filter(d=>d.id!==x.id),x].sort((l,r)=>l.name.localeCompare(r.name,'pt-BR'));
+  setCatalog(current=>{
+   const old=current.reviewRecipes?.find(x=>x.id===fresh.id);
+   if((old?.draftVersion||0)>(fresh.draftVersion||0))return current;
+   if(saved.draft)return old?{...current,reviewRecipes:put(current.reviewRecipes,{...old,configurationDraft:fresh.configuration,draftVersion:fresh.draftVersion})}:current;
+   const {configurationDraft,draftVersion,...active}=fresh;
+   const recipes=fresh.available&&fresh.preparationConfig?put(current.recipes,active):current.recipes.filter(r=>r.id!==fresh.id);
+   return {...current,recipes,reviewRecipes:put(current.reviewRecipes||[],fresh)};
+  });
+  return true;
+ };
  const lookup=p=>originData?.products.find(x=>x.productId===p)||catalog.products.find(x=>x.id===p);
  const productName=p=>lookup(p)?.name||'Produto do catálogo';
  const taskKey=t=>[t.day||'',t.id].join(':');
@@ -190,7 +225,7 @@ export default function Production48({membership,registerBack,initialTaskId,init
  <Card><label>Observação (opcional)<textarea maxLength={240} value={notes} onChange={e=>setNotes(e.target.value)}/></label><p>Se a origem ou o saldo não bater, o registro fica feito e a baixa fica a conferir.</p><Button type="submit" primary disabled={busy||!originData}>Revisar e registrar</Button></Card></>}</form></>}
  {screen==='library'&&<>{heading('Preparações da unidade','Fichas disponíveis para planejar e registrar.',<div className="p48-actions"><Button onClick={close}>Voltar</Button>{gestao&&<Button primary onClick={()=>{setSetup({id:'',nonce:id()});go('edit');}}>Nova preparação</Button>}</div>)}
  <Card><h2>Fichas técnicas</h2>{review.map(x=><article className="p48-row" key={x.id}><div><strong>{x.name}</strong><small>{types[(x.preparationConfig||x.configurationDraft)?.type]||'Ficha'} · {x.available===false?'Em revisão':'Disponível'}</small></div>{gestao&&<Button onClick={()=>{setSetup({id:x.id,nonce:id()});go('edit');}}>Ver ficha</Button>}</article>)}</Card></>}
- {screen==='edit'&&gestao&&<>{heading('Ficha técnica','O cadastro não movimenta estoque.',<Button onClick={close}>Voltar</Button>)}<PreparationSetup products={catalog.products} unitId={unit} call={call} requestedRecipe={setup} onDirtyChange={setSetupDirty} onSaved={()=>update(true)}/></>}
+ {screen==='edit'&&gestao&&<>{heading('Ficha técnica','O cadastro não movimenta estoque.',<Button onClick={close}>Voltar</Button>)}<PreparationSetup products={catalog.products} unitId={unit} call={call} requestedRecipe={setup} onDirtyChange={setSetupDirty} onSaved={result=>applySaved(result?.saved)}/></>}
  {screen==='pending'&&<>{heading('Conferência de saldo','Preparos já informados, aguardando origem ou saldo.',<Button onClick={close}>Voltar</Button>)}<Card>{data.pending.length?data.pending.map(x=><RunRow key={x.id} r={x} open={openDetails}/>):<p className="p48-empty">Nenhuma baixa a conferir.</p>}</Card></>}
  {screen==='history'&&<>{heading('Histórico de produção','Veja quem produziu, as origens e os resultados.',<Button onClick={close}>Voltar</Button>)}<TriamicciHistory title="Histórico de produção" records={[...new Map([...data.runs,...catalog.runs].map(r=>[r.id,r])).values()]} getTitle={x=>x.recipeName||'Produção'} getQuantity={x=>format(x.portions||0)+' '+(x.outputUnit||'')} getDescription={x=>x.stockPendingReason||x.notes||''} renderDetails={x=><Button onClick={()=>openDetails(x)}>Ver rastreabilidade</Button>}/></>}
  {screen==='detail'&&details&&<>{heading(details.recipeName,'Registro de '+(details.actorName||'equipe')+' · '+clock(details.at),<Button onClick={close}>Voltar</Button>)}<Card>

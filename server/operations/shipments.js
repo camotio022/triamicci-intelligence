@@ -49,7 +49,7 @@ export default async function shipments(req,res){
     if(previous.data().status===(action==='shipmentApprove'?'approved':'rejected')){duplicate=true;return;}
     throw Error('CONFLICT');
    }
-   if(action==='shipmentReject'){const at=new Date();tx.update(ref,{status:'rejected',reason:reason.trim(),decidedBy:actor.uid,decidedAt:at});signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);tx.create(db.collection('auditLogs').doc(),{event:action,shipmentId:requestId,unitId:m.unitId,actorUid:actor.uid,at});return;}
+   if(action==='shipmentReject'){const at=new Date();tx.update(ref,{status:'rejected',reason:reason.trim(),decidedBy:actor.uid,decidedAt:at});signalUnitChange(tx,db,m.unitId,['receiving']);tx.create(db.collection('auditLogs').doc(),{event:action,shipmentId:requestId,unitId:m.unitId,actorUid:actor.uid,at});return;}
    const data=action==='shipmentInspect'?{orderId,lines,supplier:supplier.trim(),notes:notes.trim()}:previous.data();
    const ids=[...new Set(data.lines.map(l=>l.productId))];
    const orderRef=data.orderId?unit.collection('purchaseOrdersV3').doc(data.orderId):null;
@@ -98,7 +98,7 @@ export default async function shipments(req,res){
     if(orderRef){const received={...(order.data().received||{})};for(const [p,q] of totals)received[p]=Math.round(((received[p]||0)+q)*1000)/1000;tx.update(orderRef,{received,status:order.data().items.every(i=>(received[i.productId]||0)>=i.quantity)?'received':'partially_received',updatedAt:now});}
     tx.update(ref,{status:'approved',decidedBy:actor.uid,decidedAt:now});
    }
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);tx.create(db.collection('auditLogs').doc(),{event:action,shipmentId:requestId,unitId:m.unitId,actorUid:actor.uid,at:now});
+   signalUnitChange(tx,db,m.unitId,action==='shipmentApprove'?['receiving','stock','kitchenAlerts']:['receiving']);tx.create(db.collection('auditLogs').doc(),{event:action,shipmentId:requestId,unitId:m.unitId,actorUid:actor.uid,at:now});
   });
   await tryDrainPush(m.unitId);
   return send(res,200,duplicate?'Conferência já processada.':action==='shipmentInspect'?'Conferência enviada para aprovação.':action==='shipmentApprove'?'Entrega aprovada e estoque atualizado.':'Entrega recusada sem alterar o estoque.',{duplicate});

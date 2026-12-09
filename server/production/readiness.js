@@ -36,3 +36,20 @@ export async function recipeProducts(db,root,recipes,productDocs,reader=db){
  const catalogMap=new Map(catalogs.map(d=>[d.id,d.data()]));
  return docs.map((d,i)=>{const p=configuredProduct(d.data(),profiles[i]?.data());return {id:d.id,...p,physicalUnit:countUnit(p,catalogMap.get(p.catalogId)),physicalBalance:balances[i]?.data()||null};});
 }
+
+// Recipe projections only need catalog identity and units, never inventory balances.
+export async function lightRecipeProducts(db,root,recipes){
+ const ids=[...new Set(recipes.flatMap(r=>[...(r.lines||[]).flatMap(l=>[l.productId,...(l.substitutes||[])]),...(r.preparationConfig?.extraOutputProductIds||[]),r.outputProductId].filter(Boolean)))];
+ if(!ids.length)return [];
+ // The number of recipes is bounded by the callers; chunk batched reads for broad units.
+ async function fetch(collection,keys){
+  const docs=[];
+  for(let i=0;i<keys.length;i+=150)docs.push(...await db.getAll(...keys.slice(i,i+150).map(id=>collection.doc(id))));
+  return docs;
+ }
+ const [raw,profiles]=await Promise.all([fetch(root.collection('products'),ids),fetch(root.collection('operationalProfiles'),ids)]);
+ const present=raw.filter(d=>d.exists),profileMap=new Map(profiles.map(d=>[d.id,d.data()]));
+ const definitions=await fetch(db.collection('productCatalog'),[...new Set(present.map(d=>d.data().catalogId).filter(Boolean))]);
+ const central=new Map(definitions.map(d=>[d.id,d.data()]));
+ return present.map(d=>{const p=configuredProduct(d.data(),profileMap.get(d.id));return {id:d.id,...p,physicalUnit:countUnit(p,central.get(d.data().catalogId))};});
+}

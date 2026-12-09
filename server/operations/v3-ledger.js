@@ -21,7 +21,7 @@ const active=(d,u,roles)=>d.exists&&d.data().status==='active'&&d.data().unitId=
 const hashed=s=>createHash('sha256').update(s).digest('hex');
 const snapMap=s=>({id:s.id,...s.data()});
 const now=()=>new Date();
-const audit=(tx,db,event,unitId,uid,details)=>{signalUnitChange(tx,db,unitId,['stock', 'catalog']);return tx.create(db.collection('auditLogs').doc(),{event,unitId,actorUid:uid,at:now(),details});};
+const audit=(tx,db,event,unitId,uid,details)=>{signalUnitChange(tx,db,unitId,/receiv|receipt/i.test(event)?['stock','receiving','kitchenAlerts']:['stock']);return tx.create(db.collection('auditLogs').doc(),{event,unitId,actorUid:uid,at:now(),details});};
 function debitLotDocs(docs,location,amount,today){
  let remaining=amount,updates=[];
  for(const d of docs){
