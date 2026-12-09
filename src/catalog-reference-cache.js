@@ -64,3 +64,12 @@ export function createCatalogReferenceLoader({read,legacy,scope,storage,now=()=>
   try{return await promise;}finally{if(pending.get(key)===promise)pending.delete(key);}
  };
 }
+
+export function createProductionWorkspaceLoader({canUseReference,loadReference}){
+ return async function loadWorkspace(api){
+  const result=await api('list',{includeProducts:true,...(canUseReference()?{catalogReferenceOnly:true}:{})});
+  if(!result.referenceOnly)return result;
+  const reference=await loadReference();
+  return {...result,products:reference.products};
+ };
+}
