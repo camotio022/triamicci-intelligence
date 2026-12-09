@@ -62,7 +62,7 @@ export default async function handler(req,res){
     entriesSinceCount:null,exitsSinceCount:null});
    tx.create(recordRef,{productId,conferenceId,unitId:m.unitId,actorUid:user.uid,payloadHash,at:now,
     area:conf.area,unit:unitName,profileVersion:cfg.version,change:plan.change,before:plan.before,after:plan.after});
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(db.collection('auditLogs').doc(),{event:'physical.package_adjusted',productId,unitId:m.unitId,
     actorUid:user.uid,operationId:requestId,at:now,details:{conferenceId,area:conf.area,profileVersion:cfg.version,before:plan.before,after:plan.after}});
    after=plan.after;

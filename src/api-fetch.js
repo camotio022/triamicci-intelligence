@@ -1,12 +1,13 @@
+import {clearCatalogReference} from './catalog-reference-cache.js';
 import {changedLiveDomains} from './live-hub.js';
-import {readDomains} from './read-policy.js';
+import {readDomains,writeDomains} from './read-policy.js';
 import {restaurantDay} from '../server/schedules/restaurant-today.js';
 // Responses and bearer tokens are never stored outside memory. Keep the expensive Firestore
 // dashboards briefly reusable while live events, React rerenders and navigation settle.
-const readActions=new Set(['configuration','templates','run','photoRead','portionStatus','preparationList','status','list','v3Dashboard','v3Conference','v3Alerts','storageList','storageHistory','storageBalance','storageReceiptList','storageProductionOptions','dayList','notifications','myProfile','profiles','masterRegistryPreview','masterRegistryClaims','teamDirectory','teamToday','today','mine','publicNotices','leaveList','leaveContext','fixedOffList','dashboard','myProposals','shipmentsList','summary','lots','productActivity','v3Lots','v3LedgerHistory','v3LossPending','v3PendingReceipts','closeList','todayCounts','dailyReport','investigationGet','measurementGet','get','preview','history','policies']);
+const readActions=new Set(['configuration','templates','run','photoRead','portionStatus','preparationList','recipeSnapshot','catalogReference','status','list','v3Dashboard','v3Conference','v3Alerts','storageList','storageHistory','storageBalance','storageReceiptList','storageProductionOptions','dayList','opsMural','opsList','opsOrigins','notifications','myProfile','profiles','masterRegistryPreview','masterRegistryClaims','teamDirectory','teamToday','today','mine','publicNotices','leaveList','leaveContext','fixedOffList','dashboard','myProposals','shipmentsList','summary','lots','productActivity','v3Lots','v3LedgerHistory','v3LossPending','v3PendingReceipts','closeList','todayCounts','dailyReport','investigationGet','measurementGet','get','preview','history','policies']);
 // These list endpoints scan multiple Firestore collections. Reuse responses briefly, scoped
 // by URL, payload, token and membership; mutations and live signals invalidate immediately.
-const heavyActions=new Set(['v3Dashboard','v3Conference','v3Alerts','storageList','dayList','list','notifications','summary','lots','productActivity']);
+const heavyActions=new Set(['v3Dashboard','v3Conference','v3Alerts','storageList','dayList','opsMural','opsList','list','notifications','summary','lots','productActivity']);
 export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cacheMs=12000,liveCacheMs=300000,scope=()=>''}={}){
  const pending=new Map(),blocked=new Map(),recent=new Map();
  let generation=0,mutations=0,live=null;
@@ -41,12 +42,13 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
   const key=scope()+'|'+input+'|'+actor+'|'+init.body+(domains?'|'+restaurantDay(new Date(now())):'');
   if(!read){
    // A read completed during a write must never become the post-write snapshot.
-   mutations++;invalidate();
+   const affected=writeDomains(input,body);
+   mutations++;invalidate(affected);
    try{
     const response=await fetcher(input,init);
     await monitorQuota(response,actor);
     return response;
-   }finally{mutations--;invalidate()}
+   }finally{mutations--;invalidate(affected)}
   }
   if((blocked.get(actor)||0)>now())return quotaResponse();
   blocked.delete(actor);
@@ -61,7 +63,8 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
    request=(async()=>{
     const response=await fetcher(input,init);
     await monitorQuota(response,actor);
-    if(response.ok&&!bypass&&!mutations&&readGeneration===generation&&heavyActions.has(body.action)&&cacheMs>0){
+    const canReuse=heavyActions.has(body.action)||body.action==='catalogReference'&&liveReady();
+    if(response.ok&&!bypass&&!mutations&&readGeneration===generation&&canReuse&&cacheMs>0){
      // Never renew freshness merely by reading the cache. Revisions invalidate it
      // immediately; the five-minute ceiling also bounds missing external signals.
      const ttl=domains&&liveReady()?Math.max(cacheMs,liveCacheMs):cacheMs;
@@ -81,5 +84,6 @@ export function createApiFetch(fetcher,{now=()=>Date.now(),cooldownMs=60000,cach
  return apiFetch;
 }
 let currentScope='';
-export function setApiScope(scope){const next=scope||'';if(next!==currentScope){currentScope=next;apiFetch.resetScope();}}
+export const getApiScope=()=>currentScope;
+export function setApiScope(scope){const next=scope||'';if(next!==currentScope){clearCatalogReference(typeof localStorage==='undefined'?null:localStorage,currentScope);currentScope=next;apiFetch.resetScope();}}
 export const apiFetch=createApiFetch((...args)=>fetch(...args),{scope:()=>currentScope});

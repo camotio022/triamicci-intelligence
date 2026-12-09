@@ -1,3 +1,5 @@
+import {loadCatalogReference} from './catalog-reference-client.js';
+import {useUnitLive} from './useUnitLive.js';
 import PageHeading from './ui/PageHeading.jsx';
 import {RefreshCw} from 'lucide-react';
 import {requestJson} from './api-client.js';
@@ -21,8 +23,14 @@ export default function LabelsManager({membership}){
  const policy=policies.find(p=>p.category===form.category&&p.zone===form.zone&&p.status==='approved');
  const blocker=!form.productId?'Selecione um produto para consultar a política.':category!==form.category?'A categoria selecionada precisa corresponder à classificação homologada.':!policy?'Não há política de validade aprovada para esta categoria e local.':'';
  const areas=[['issue','Emitir'],['records','Registradas'],...(management?[['classification','Classificar produtos'],['policies','Políticas']]:[])];
- const load=useCallback(async()=>{setLoading(true);setError('');try{const [l,p]=await Promise.all([call('labels','list'),call('products','list')]);setLabels(l.labels||[]);setPolicies(l.policies||[]);setProducts(p.products||[]);setReady(true)}catch(e){setReady(false);setError(e.message)}finally{setLoading(false)}},[]);
- useEffect(()=>{load()},[load]);
+ const load=useCallback(async(changes=null)=>{setLoading(true);setError('');try{
+  const selected=Array.isArray(changes)?changes:null;
+  const [l,p]=await Promise.all([!selected||selected.includes('labels')?call('labels','list'):null,!selected||selected.includes('catalog')?loadCatalogReference():null]);
+  if(l){setLabels(l.labels||[]);setPolicies(l.policies||[]);}
+  if(p)setProducts(p.products||[]);
+  setReady(true);return true;
+ }catch(e){setReady(false);setError(e.message);return false;}finally{setLoading(false)}},[membership.unitId,membership.role]);
+ useUnitLive(membership.unitId,(_initial,changes)=>load(changes),{domains:['catalog','labels'],refreshKey:membership.role});
  const submit=async(e,fn)=>{e.preventDefault();if(busy)return;setBusy(true);setError('');try{const d=await fn();notify(d.message,'success');await load()}catch(e){setError(e.message);notify(e.message,'error')}finally{setBusy(false)}};
  const view=async id=>{try{const d=await call('labels','history',{id});setDetails(d)}catch(e){setError(e.message)}};
  const fmtDate=date=>date?date.split('-').reverse().join('/'): '—';

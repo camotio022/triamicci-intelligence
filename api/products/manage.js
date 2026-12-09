@@ -1,3 +1,4 @@
+import {referenceRef,markProductReference,readProductReference} from '../../server/catalog/reference.js';
 import {readOperationalCatalog} from '../../server/operations/read-catalog.js';
 import {MANAGEMENT_ROLES,isManagement} from '../../server/permissions/v31-policy.js';
 import {sendQuotaError} from '../../server/quota-error.js';
@@ -28,7 +29,8 @@ export default async function handler(req,res) {
     if (!m?.unitId) return send(res,403,'Vínculo ativo necessário.');
     const {action} = req.body || {};
     const db = getDb();
-    const products = db.collection('units').doc(m.unitId).collection('products');
+    const unitRoot=db.collection('units').doc(m.unitId),products=unitRoot.collection('products');
+    if(action==='catalogReference')return await readProductReference(req,res,{db,unit:unitRoot,actor,member:m});
     if (action === 'list') {
       const result=await readOperationalCatalog(db,db.collection('units').doc(m.unitId));
       if(result.tooLarge)return send(res,409,'Catálogo acima do limite inicial de 200 itens. Paginação necessária.');
@@ -44,13 +46,14 @@ export default async function handler(req,res) {
       const productRef=products.doc(productId),memberRef=db.doc('memberships/'+actor.uid);
       const now=new Date();
       await db.runTransaction(async tx=>{
-       const [member,product]=await Promise.all([tx.get(memberRef),tx.get(productRef)]);
+       const [member,product,revision]=await tx.getAll(memberRef,productRef,referenceRef(unitRoot));
        const current=member.data();
        if(!current||current.status!=='active'||!isManagement(current.role)||current.unitId!==m.unitId)throw Error('FORBIDDEN');
        if(!product.exists)throw Error('NOT_FOUND');
        const old=product.data();
        tx.update(productRef,{operationalUnitOverride:operationalUnit,receivingUnitOverride:receivingUnit,
         unitCorrectionAt:now,unitCorrectionBy:actor.uid,updatedAt:now});
+       markProductReference(tx,unitRoot,revision,[productId]);
        signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
        tx.create(db.collection('auditLogs').doc(),{event:'product.units_corrected',
         unitId:m.unitId,productId,actorUid:actor.uid,at:now,
@@ -77,12 +80,13 @@ export default async function handler(req,res) {
     if (action === 'create') {
       const ref = products.doc(id);
       await db.runTransaction(async tx => {
-        const [actorSnap, existing] = await Promise.all([tx.get(actorRef),tx.get(ref)]);
+        const [actorSnap,existing,revision]=await tx.getAll(actorRef,ref,referenceRef(unitRoot));
         const current = actorSnap.data();
         if (!current || current.status !== 'active' || current.unitId !== m.unitId || !MANAGEMENT_ROLES.includes(current.role))
           throw new Error('FORBIDDEN');
         if (existing.exists) throw new Error('DUPLICATE');
         tx.create(ref,{...payload,quantity:0,status:'inactive',countFrequency:'weekly',critical:false,reviewRequired:true,createdAt:now,createdBy:actor.uid,updatedAt:now});
+        markProductReference(tx,unitRoot,revision,[id]);
         signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
         tx.create(auditRef,{event:'product.created',unitId:m.unitId,productId:id,actorUid:actor.uid,at:now,details:payload});
       });
@@ -94,7 +98,7 @@ export default async function handler(req,res) {
       return send(res,400,'Insumo ou situação inválida.');
     const ref = products.doc(productId);
     await db.runTransaction(async tx => {
-      const [actorSnap, productSnap] = await Promise.all([tx.get(actorRef),tx.get(ref)]);
+      const [actorSnap,productSnap,revision]=await tx.getAll(actorRef,ref,referenceRef(unitRoot));
       const current = actorSnap.data();
       if (!current || current.status !== 'active' || current.unitId !== m.unitId || !MANAGEMENT_ROLES.includes(current.role))
         throw new Error('FORBIDDEN');
@@ -113,6 +117,7 @@ export default async function handler(req,res) {
       if (createHash('sha256').update(safeName.toLocaleLowerCase('pt-BR')).digest('hex').slice(0,40) !== productId)
         throw new Error('RENAME_NOT_SUPPORTED');
       tx.update(ref,{...payload,status,updatedAt:now,updatedBy:actor.uid});
+      markProductReference(tx,unitRoot,revision,[productId]);
       signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
       tx.create(auditRef,{event:'product.updated',unitId:m.unitId,productId,actorUid:actor.uid,at:now,
         before:{name:previous.name,category:previous.category,unit:previous.unit,minStock:previous.minStock,trackExpiry:previous.trackExpiry,status:previous.status},

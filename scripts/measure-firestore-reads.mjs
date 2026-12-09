@@ -55,7 +55,8 @@ class Ref{
   events.push({type:'QUERY',path:this.path,docs:docs.length,minimumReads:Math.max(1,docs.length),limit:Number.isFinite(this.lim)?this.lim:null});return {docs,size:docs.length,empty:!docs.length};
  }
 }
-const db={collection:k=>new Ref(k),doc:k=>new Ref(k,true),getAll:(...refs)=>Promise.all(refs.map(r=>r.get())),runTransaction:(fn,options)=>{if(options?.readOnly!==true)throw Error('WRITES_FORBIDDEN_IN_HARNESS');return fn({get:r=>r.syntheticAggregate?r.syntheticAggregate.get(true):r.get()})}};
+const getAll=(...refs)=>Promise.all(refs.map(r=>r.get()));
+const db={collection:k=>new Ref(k),doc:k=>new Ref(k,true),getAll,runTransaction:(fn,options)=>{if(options?.readOnly!==true)throw Error('WRITES_FORBIDDEN_IN_HARNESS');return fn({getAll,get:r=>r.syntheticAggregate?r.syntheticAggregate.get(true):r.get()})}};
 const libPath=root+'/server/_lib.js';
 const real=await import(pathToFileURL(libPath));
 mock.module(libPath,{namedExports:{...real,getDb:()=>db,authenticate:async()=>({uid:'synthetic'}),membership:async uid=>{const s=await db.doc('memberships/'+uid).get();return s.data()},checkRequest:()=>true}});
@@ -99,12 +100,21 @@ if(process.argv.includes('--session')){
  await call('/api/members/manage','notifications');await call('/api/operations/stock','v3Alerts');
  const source=fs.readFileSync(root+'/src/Production.jsx','utf8');
  const expression=source.match(/const live=useUnitLive\(membership\?\.unitId,(.*),\{domains:\['stock','catalog','production'\]\}\);/)[1];
- const load=()=>source.includes("{includeProducts:true}")?call('/api/production/manage','list',{includeProducts:true}):Promise.all([call('/api/products/manage','list'),call('/api/production/manage','list')]);
+ let load;
+ if(source.includes('loadProductionWorkspace')){
+  const {createCatalogReferenceLoader,createProductionWorkspaceLoader}=await import(pathToFileURL(root+'/src/catalog-reference-cache.js'));
+  const values=new Map(),scope=()=> 'synthetic:isolated:manager:active';
+  const json=async(url,action,body)=> (await call(url,action,body)).json();
+  const loadReference=createCatalogReferenceLoader({scope,now:()=>clock,storage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},read:body=>json('/api/products/manage','catalogReference',body),legacy:()=>json('/api/products/manage','list')});
+  const loadWorkspace=createProductionWorkspaceLoader({canUseReference:()=>true,loadReference});
+  load=async()=>{const result=await loadWorkspace((action,body)=>json('/api/production/manage',action,body));assert.equal(result.products.length,56);assert.ok(result.referenceOnly);return result};
+ }else load=()=>source.includes("{includeProducts:true}")?call('/api/production/manage','list',{includeProducts:true}):Promise.all([call('/api/products/manage','list'),call('/api/production/manage','list')]);
  const loadTasks=()=>call('/api/production/manage','dayList');
  const callback=new Function('load','loadTasks','return ('+expression+')')(load,loadTasks);
  for(let i=0;i<98;i++){await callback(true,null);clock+=30000;}
  const session={test:'one synthetic user, provider once, 98 Production initial callbacks separated by 30s, zero writes',requests,queryCalls:events.filter(x=>x.type==='QUERY').length,aggregateCalls:events.filter(x=>x.type==='AGGREGATE').length,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)};
- if(workspaceResponse.products&&api.observeLive)assert.ok(session.estimatedDocumentReads<=3000,'unchanged-session read budget exceeded');
+ const sessionBudget=source.includes('loadProductionWorkspace')?2800:3000;
+ if(workspaceResponse.products&&api.observeLive)assert.ok(session.estimatedDocumentReads<=sessionBudget,`unchanged-session read budget exceeded: ${session.estimatedDocumentReads} > ${sessionBudget}`);
  events=[];fallback=true;requests=0;
  for(let i=0;i<34;i++){await call('/api/operations/stock','summary',{productId:id(1)});clock+=30000;}
  console.log(JSON.stringify([session,{test:'34 summary requests with missing accumulated balance, zero writes',requests,queryDocuments:events.filter(x=>x.type==='QUERY').reduce((s,x)=>s+x.docs,0),lookupReads:events.filter(x=>x.type==='LOOKUP').length,estimatedDocumentReads:events.reduce((s,x)=>s+(x.minimumReads??x.docs),0)}],null,2));

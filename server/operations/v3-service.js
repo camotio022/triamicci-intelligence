@@ -1,3 +1,4 @@
+import {referenceRef,markProductReference} from '../catalog/reference.js';
 import {readActiveAlerts} from './read-active-alerts.js';
 import {requireRoleAction,actionFlags} from '../permissions/role-control-store.js';
 import {hasArchiveStock} from './stock-scope.js';
@@ -26,7 +27,7 @@ const obj=s=>({id:s.id,...s.data()});
 const now=()=>new Date();
 const dateOk=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+'T12:00:00Z'))&&new Date(x+'T12:00:00Z').toISOString().slice(0,10)===x;
 const quantity=(v,unit,zero=false)=>validQuantity(v,{unit,allowZero:zero});
-const newAudit=(tx,db,event,unitId,actorUid,details)=>{signalUnitChange(tx,db,unitId,['stock', 'catalog']);return tx.create(db.collection('auditLogs').doc(),{event,unitId,actorUid,details,at:now()});};
+const newAudit=(tx,db,event,unitId,actorUid,details)=>{const catalog=['v3.profile_saved','v3.experimental_stock_reset','v3.product_restored','v3.product_archived'].includes(event);signalUnitChange(tx,db,unitId,catalog?['stock','catalog']:event.startsWith('v3.order_')?['stock','receiving','kitchenAlerts']:['stock','kitchenAlerts']);return tx.create(db.collection('auditLogs').doc(),{event,unitId,actorUid,details,at:now()});};
 // Manual registrations may be configured by management before joining the operational catalog.
 const isPendingProduct=p=>p?.status==='inactive'&&p.reviewRequired===true&&!belongsToOperationalCatalog(p)&&!p.catalogId;
 const verify=(a,unitId,allowed)=>a.exists&&a.data().status==='active'&&a.data().unitId===unitId&&allowed.includes(a.data().role);
@@ -80,7 +81,7 @@ export default async function kitchenV3(req,res){
    const ref=profiles.doc(productId),pref=products.doc(productId);
    let version=0;
    await db.runTransaction(async tx=>{
-    const [actor,p,prior,balance,allProfiles,allProducts,oldLegacy]=await Promise.all([tx.get(actorRef),tx.get(pref),tx.get(ref),tx.get(balances.doc(productId)),tx.get(profiles.limit(201)),tx.get(products.limit(201)),tx.get(unit.collection('v3PhysicalBalances').doc(productId))]);
+    const [actor,p,prior,balance,allProfiles,allProducts,oldLegacy,revision]=await Promise.all([tx.get(actorRef),tx.get(pref),tx.get(ref),tx.get(balances.doc(productId)),tx.get(profiles.limit(201)),tx.get(products.limit(201)),tx.get(unit.collection('v3PhysicalBalances').doc(productId)),tx.get(referenceRef(unit))]);
     if(!verify(actor,unitId,roles))throw Error('FORBIDDEN');
     if(!p.exists)throw Error('NOT_FOUND');
     if(allProfiles.size>200||allProducts.size>200)throw Error('TOO_MANY');
@@ -114,6 +115,7 @@ export default async function kitchenV3(req,res){
      for(const recipe of recipes.docs){const data=recipe.data();if(data.active&&(data.outputProductId===productId||data.lines?.some(l=>l.productId===productId)))tx.update(recipe.ref,{active:false,version:(data.version||0)+1,configurationReviewRequired:'A unidade de um insumo foi alterada. Revise as quantidades antes de usar.',updatedAt:now(),updatedBy:user.uid});}
      newAudit(tx,db,'v3.experimental_stock_reset',unitId,user.uid,{productId,previousProduct:{name:p.data().name,unit:p.data().unit,quantity:p.data().quantity??null},previousBalance:balance.data()||null,previousLegacyBalance:legacy?.data()||null,previousLots:lots.docs.map(d=>({id:d.id,...d.data()})),nextUnit:targetUnit,requiresNewCount:true});
     }
+    markProductReference(tx,unit,revision,[productId]);
     newAudit(tx,db,'v3.profile_saved',unitId,user.uid,{productId,before:prior.data()||null,after:next});
    });
    return send(res,200,'Configuração operacional salva.',{version});
@@ -124,8 +126,8 @@ export default async function kitchenV3(req,res){
    if(!idOk(productId)||typeof restore!=='boolean')return send(res,400,'Selecione produto e ação.');
    const pref=products.doc(productId),physical=balances.doc(productId),legacy=unit.collection('v3PhysicalBalances').doc(productId),stored=unit.collection('storageBalancesV1').doc(productId);
    await db.runTransaction(async tx=>{
-    const [a,p,currentBalance,legacyBalance,storedBalance,pendingOrders,openSignals]=await Promise.all([
-     tx.get(actorRef),tx.get(pref),tx.get(physical),tx.get(legacy),tx.get(stored),tx.get(orders.limit(201)),tx.get(issues.limit(201))]);
+    const [a,p,currentBalance,legacyBalance,storedBalance,pendingOrders,openSignals,revision]=await Promise.all([
+     tx.get(actorRef),tx.get(pref),tx.get(physical),tx.get(legacy),tx.get(stored),tx.get(orders.limit(201)),tx.get(issues.limit(201)),tx.get(referenceRef(unit))]);
     if(!verify(a,unitId,roles))throw Error('FORBIDDEN');
     if(!p.exists)throw Error('NOT_FOUND');
     if(restore&&!belongsToOperationalCatalog(p.data()))throw Error('NOT_FOUND');
@@ -136,6 +138,7 @@ export default async function kitchenV3(req,res){
        openSignals.docs.some(d=>d.data().productId===productId&&d.data().status!=='resolved'))throw Error('PRODUCT_HAS_PENDING');
     }
     tx.update(pref,{status:restore?'active':'inactive',updatedAt:now(),updatedBy:user.uid});
+    markProductReference(tx,unit,revision,[productId]);
     newAudit(tx,db,restore?'v3.product_restored':'v3.product_archived',unitId,user.uid,{productId});
    });
    return send(res,200,restore?'Insumo reativado.':'Insumo arquivado sem apagar o histórico.');

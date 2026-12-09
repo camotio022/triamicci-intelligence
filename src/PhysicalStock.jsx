@@ -1,3 +1,4 @@
+import {loadCatalogReference} from './catalog-reference-client.js';
 import './six-screen-polish.css';
 import {History} from 'lucide-react';
 import PageHeading from './ui/PageHeading.jsx';
@@ -34,10 +35,11 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
  const [lots,setLots]=useState([]);
  const [more,setMore]=useState({receipts:false,counts:false,outflows:false,transfers:false}),[loadingMore,setLoadingMore]=useState(false);
  const canReceive=MANAGEMENT_ROLES.includes(membership.role);
- const load=useCallback(async()=>{
+ const load=useCallback(async(selected=null)=>{
   try{
    const historyRequest=api('/api/operations/stock','list');
-   const [p,h,c]=mode==='history'?[null,await historyRequest,null]:await Promise.all([api('/api/products/manage','list'),historyRequest,api('/api/catalog/manage','list')]);
+   const catalogue=!Array.isArray(selected)||selected.includes('catalog');
+   const [p,h,c]=mode==='history'?[null,await historyRequest,null]:await Promise.all([catalogue?loadCatalogReference():null,historyRequest,catalogue?api('/api/catalog/manage','list'):null]);
    if(p)setProducts(p.products||[]);
    if(c)setCatalog(c.catalog||[]);
    setHistory({receipts:h.receipts||[],counts:h.counts||[],outflows:h.outflows||[],transfers:h.transfers||[],productions:h.productions||[]});
@@ -45,8 +47,8 @@ function PhysicalOperations({membership,mode='receive',initialProductId=null}){
    if(mode==='history'){setHistoryReady(true);setHistoryError('');}
    setMore({receipts:!!h.hasMore_receipts,counts:!!h.hasMore_counts,outflows:!!h.hasMore_outflows,transfers:!!h.hasMore_transfers,productions:!!h.hasMore_productions});
   }catch(e){if(mode==='history')setHistoryError(e.message);else setStatus(e.message)}
- },[mode]);
- useUnitLive(membership?.unitId,()=>load(),{domains:['stock','catalog','production'],refreshKey:mode});
+ },[mode,membership?.unitId,membership?.role]);
+ useUnitLive(membership?.unitId,(_initial,changes)=>load(changes),{domains:['stock','catalog','production'],refreshKey:mode});
 
  useEffect(()=>{if(initialProductId)setProductId(initialProductId)},[initialProductId]);
  useEffect(()=>{

@@ -73,7 +73,7 @@ function compactTask(d,day=''){
   createdAt:iso(a.createdAt),completedAt:iso(a.completedAt),dueAt:productionDeadline(a)===null?null:new Date(productionDeadline(a)).toISOString(),displayState:productionTaskState(a)};
 }
 const cleanRun=d=>{const {at,finalizedAt,voidAt,actorUid,payloadHash,...raw}=d.data();return {...raw,id:d.id,at:iso(at),finalizedAt:iso(finalizedAt),voidAt:iso(voidAt)}};
-const ops=['opsList','opsOrigins','opsPlan','opsTask','opsRecord','opsReconcile','opsVoid'];
+const ops=['opsList','opsMural','opsOrigins','opsPlan','opsTask','opsRecord','opsReconcile','opsVoid'];
 export const isWorkflow48Action=a=>ops.includes(a);
 function validateClientSources(input){
  if(!Array.isArray(input)||!input.length||input.length>16)stop('Informe os insumos usados.',400);
@@ -163,18 +163,24 @@ export default async function workflow48(req,res){
  const datetime=new Date(),lookup=(taskId,day)=>day?u.collection('productionDays').doc(day).collection('tasks').doc(taskId):rolling.doc(taskId);
  const permitted=(a,list=roles)=>{if(!a.exists||a.data().status!=='active'||a.data().unitId!==m.unitId||!list.includes(a.data().role))stop('Sem permissão para esta ação.',403)};
  const saveAudit=(tx,event,details)=>tx.create(db.collection('auditLogs').doc(),{event,unitId:m.unitId,actorUid:actor.uid,at:datetime,details});
- if(action==='opsList'){
+ if(action==='opsList'||action==='opsMural'){
+  const forMural=action==='opsMural';
   const days=productionCalendarDays(datetime);
   const [open,completed,dayRuns,pending,old]=await Promise.all([
    rolling.where('status','in',['pending','partial']).limit(151).get(),
    rolling.where('completedAt','>=',new Date(+datetime-productionWindowMs)).limit(101).get(),
-   runs.where('at','>=',new Date(+datetime-productionWindowMs)).orderBy('at','desc').limit(101).get(),
+   forMural?null:runs.where('at','>=',new Date(+datetime-productionWindowMs)).orderBy('at','desc').limit(101).get(),
    runs.where('status','==','awaiting_stock').limit(101).get(),
    Promise.all(days.map(day=>u.collection('productionDays').doc(day).collection('tasks').limit(101).get()))
   ]);
   const tasks=[...open.docs.map(d=>compactTask(d)),...completed.docs.filter(d=>d.data().status==='completed').map(d=>compactTask(d)),...old.flatMap((s,i)=>s.docs.filter(d=>['pending','partial','completed'].includes(d.data().status)).map(d=>compactTask(d,days[i])))];
-  return send(res,200,'Central de produção consultada.',{tasks,runs:dayRuns.docs.map(cleanRun),pending:pending.docs.map(cleanRun),
-   canRecord:await canUseAction(u,m,'production.record'),canPlan:m.role==='cook',canReview:MANAGEMENT_ROLES.includes(m.role),limited:[open,completed,dayRuns,pending,...old].some(s=>s.size>=101)});
+  const taskKey=(taskId,day)=>[day||'',taskId].join(':');
+  const stockPending=new Set(pending.docs.map(d=>d.data()).filter(d=>d.taskId).map(d=>taskKey(d.taskId,d.taskDay)));
+  const queue=tasks.map(task=>({...task,stockPending:stockPending.has(taskKey(task.id,task.day))}));
+  const limited=[open,completed,dayRuns,pending,...old].some(s=>s?.size>=101);
+  if(forMural)return send(res,200,'Fila de produção consultada.',{workflow:48,tasks:queue,limited,canRecord:await canUseAction(u,m,'production.record')});
+  return send(res,200,'Central de produção consultada.',{tasks:queue,runs:dayRuns.docs.map(cleanRun),pending:pending.docs.map(cleanRun),
+   canRecord:await canUseAction(u,m,'production.record'),canPlan:m.role==='cook',canReview:MANAGEMENT_ROLES.includes(m.role),limited});
  }
  if(action==='opsOrigins'){
   if(!recipeId(query.recipeId))stop('Ficha inválida.',400);

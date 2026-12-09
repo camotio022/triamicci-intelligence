@@ -27,7 +27,7 @@ test('Mural: histórico só ao abrir, cobertura oficial, rascunho e retirada ao 
   const current=plan('oficial',month,'Reforço atual',month+'-05'),past=plan('anterior',prior,'Reforço anterior',prior+'-02');
   const draft={id:'editavel',period:month,status:'draft',title:'Rascunho teste'};
   const summary=({id,period,status,title})=>({id,period,status,title});
-  let withdrawn=false;
+  let withdrawn=false,stockPending=true;
   await page.route('**/api/**',async route=>{
    const b=route.request().postDataJSON()||{};actions.push(b);
    if(b.module==='schedules'){
@@ -37,6 +37,7 @@ test('Mural: histórico só ao abrir, cobertura oficial, rascunho e retirada ao 
     if(b.muralView==='month'&&b.period===prior&&b.id==='anterior')return route.fulfill({json:{schedules:withdrawn?[]:[past]}});
     return route.fulfill({status:400,json:{message:'Pedido fora do escopo de teste'}});
    }
+   if(b.action==='opsMural')return route.fulfill({json:{workflow:48,canRecord:true,tasks:[{id:'nova-48h',recipeName:'Estrogonofe de carne',status:'completed',stockPending,completedQuantity:10,plannedQuantity:10,unit:'porções'}]}});
    return route.fulfill({json:{items:[],registry:[],presence:[],tasks:[]}});
   });
   await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/qa/mural-read-scope.html?role=manager');
@@ -45,6 +46,7 @@ test('Mural: histórico só ao abrir, cobertura oficial, rascunho e retirada ao 
   assert.deepEqual(scheduleRequests().map(({muralView,period})=>[muralView,period]),[['month',month]]);
   await page.evaluate(()=>window.qaRefresh(['mural']));
   assert.equal(scheduleRequests().length,1,'Comunicado não relê a escala.');
+  assert.equal(actions.filter(q=>q.action==='opsMural').length,0,'Hoje e Escala não leem a lista de produção escondida.');
   await page.getByRole('button',{name:'Escala mensal',exact:true}).click();
   await page.getByText(/Rascunho teste/).waitFor();
   await page.getByRole('button',{name:'Continuar editando'}).click();
@@ -65,6 +67,14 @@ test('Mural: histórico só ao abrir, cobertura oficial, rascunho e retirada ao 
   assert.equal(await page.getByRole('button',{name:/novembro de 2026/i}).count(),0);
   await page.getByRole('button',{name:/dezembro de 2026/i}).click();
   await page.locator('[aria-label="Folgas oficiais 2026-12"]').waitFor();
+  await page.getByRole('button',{name:'Produção',exact:true}).click();
+  await page.getByText('Mesma fila de 48 horas da Produção.').waitFor();
+  await page.getByText(/Feita · saldo a conferir/).waitFor();
+  assert.ok(actions.some(q=>q.action==='opsMural'));
+  assert.ok(!actions.some(q=>q.action==='dayList'));
+  stockPending=false;
+  await page.evaluate(()=>window.qaRefresh(['production']));
+  await page.getByText(/^Feita · 10 de 10 porções$/).waitFor();
   assert.deepEqual(errors,[]);
  }finally{if(browser)await browser.close();if(server)await server.close();await rm(cacheDir,{recursive:true,force:true})}
 });

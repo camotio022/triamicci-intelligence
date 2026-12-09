@@ -3,6 +3,7 @@ import useAppConfirmation from './useAppConfirmation.jsx';
 import {restaurantDay} from '../shared/operation-day.js';
 import {requestJson} from './api-client.js';
 import {MANAGEMENT_ROLES} from '../server/permissions/v31-policy.js';
+import {productionTaskDayLabel} from '../server/production/rolling.js';
 import {apiFetch} from './api-fetch.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Megaphone,CalendarDays,Clock3,RefreshCw,ChevronRight,Users,ShieldCheck,ClipboardList,CheckCircle2,Circle,Sun,Moon,ChevronDown,UserRound} from 'lucide-react';
@@ -23,7 +24,7 @@ const todayInSaoPaulo=()=>restaurantDay(new Date());
 
 export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
- const [schedules,setSchedules]=useState([]),[notices,setNotices]=useState([]),[presence,setPresence]=useState({}),[today,setToday]=useState(todayInSaoPaulo),[productionTasks,setProductionTasks]=useState([]),[productionError,setProductionError]=useState('');
+ const [schedules,setSchedules]=useState([]),[notices,setNotices]=useState([]),[presence,setPresence]=useState({}),[today,setToday]=useState(todayInSaoPaulo),[productionTasks,setProductionTasks]=useState([]),[productionError,setProductionError]=useState(''),[productionView,setProductionView]=useState({});
  const [loading,setLoading]=useState(true),[noticesLoading,setNoticesLoading]=useState(true),[error,setError]=useState(''),[expanded,setExpanded]=useState(null),[staff,setStaff]=useState([]),[clock,setClock]=useState('00:00');
  const [noticeCursor,setNoticeCursor]=useState(null),[presenceError,setPresenceError]=useState(''),[showNoticeHistory,setShowNoticeHistory]=useState(false);
  const manager=MANAGEMENT_ROLES.includes(membership.role);
@@ -69,13 +70,13 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
   try{const board=await read('mural','publicNotices');setNotices(board.items||[]);setNoticeCursor(board.nextCursor||null);setError('');return true;}
   catch(e){setError(e.message);return false;}finally{setNoticesLoading(false)}
  },[membership?.unitId]);
- const refreshProduction=useCallback(async()=>{try{const token=await auth.currentUser?.getIdToken();if(!token)return;const response=await apiFetch('/api/production/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'dayList'})});if(!response.ok)throw Error('Produção indisponível');const data=await response.json();setProductionTasks(data.tasks||[]);setProductionError('');return true}catch{setProductionError('Não foi possível consultar o planejamento da produção.');return false}},[membership?.unitId]);
+ const refreshProduction=useCallback(async()=>{try{const token=await auth.currentUser?.getIdToken();if(!token)return;const response=await apiFetch('/api/production/manage',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'opsMural'})});if(!response.ok)throw Error('Produção indisponível');const data=await response.json();setProductionTasks(data.tasks||[]);setProductionView({loaded:true,workflow:data.workflow,limited:data.limited,canRecord:data.canRecord});setProductionError('');return true}catch{setProductionError('Não foi possível consultar o planejamento da produção.');return false}},[membership?.unitId]);
  const refreshPresence=useCallback(async()=>{
   try{const result=await read('attendanceV31','teamToday');setPresence(Object.fromEntries((result.presence||[]).map(x=>[x.uid,x])));setPresenceError('');return true;}
   catch{setPresenceError('Presenças indisponíveis. A escala prevista não confirma quem está trabalhando.');return false;}
  },[membership?.unitId]);
  useEffect(()=>{
-  setSchedules([]);setDrafts([]);setWithdraw(null);setNotices([]);setStaff([]);setPresence({});setProductionTasks([]);setLoading(true);setNoticesLoading(true);
+  setSchedules([]);setDrafts([]);setWithdraw(null);setNotices([]);setStaff([]);setPresence({});setProductionTasks([]);setProductionView({});setLoading(true);setNoticesLoading(true);
   setExpanded(null);setCatalog(null);setCatalogError('');setPast(null);setPastError('');setPastLoading(false);setRosterError('');setTab('today');
   return()=>{seq.current.current++;seq.current.catalog++;seq.current.past++;};
  },[membership?.unitId,manager]);
@@ -111,9 +112,9 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
   !changes||changes.includes('team')?refreshStaff():true,
   !changes||changes.includes('mural')?refreshNotices():true,
   !changes||changes.some(x=>['attendance','team'].includes(x))?refreshPresence():true,
-  !changes||changes.includes('production')?refreshProduction():true
+  tab==='production'&&(!changes||changes.includes('production'))?refreshProduction():true
  ]),{domains:['attendance','team','schedules','mural','production','coverage'],refreshKey:membership.role});
- useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refreshRoster();refreshPresence();refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);return()=>clearInterval(timer)},[refreshRoster,refreshPresence,refreshProduction]);
+ useEffect(()=>{let lastDate=todayInSaoPaulo();const tick=()=>{const date=todayInSaoPaulo();if(date!==lastDate){lastDate=date;refreshRoster();refreshPresence();if(tab==='production')refreshProduction();}setToday(date);setClock(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()));};tick();const timer=setInterval(tick,30000);return()=>clearInterval(timer)},[refreshRoster,refreshPresence,refreshProduction,tab]);
  const roster=useMemo(()=>publishedTeamToday(current,today,clock,presence,staff).map(p=>({...p,
   shift:({manha:'Manhã',noite:'Noite',intermediario:'Intermediário',variavel:'Variável'})[p.shift]||'Turno a definir',
   area:((({cozinha:'Cozinha',frente:'Frente',caixa:'Caixa',apoio:'Apoio',gestao:'Gestão'})[p.sector])||'Setor a definir')+(p.recurring?' · Cobertura fixa':''),
@@ -148,19 +149,24 @@ export default function TeamMural({membership,onOpenProduction,onOpenDraft}){
  const publishedCurrent=Boolean(current);
  const scheduleLabel=publishedCurrent?'Escala do mês publicada':'Sem escala oficial para este mês';
  return <section className="ti-planning ti-mural-home ti-mural-v4" aria-label="Mural da equipe">
-  <header className="ti-mural-v5-hero"><div><h1>Mural da equipe</h1><p>{new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(today+'T12:00:00Z'))}</p></div><div className="ti-mural-header-actions"><LiveStatus state={live}/><button type="button" aria-label="Atualizar mural" title="Atualizar mural" onClick={()=>Promise.all([refreshScheduleView(),refreshStaff(),refreshNotices(),refreshPresence(),refreshProduction()])}><RefreshCw size={17}/></button></div></header>
+  <header className="ti-mural-v5-hero"><div><h1>Mural da equipe</h1><p>{new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(today+'T12:00:00Z'))}</p></div><div className="ti-mural-header-actions"><LiveStatus state={live}/><button type="button" aria-label="Atualizar mural" title="Atualizar mural" onClick={()=>tab==='production'?refreshProduction():Promise.all([refreshScheduleView(),refreshStaff(),refreshNotices(),refreshPresence()])}><RefreshCw size={17}/></button></div></header>
   {error&&<p role="alert" className="team-error">{error}</p>}{rosterError&&<p role="alert" className="team-error">Escala indisponível: {rosterError}</p>}{presenceError&&<p role="status" className="team-error">{presenceError}</p>}
-  <nav className="ti-mural-v5-nav" aria-label="Navegar no mural">{tabs.map(([id,label,Icon])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>id==='schedule'?openSchedule():setTab(id)}><Icon size={17} aria-hidden="true"/><span>{label}</span>{id==='notices'&&prioritized.length>0&&<small>{prioritized.length}</small>}</button>)}</nav>
+  <nav className="ti-mural-v5-nav" aria-label="Navegar no mural">{tabs.map(([id,label,Icon])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>{if(id==='schedule'){openSchedule();return;}if(id==='production'&&tab!==id)void refreshProduction();setTab(id);}}><Icon size={17} aria-hidden="true"/><span>{label}</span>{id==='notices'&&prioritized.length>0&&<small>{prioritized.length}</small>}</button>)}</nav>
   <div className="ti-mural-v4-sections">
    <section hidden={tab!=='production'} id="mural-v5-production" className="ti-mural-card ti-v4-feature ti-v4-production-mural" aria-labelledby="mural-production-title">
-    <header className="ti-v4-section-title"><div className="ti-v4-title-left"><ClipboardList size={22} aria-hidden="true"/><div><h2 id="mural-production-title">Produção</h2><p>Hoje e tarefas trazidas de ontem.</p></div></div><span className="ti-mural-prod-count">{productionTasks.filter(t=>t.status==='completed').length}/{productionTasks.length} feitas</span></header>
-    {productionError?<p role="status" className="ti-mural-empty">{productionError}</p>:productionTasks.length===0?<p className="ti-mural-empty">Nenhuma preparação na lista.</p>:<ul className="ti-mural-prod-mini">{productionTasks.map(task=>{
+    <header className="ti-v4-section-title"><div className="ti-v4-title-left"><ClipboardList size={22} aria-hidden="true"/><div><h2 id="mural-production-title">Produção</h2><p>{productionView.workflow===48?'Mesma fila de 48 horas da Produção.':'Lista de produção da unidade.'}</p></div></div>{productionView.loaded&&!productionError&&<span className="ti-mural-prod-count">{productionTasks.filter(t=>t.status==='completed').length}/{productionTasks.length} feitas</span>}</header>
+    {productionView.limited&&!productionError&&<p role="status">Há mais registros do que esta consulta pode mostrar.</p>}
+    {productionError?<p role="status" className="ti-mural-empty">{productionError}</p>:!productionView.loaded?<p role="status">Carregando lista de produção…</p>:productionTasks.length===0?<p className="ti-mural-empty">Nenhuma preparação na lista.</p>:<ul className="ti-mural-prod-mini">{productionTasks.map(task=>{
      const done=task.status==='completed',partial=task.status==='partial',finished=Number(task.completedQuantity)||0;
-     const pct=task.plannedQuantity?Math.max(0,Math.min(100,Math.round(100*finished/task.plannedQuantity))):null;
-     return <li key={task.id} className={done?'is-complete':''}>
-      <span className="ti-mural-prod-icon" aria-hidden="true">{done?<CheckCircle2 size={19}/>:<Circle size={19}/>}</span>
-      <span className="ti-mural-prod-content"><strong>{task.recipeName}</strong><small>{task.day&&task.day<today?'Planejada ontem · ':''}{done?'Concluída':partial?'Parcial':'Pendente'} · {task.plannedQuantity?finished+' de '+task.plannedQuantity+' '+(task.unit||'un'):finished?finished+' '+(task.unit||'un')+' registradas':'Quantidade livre'}</small>{pct!==null&&<span className="ti-mural-prod-track" role="progressbar" aria-label={'Progresso de '+task.recipeName} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><span style={{width:pct+'%'}}/></span>}</span>
-      {!done&&<button type="button" className="ti-mural-prod-action" onClick={()=>onOpenProduction?.(task.id)} aria-label={'Registrar execução de '+task.recipeName}>Registrar</button>}
+     const goals=task.goals||[task.plannedQuantity],actuals=task.actuals||[finished];
+     const measured=goals.map((goal,i)=>({goal,actual:Number(actuals[i])||0,i})).filter(x=>Number.isFinite(x.goal)&&x.goal>0);
+     const pct=measured.length?Math.round(100*measured.reduce((sum,x)=>sum+Math.max(0,Math.min(1,x.actual/x.goal)),0)/measured.length):null;
+     const amounts=measured.length?measured.map(({actual,goal,i})=>actual+' de '+goal+(goals.length>1?' (resultado '+(i+1)+')':' '+(task.unit||'un'))).join(' · '):finished?finished+' '+(task.unit||'un')+' registradas':'Quantidade livre';
+     const label=(done?'Feita':partial?'Parcial':task.displayState==='overdue'?'Vencida':'A fazer')+(task.stockPending?' · saldo a conferir':'');
+     return <li key={(task.day||'')+':'+task.id} className={done&&!task.stockPending?'is-complete':''}>
+      <span className="ti-mural-prod-icon" aria-hidden="true">{done&&!task.stockPending?<CheckCircle2 size={19}/>:<Circle size={19}/>}</span>
+      <span className="ti-mural-prod-content"><strong>{task.recipeName}</strong><small>{[productionTaskDayLabel(task),label,amounts].filter(Boolean).join(' · ')}</small>{pct!==null&&<span className="ti-mural-prod-track" role="progressbar" aria-label={'Progresso de '+task.recipeName} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><span style={{width:pct+'%'}}/></span>}</span>
+      {!done&&productionView.canRecord!==false&&<button type="button" className="ti-mural-prod-action" onClick={()=>onOpenProduction?.(task.id)} aria-label={'Registrar execução de '+task.recipeName}>Registrar</button>}
      </li>})}</ul>}
    </section>
    <section hidden={tab!=='today'} id="mural-v5-team" className="ti-mural-card ti-mural-roster ti-v4-feature ti-mural-v5-roster" aria-labelledby="mural-roster-title">

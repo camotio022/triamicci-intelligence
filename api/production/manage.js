@@ -4,7 +4,8 @@ import chatHandler from '../../server/ai/chat-handler.js';
 import historyHandler from '../../server/ai/history-handler.js';
 import aiDraftsHandler from '../../server/ai/drafts-handler.js';
 import {restaurantDay} from '../../shared/operation-day.js';
-import productionWorkspace from '../../server/production/workspace.js';
+import {preparationCursorRef,writePreparationCursor} from '../../server/production/preparation-cursor.js';
+import productionWorkspace,{preparationWorkspace} from '../../server/production/workspace.js';
 import {MANAGEMENT_ROLES} from '../../server/permissions/v31-policy.js';
 import {balanceProblem} from '../../server/production/readiness.js';
 import portioningHandler from '../../server/production/portioning-handler.js';
@@ -33,6 +34,7 @@ function validLine(x){
   (x?.substitutes===undefined||Array.isArray(x.substitutes)&&x.substitutes.length<=4&&x.substitutes.every(id=>productIdPattern.test(id)));
 }
 export default async function handler(req,res){
+ if(req.body?.action==='opsMural'&&process.env.PRODUCTION_48_ENABLED==='false')return dayListHandler({...req,body:{...req.body,action:'dayList'}},res);
  if(isWorkflow48Action(req.body?.action)){if(process.env.PRODUCTION_48_ENABLED==='false')return send(res,503,'A central de 48 horas está temporariamente desativada.');return workflow48(req,res);}
  if(['assistantDraftList','assistantDraftCreate','assistantDraftGet','assistantDraftDelete'].includes(req.body?.action))return aiDraftsHandler(req,res);
  if(['assistantHistoryList','assistantHistoryGet','assistantHistoryDelete'].includes(req.body?.action))return historyHandler(req,res);
@@ -50,13 +52,14 @@ export default async function handler(req,res){
   const recipes=unit.collection('productionRecipes'),runs=unit.collection('productionRuns');
   const action=req.body?.action;
   if(action==='list')return await productionWorkspace(req,res,{db,unit,member});
+  if(action==='recipeSnapshot')return await preparationWorkspace(req,res,{db,unit,member});
   if(action==='archiveRecipe'){
    if(!MANAGEMENT_ROLES.includes(member.role))return send(res,403,'Somente gestão pode arquivar fichas.');
    const {id,expectedVersion}=req.body||{};
    if(!idPattern.test(id||'')||!Number.isInteger(expectedVersion)||expectedVersion<0)return send(res,400,'Ficha ou versão inválida.');
    const ref=recipes.doc(id),actorRef=db.doc('memberships/'+actor.uid);
    await db.runTransaction(async tx=>{
-    const [a,old]=await Promise.all([tx.get(actorRef),tx.get(ref)]);
+    const [a,old,cursor]=await tx.getAll(actorRef,ref,preparationCursorRef(unit));
     if(!a.exists||a.data().status!=='active'||a.data().unitId!==member.unitId||
        !MANAGEMENT_ROLES.includes(a.data().role))throw Error('FORBIDDEN');
     if(!old.exists)throw Error('RECIPE_NOT_FOUND');
@@ -65,7 +68,8 @@ export default async function handler(req,res){
     const now=new Date();
     tx.update(ref,{active:false,version:expectedVersion+1,archivedAt:now,archivedBy:actor.uid,updatedAt:now});
     tx.create(db.collection('auditLogs').doc(),{event:'production.recipe_archived',unitId:member.unitId,recipeId:id,actorUid:actor.uid,at:now});
-    signalUnitChange(tx,db,member.unitId,['production', 'stock']);
+    writePreparationCursor(tx,unit,cursor,id,old.data().active===true);
+    signalUnitChange(tx,db,member.unitId,['production','preparations']);
    });
    return send(res,200,'Ficha arquivada, histórico preservado.');
   }
@@ -80,7 +84,7 @@ export default async function handler(req,res){
     (outputProductId!==null&&(!productIdPattern.test(outputProductId)||lines.some(x=>x.productId===outputProductId||x.substitutes?.includes(outputProductId)))))return send(res,400,'Revise a ficha técnica.');
    const ref=recipes.doc(id),actorRef=db.doc('memberships/'+actor.uid);
    await db.runTransaction(async tx=>{
-    const [a,prev,...products]=await Promise.all([tx.get(actorRef),tx.get(ref),
+    const [a,prev,cursor,...products]=await Promise.all([tx.get(actorRef),tx.get(ref),tx.get(preparationCursorRef(unit)),
      ...[...new Set(lines.flatMap(x=>[x.productId,...(x.substitutes||[])]))].map(id=>tx.get(unit.collection('products').doc(id)))]);
     if(!a.exists||a.data().status!=='active'||!MANAGEMENT_ROLES.includes(a.data().role)||a.data().unitId!==member.unitId)throw Error('FORBIDDEN');
     if(products.some(x=>!x.exists||!isOperationalProduct(x.data())))throw Error('PRODUCT_NOT_FOUND');
@@ -101,7 +105,8 @@ export default async function handler(req,res){
     tx.set(ref,{name:name.trim(),method:method.trim(),outputUnit,outputProductId,yieldQuantity,lines:lines.map(x=>({productId:x.productId,
       location:x.location||(outputProductId?'reserva':'giro'),quantity:x.quantity,substitutes:x.substitutes||[]})),version:(prev.data()?.version||0)+1,
       updatedAt:now,updatedBy:actor.uid,active:true});
-    signalUnitChange(tx,db,member.unitId,['production', 'stock']);
+    writePreparationCursor(tx,unit,cursor,id,prev.data()?.active===true);
+    signalUnitChange(tx,db,member.unitId,['production','preparations']);
     tx.create(db.collection('auditLogs').doc(),{event:'production.recipe_saved',unitId:member.unitId,
       recipeId:id,actorUid:actor.uid,at:now});
    });

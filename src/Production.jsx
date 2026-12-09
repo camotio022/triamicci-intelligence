@@ -1,3 +1,4 @@
+import {loadProductionWorkspace} from './catalog-reference-client.js';
 import {historyQuantity} from './operation-time.js';
 import {useHeaderBack} from './useHeaderBack.js';
 import useAppConfirmation from './useAppConfirmation.jsx';
@@ -55,7 +56,7 @@ export default function Production({membership,initialTaskId,registerBack,onWork
  const addDailyTask=async e=>{e.preventDefault();if(taskLoading||!plannedRecipe)return;setTaskLoading(true);try{await call('/api/production/manage','dayAdd',{recipeId:plannedRecipe,plannedQuantity:plannedQuantity?Number(plannedQuantity):null});setPlannedRecipe('');setPlannedQuantity('');openStage('queue');await loadTasks();notify('Preparação adicionada à lista.','success')}catch(e){notify(e.message,'error')}finally{setTaskLoading(false)}};
  const load=useCallback(async(silent=false)=>{
   if(!silent)setLoading(true);try{
-   const r=await call('/api/production/manage','list',{includeProducts:true});
+   const r=await loadProductionWorkspace((action,payload)=>call('/api/production/manage',action,payload));
    if(r.productionWorkflow===48&&onWorkflow){onWorkflow(r);return true;}
    const p=Array.isArray(r.products)?r:await call('/api/products/manage','list');
    setCanRecord(r.canRecordProduction!==false);setProducts(p.products||[]);setRecipes(r.recipes||[]);setBlockedRecipes(r.blockedRecipes||[]);setReviewRecipes(r.reviewRecipes||[]);setRuns(r.runs||[]);return true;

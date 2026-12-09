@@ -1,3 +1,5 @@
+import {referenceRef,markProductReference} from '../catalog/reference.js';
+import {signalUnitChange} from '../live-signal.js';
 import {MANAGEMENT_ROLES,isManagement} from '../permissions/v31-policy.js';
 import {sendQuotaError} from '../quota-error.js';
 import {getDb,getAuth,authenticate,membership,checkRequest,send} from '../_lib.js';
@@ -43,6 +45,7 @@ export default async function handler(req,res){
     const [u,old]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
     if(!u.exists||u.data().status!=='active'||u.data().unitId!==m.unitId||!isManagement(u.data().role))throw Error('FORBIDDEN');
     tx.set(ref,{category,zone,days,reference:reference.trim(),conditions:conditions.trim(),status:'draft',revision:(old.data()?.revision||0)+1,createdBy:actor.uid,unitId:m.unitId,updatedAt:now});
+    signalUnitChange(tx,db,m.unitId,['labels']);
     tx.create(db.collection('auditLogs').doc(),{event:'label.policy_draft',unitId:m.unitId,actorUid:actor.uid,policyId:ref.id,at:now});
    });
    return send(res,200,'Regra salva como rascunho. Não está ativa.');
@@ -56,6 +59,7 @@ export default async function handler(req,res){
     if(!u.exists||u.data().status!=='active'||u.data().unitId!==m.unitId||!isManagement(u.data().role))throw Error('FORBIDDEN');
     if(!old.exists||old.data().status!=='draft'||old.data().createdBy===actor.uid)throw Error('POLICY_STATE');
     tx.update(ref,{status:'approved',approvedBy:actor.uid,approvedAt:now});
+    signalUnitChange(tx,db,m.unitId,['labels']);
     tx.create(db.collection('auditLogs').doc(),{event:'label.policy_approved',unitId:m.unitId,actorUid:actor.uid,policyId:id,at:now});
    });
    return send(res,200,'Regra aprovada para a unidade.');
@@ -66,10 +70,12 @@ export default async function handler(req,res){
    if(!idOk(productId)||!categories.includes(category)||!textOk(reason,240)||reason.trim().length<10)return send(res,400,'Produto, categoria ou justificativa inválidos.');
    const ref=unit.collection('products').doc(productId),now=new Date();
    await db.runTransaction(async tx=>{
-    const [ms,p]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(ref)]);
+    const [ms,p,revision]=await tx.getAll(db.doc('memberships/'+actor.uid),ref,referenceRef(unit));
     if(!ms.exists||ms.data().status!=='active'||ms.data().unitId!==m.unitId||!isManagement(ms.data().role))throw Error('FORBIDDEN');
     if(!p.exists||p.data().status!=='active')throw Error('NOT_FOUND');
     tx.update(ref,{labelCategory:category,labelCategoryUpdatedAt:now,labelCategoryUpdatedBy:actor.uid});
+    markProductReference(tx,unit,revision,[productId]);
+    signalUnitChange(tx,db,m.unitId,['catalog']);
     tx.create(db.collection('auditLogs').doc(),{event:'label.category_classified',unitId:m.unitId,actorUid:actor.uid,productId,category,previousCategory:p.data().labelCategory||null,reason:reason.trim(),at:now});
    });
    return send(res,200,'Categoria de etiquetagem definida com auditoria.');
@@ -97,6 +103,7 @@ export default async function handler(req,res){
     const record={productId,productName:product.data().name,category,zone,lot:lot.trim(),quantity,quantityUnit,startedOn,originalExpiry:sourceExpiryDate,expiresOn,policyRevision:p.data().revision,status:'active',createdBy:actor.uid,createdAt:now,at:now,unitId:m.unitId};
     tx.create(ref,record);
     tx.create(event,{kind:'issue',actorUid:actor.uid,at:now,expiresOn,reason:note.trim(),zone});
+    signalUnitChange(tx,db,m.unitId,['labels']);
     tx.create(db.collection('auditLogs').doc(),{event:'label.issued',unitId:m.unitId,actorUid:actor.uid,labelId:ref.id,at:now,expiresOn,productId});
    });
    return send(res,201,'Etiqueta criada com rastreabilidade.',{id:ref.id,expiresOn});
@@ -122,6 +129,7 @@ export default async function handler(req,res){
     if(!current.exists||current.data().status!=='active'||current.data().expiresOn!==old.data().expiresOn||!policy.exists||policy.data().status!=='approved'||policy.data().revision!==p.data().revision)throw Error('POLICY_STATE');
     tx.update(ref,{zone,expiresOn,updatedAt:now,updatedBy:actor.uid,policyRevision:p.data().revision});
     tx.create(ref.collection('events').doc(),{kind:'replace',actorUid:actor.uid,at:now,reason:reason.trim(),fromZone:old.data().zone,toZone:zone,previousExpiry:old.data().expiresOn,expiresOn});
+    signalUnitChange(tx,db,m.unitId,['labels']);
     tx.create(db.collection('auditLogs').doc(),{event:'label.replaced',unitId:m.unitId,actorUid:actor.uid,labelId:id,at:now,previousExpiry:old.data().expiresOn,expiresOn});
    });
    return send(res,200,'Troca registrada sem estender a validade.',{expiresOn});

@@ -1,3 +1,4 @@
+import {loadCatalogReference} from './catalog-reference-client.js';
 import PageHeading from './ui/PageHeading.jsx';
 import {requestJson} from './api-client.js';
 import React,{useEffect,useRef,useState} from 'react';
@@ -22,16 +23,17 @@ export default function StorageManager({membership,initialProducts=null}){
  const currentUnit=useRef(membership.unitId),loadVersion=useRef(0);currentUnit.current=membership.unitId;
  useEffect(()=>()=>{loadVersion.current++},[membership.unitId]);
  const manager=isManagement(membership.role);
- const load=async()=>{
+ const load=async(changes=null)=>{
   const version=++loadVersion.current,unitId=membership.unitId;
   const current=()=>version===loadVersion.current&&unitId===currentUnit.current;
   setLoading(true);setError('');
   try{
-   const [s,p]=await Promise.all([call('list'),Array.isArray(initialProducts)?Promise.resolve({products:initialProducts}):callProducts()]);
-   if(current()){setData(s);setProducts(p.products||[]);setHasLoaded(true)}
+   const needsCatalog=!Array.isArray(changes)||changes.includes('catalog');
+   const [s,p]=await Promise.all([call('list'),!needsCatalog?null:Array.isArray(initialProducts)?Promise.resolve({products:initialProducts}):loadCatalogReference()]);
+   if(current()){setData(s);if(p)setProducts(p.products||[]);setHasLoaded(true)}
   }catch(e){if(current())setError(e.message);return false}finally{if(current())setLoading(false)}
  };
- const live=useUnitLive(membership.unitId,()=>load(),{domains:['stock','catalog','production']});
+ const live=useUnitLive(membership.unitId,(_initial,changes)=>load(changes),{domains:['stock','catalog','production']});
  useEffect(()=>{if(Array.isArray(initialProducts))setProducts(initialProducts)},[initialProducts]);
  const known=new Map(data.links.map(l=>[l.productId,l]));
  const unassigned=products.filter(p=>p.status==='active'&&!known.has(p.id));
@@ -70,7 +72,4 @@ export default function StorageManager({membership,initialProducts=null}){
   {assign&&<div className="ti-storage-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setAssign(null)}}><section role="dialog" aria-modal="true" aria-label="Vincular insumos" className="ti-storage-sheet"><div className="ti-storage-sheet-head"><h2>Vincular insumos</h2><button onClick={()=>setAssign(null)} aria-label="Fechar"><X size={20}/></button></div><p>O insumo mantém um único cadastro e um único saldo total na loja.</p><label className="ti-storage-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar insumo"/></label><div className="ti-storage-choices">{filtered.map(p=><label key={p.id}><input type="checkbox" checked={selection.includes(p.id)} onChange={e=>setSelection(a=>e.target.checked?[...a,p.id]:a.filter(x=>x!==p.id))}/><span>{p.name}<small>{known.get(p.id)?'Atualmente: '+(data.storages.find(s=>s.id===known.get(p.id).primaryStorageId)?.name||'Outro local'):'Sem armazenamento'}</small></span></label>)}</div><label className="ti-storage-primary-choice"><input type="checkbox" checked={setDefaultStorage} onChange={e=>setSetDefaultStorage(e.target.checked)}/> Tornar este o destino principal dos selecionados</label><button className="ti-storage-primary" disabled={busy||!selection.length||selection.length>60} onClick={saveLinks}>{busy?'Salvando…':'Vincular '+selection.length+' insumo(s)'}</button></section></div>}
   <p className="ti-storage-disclaimer">A gerência pode validar contagens e registrar transferências na nova estrutura. Os saldos por armazenamento são independentes do estoque físico da cozinha; não são somados automaticamente.</p>
  </section>
-}
-async function callProducts(){
- return requestJson('/api/products/manage',{action:'list'},{sessionMessage:'Faça login novamente.',formatError:data=>data.message||'Não foi possível carregar insumos.'});
 }

@@ -95,3 +95,28 @@ test('network failure completes mutation invalidation and preserves write errors
  await assert.rejects(api(...req('/api/products/manage','update')),/network/);fail=false;
  await api(...r);assert.equal(hits,3);
 });
+test('known production writes do not reload unrelated notifications or stock alerts',async()=>{
+ const s=setup();s.emit(initial);
+ const mural=req('/api/production/manage','opsMural'),notices=req('/api/members/manage','notifications'),alerts=req('/api/operations/stock','v3Alerts');
+ await Promise.all([s.api(...mural),s.api(...notices),s.api(...alerts)]);
+ assert.equal(s.hits(),3);
+ await s.api(...req('/api/production/manage','opsPlan'));
+ await Promise.all([s.api(...mural),s.api(...notices),s.api(...alerts)]);
+ assert.equal(s.hits(),5,'only the write and changed production read are new');
+ s.emit({...initial,domains:{...initial.domains,stock:'1'}});
+ await s.api(...alerts);
+ assert.equal(s.hits(),5,'counting stock is not the same as changing orders or shortage notices');
+ s.emit({...initial,domains:{...initial.domains,stock:'1',kitchenAlerts:'1'}});
+ await s.api(...alerts);
+ assert.equal(s.hits(),6);
+});
+test('catalog revision requests reuse a confirmed scope but revalidate on catalog changes, timeout or disconnect',async()=>{
+ const s=setup(),r=req('/api/products/manage','catalogReference',{since:'initial',centralSince:'initial'});
+ const read=()=>s.api(...r);
+ s.emit(initial);await read();s.advance(30000);
+ s.emit({...initial,revision:'stock1',domains:{...initial.domains,stock:'1'}});await read();assert.equal(s.hits(),1);
+ s.emit({...initial,revision:'catalog1',domains:{...initial.domains,stock:'1',catalog:'1'}});await read();assert.equal(s.hits(),2);
+ s.advance(300001);await read();assert.equal(s.hits(),3);
+ s.api.observeLive(identity,{error:{code:'permission-denied'}});await read();await read();assert.equal(s.hits(),5);
+ s.scope('person:another-unit:manager:active');await read();assert.equal(s.hits(),6);
+});

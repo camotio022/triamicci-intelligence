@@ -1,3 +1,4 @@
+import {referenceRef,markProductReference} from './reference.js';
 import {MANAGEMENT_ROLES} from '../permissions/v31-policy.js';
 import {createHash} from 'node:crypto';
 import {getDb,authenticate,membership,checkRequest,send} from '../_lib.js';
@@ -36,7 +37,7 @@ export default async function preparedProduct(req,res){
   const data={name,category,unit:p.unit==='porcao'?'un':p.unit,operationalUnitOverride:p.unit,minStock:p.minStock,trackExpiry:p.trackExpiry,lotTrackingMode:p.trackExpiry?'per_lot':'none',countFrequency:p.countFrequency,portionWeight:p.portionWeight,weightUnit:p.portionWeight===null?null:p.weightUnit,source:'internal',status:'active',reviewRequired:false,operationalCatalogVersion:OPERATIONAL_CATALOG_VERSION,operationalCatalogOrigin:'reviewed_prepared_product',quantity:0,critical:false,creationRequestId:p.requestId,createdAt:now,createdBy:actor.uid,updatedAt:now,profile:operationalProfileFor({name,source:'internal',operationalUnit:p.unit},actor.uid,now)};
   let duplicate=false,product;
   await db.runTransaction(async tx=>{
-   const [member,catalog]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(root.collection('products').limit(201))]);
+   const [member,catalog,revision]=await Promise.all([tx.get(db.doc('memberships/'+actor.uid)),tx.get(root.collection('products').limit(201)),tx.get(referenceRef(root))]);
    if(!management(member.data())||member.data().unitId!==m.unitId)throw Error('FORBIDDEN');
    const replay=catalog.docs.find(d=>d.data().creationRequestId===p.requestId||d.data().preparedReviewRequestId===p.requestId);
    if(replay){const old=replay.data();if(replay.id!==id||(old.preparedReviewBy||old.createdBy)!==actor.uid||['name','category','unit','operationalUnitOverride','minStock','trackExpiry','countFrequency','portionWeight','weightUnit'].some(k=>old[k]!==data[k]))throw Error('CONFLICT');duplicate=true;product={id:replay.id,...old,physicalUnit:countUnit(old)};return;}
@@ -56,6 +57,7 @@ export default async function preparedProduct(req,res){
     tx.create(ref,data);product={id,...data,physicalUnit:p.unit};
    }
    tx.create(db.collection('auditLogs').doc(),{event:p.existingProductId?'product.prepared_reviewed':'product.prepared_created',unitId:m.unitId,productId:id,actorUid:actor.uid,at:now,details:{name,unit:p.unit,portionWeight:p.portionWeight,trackExpiry:p.trackExpiry,changesBalance:false}});
+   markProductReference(tx,root,revision,[id]);
    signalUnitChange(tx,db,m.unitId,['catalog','stock','production']);
   });
   return send(res,duplicate||p.existingProductId?200:201,p.existingProductId?'Cadastro existente validado. ID, histórico e saldos preservados.':'Insumo preparado cadastrado no catálogo da unidade. Nenhum saldo foi lançado.',{id,duplicate,product:{...product,physicalBalance:candidate?.physicalBalance||null}});

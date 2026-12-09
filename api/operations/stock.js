@@ -154,7 +154,7 @@ export default async function handler(req,res){
       lastReceiptId:requestId,updatedAt:now},{merge:true});
    }
    tx.create(ref,record);
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(auditRef,{event:action==='receive'?'physical.received':'physical.counted',unitId:m.unitId,
     productId,actorUid:actor.uid,operationId:requestId,details:payload,at:now});
    result={id:requestId,duplicate:false,record};

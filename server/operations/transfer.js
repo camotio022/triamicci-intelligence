@@ -70,7 +70,7 @@ export default async function handler(req,res){
     actorName:historyActor(a,actor),actorUid:actor.uid,unitId:m.unitId,at:now,
     lots:allocations.map(({lot,expiryDate,quantity})=>({lot,expiryDate,quantity}))};
    tx.create(opRef,entry);
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(db.collection('auditLogs').doc(),{event:'physical.transferred',productId,
     unitId:m.unitId,actorUid:actor.uid,operationId:requestId,details:entry,at:now});
   });

@@ -92,7 +92,7 @@ export default async function handler(req,res) {
       };
       tx.update(productRef,{quantity:after,updatedAt:now,updatedBy:actor.uid});
       tx.create(movementRef,record);
-      signalUnitChange(tx,db,m.unitId,['stock','catalog']);
+      signalUnitChange(tx,db,m.unitId,['stock']);
       tx.create(auditRef,{event:'stock.movement',unitId:m.unitId,productId,actorUid:actor.uid,
         movementId:requestId,type,amount,before,after,at:now});
       result = {id:requestId,before,after,duplicate:false};

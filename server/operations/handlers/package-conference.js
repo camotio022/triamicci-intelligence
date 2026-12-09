@@ -39,7 +39,7 @@ export default async function handler(req,res){
     profileVersion:config.data().version,area,presentation:result.presentation,closed:result.closed,opened:result.opened,
     remainderStatus:result.opened>0?'UNKNOWN':'NONE',stockEffect:'NONE',at:now};
    tx.create(count,record);
-   signalUnitChange(tx,db,m.unitId,['stock', 'catalog']);
+   signalUnitChange(tx,db,m.unitId,['stock']);
    tx.create(db.collection('auditLogs').doc(),{event:'physical.package_conference_recorded',unitId:m.unitId,
      productId,operationId:rid,actorUid:actor.uid,details:record,at:now});
   });
