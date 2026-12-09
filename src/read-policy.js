@@ -6,7 +6,7 @@ export function readDomains(path,action){
  if(path==='/api/production/manage'){
   if(action==='list')return ['stock','catalog','production','preparations'];
   if(action==='recipeSnapshot')return ['preparations','catalog'];
-  if(['dayList','opsMural','opsList'].includes(action))return ['production'];
+  if(['dayList','opsMural','opsList','productionHistory'].includes(action))return ['production'];
  }
  if(path==='/api/members/manage'&&action==='notifications')return ['notifications'];
  if(path==='/api/operations/stock'){

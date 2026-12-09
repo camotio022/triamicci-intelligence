@@ -22,7 +22,7 @@ import {suggestedQuantity} from '../server/production/logic.js';
 async function call(path,action,payload={}){
  return requestJson(path,{action,...payload},{sessionMessage:'Faça login.',formatError:data=>data.message||'Erro na operação.'});
 }
-export default function Production({membership,initialTaskId,registerBack,onWorkflow}){
+export default function Production({membership,initialTaskId,registerBack}){
  const {notify}=useFeedback();
  const {askConfirmation,confirmationSheet}=useAppConfirmation();
  const [executionError,setExecutionError]=useState('');
@@ -57,11 +57,10 @@ export default function Production({membership,initialTaskId,registerBack,onWork
  const load=useCallback(async(silent=false)=>{
   if(!silent)setLoading(true);try{
    const r=await loadProductionWorkspace((action,payload)=>call('/api/production/manage',action,payload));
-   if(r.productionWorkflow===48&&onWorkflow){onWorkflow(r);return true;}
    const p=Array.isArray(r.products)?r:await call('/api/products/manage','list');
    setCanRecord(r.canRecordProduction!==false);setProducts(p.products||[]);setRecipes(r.recipes||[]);setBlockedRecipes(r.blockedRecipes||[]);setReviewRecipes(r.reviewRecipes||[]);setRuns(r.runs||[]);return true;
   }catch(e){setStatus(e.message);return false}finally{setLoading(false)}
- },[membership?.unitId,onWorkflow]);
+ },[membership?.unitId]);
  useEffect(()=>{setProducts([]);setRecipes([]);setBlockedRecipes([]);setReviewRecipes([]);setRuns([]);setDailyTasks([]);setRecipeId('');setActiveTaskId(null);setView('today');setSetupRecipe(null);setEditRecipeId('');setStatus('');setPlannedRecipe('');setPlannedQuantity('');setPreparationEditor(false);setPreparationSearch('');setPreparationFilter('all');setStage('queue');},[membership?.unitId]);
 
  const live=useUnitLive(membership?.unitId,(initial,changes)=>Promise.all([!changes||changes.some(domain=>['stock','catalog','production'].includes(domain))?load(!initial):true,!changes||changes.includes('production')?loadTasks():true]),{domains:['stock','catalog','production']});

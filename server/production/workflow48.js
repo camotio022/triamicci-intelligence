@@ -158,6 +158,7 @@ export default async function workflow48(req,res){
  res.setHeader('Cache-Control','no-store');
  try{
  const actor=await authenticate(req),m=await membership(actor.uid);if(!m?.unitId||!roles.includes(m.role))stop('Sem acesso à produção desta unidade.',403);
+ if(req.body?.action==='opsList'&&req.body.detectWorkflow===true&&process.env.PRODUCTION_48_ENABLED==='false')return send(res,200,'Fluxo de produção da unidade consultado.',{workflow:null});
  const db=getDb(),u=db.collection('units').doc(m.unitId),runs=u.collection('productionRuns'),recipes=u.collection('productionRecipes'),rolling=u.collection('productionTasks48');
  const changes=u.collection('productionRequests48'),member=db.doc('memberships/'+actor.uid),query=req.body,action=query.action;
  const datetime=new Date(),lookup=(taskId,day)=>day?u.collection('productionDays').doc(day).collection('tasks').doc(taskId):rolling.doc(taskId);
@@ -179,7 +180,7 @@ export default async function workflow48(req,res){
   const queue=tasks.map(task=>({...task,stockPending:stockPending.has(taskKey(task.id,task.day))}));
   const limited=[open,completed,dayRuns,pending,...old].some(s=>s?.size>=101);
   if(forMural)return send(res,200,'Fila de produção consultada.',{workflow:48,tasks:queue,limited,canRecord:await canUseAction(u,m,'production.record')});
-  return send(res,200,'Central de produção consultada.',{tasks:queue,runs:dayRuns.docs.map(cleanRun),pending:pending.docs.map(cleanRun),
+  return send(res,200,'Central de produção consultada.',{workflow:48,tasks:queue,runs:dayRuns.docs.map(cleanRun),pending:pending.docs.map(cleanRun),
    canRecord:await canUseAction(u,m,'production.record'),canPlan:m.role==='cook',canReview:MANAGEMENT_ROLES.includes(m.role),limited});
  }
  if(action==='opsOrigins'){
